@@ -50,7 +50,10 @@ struct lc89821x {
 	struct device *dev;
 	const struct lc89821x_chip *chip;
 	struct regulator_bulk_data supplies[ARRAY_SIZE(lc89821x_supply_names)];
-	struct v4l2_ctrl_handler ctrls;
+	struct lc89821x_v4l2_ctrls {
+		struct v4l2_ctrl_handler handler;
+		struct v4l2_ctrl *focus;
+	} ctrls;
 	struct v4l2_subdev sd;
 	struct regmap *regmap;
 };
@@ -181,14 +184,16 @@ static int lc89821x_runtime_resume(struct device *dev)
 {
 	struct v4l2_subdev *sd = dev_get_drvdata(dev);
 	struct lc89821x *lc89821x = sd_to_lc89821x(sd);
+	int current_focus = lc89821x->ctrls.focus->val;
 	int ret;
 
 	ret = lc89821x_power_on(lc89821x);
 	if (ret < 0)
 		return ret;
 
-	ret = v4l2_ctrl_handler_setup(&lc89821x->ctrls);
-	if (ret < 0)
+	ret = lc89821x_set_dac(lc89821x, current_focus);
+
+	if (ret)
 		lc89821x_power_off(lc89821x);
 
 	return ret;
@@ -197,35 +202,29 @@ static int lc89821x_runtime_resume(struct device *dev)
 static int lc89821x_set_ctrl(struct v4l2_ctrl *ctrl)
 {
 	struct lc89821x *lc89821x =
-		container_of(ctrl->handler, struct lc89821x, ctrls);
+		container_of(ctrl->handler, struct lc89821x, ctrls.handler);
+	int ret;
+
+	/* Only apply changes to the controls if the device is powered up */
+	if (!pm_runtime_get_if_in_use(lc89821x->dev))
+		return 0;
 
 	switch (ctrl->id) {
 	case V4L2_CID_FOCUS_ABSOLUTE:
-		return lc89821x_set_dac(lc89821x, ctrl->val);
+		ret = lc89821x_set_dac(lc89821x, ctrl->val);
+		break;
 	default:
-		return -EINVAL;
+		ret = -EINVAL;
+		break;
 	}
+
+	pm_runtime_put(lc89821x->dev);
+
+	return ret;
 }
 
 static const struct v4l2_ctrl_ops lc89821x_ctrl_ops = {
 	.s_ctrl = lc89821x_set_ctrl,
-};
-
-static int lc89821x_open(struct v4l2_subdev *sd, struct v4l2_subdev_fh *fh)
-{
-	return pm_runtime_resume_and_get(sd->dev);
-}
-
-static int lc89821x_close(struct v4l2_subdev *sd, struct v4l2_subdev_fh *fh)
-{
-	pm_runtime_put_autosuspend(sd->dev);
-
-	return 0;
-}
-
-static const struct v4l2_subdev_internal_ops lc89821x_int_ops = {
-	.open = lc89821x_open,
-	.close = lc89821x_close,
 };
 
 static const struct v4l2_subdev_core_ops lc89821x_core_ops = {
@@ -238,7 +237,7 @@ static const struct v4l2_subdev_ops lc89821x_ops = {
 
 static int lc89821x_init_controls(struct lc89821x *lc89821x)
 {
-	struct v4l2_ctrl_handler *hdl = &lc89821x->ctrls;
+	struct v4l2_ctrl_handler *hdl = &lc89821x->ctrls.handler;
 	const struct v4l2_ctrl_ops *ops = &lc89821x_ctrl_ops;
 
 	v4l2_ctrl_handler_init(hdl, 1);
@@ -248,7 +247,7 @@ static int lc89821x_init_controls(struct lc89821x *lc89821x)
 	 * target, so rest the signed chips mid-stroke rather than against
 	 * the infinity stop.
 	 */
-	v4l2_ctrl_new_std(hdl, ops, V4L2_CID_FOCUS_ABSOLUTE, 0,
+	lc89821x->ctrls.focus = v4l2_ctrl_new_std(hdl, ops, V4L2_CID_FOCUS_ABSOLUTE, 0,
 			  lc89821x->chip->focus_pos_max, LC89821X_FOCUS_STEPS,
 			  lc89821x->chip->signed_pos ?
 			  (lc89821x->chip->focus_pos_max + 1) / 2 : 0);
@@ -301,8 +300,8 @@ static int lc89821x_probe(struct i2c_client *client)
 		goto err_free_handler;
 	}
 
-	lc89821x->sd.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
-	lc89821x->sd.internal_ops = &lc89821x_int_ops;
+	lc89821x->sd.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE |
+                       V4L2_SUBDEV_FL_PM_RUNTIME;
 
 	ret = media_entity_pads_init(&lc89821x->sd.entity, 0, NULL);
 	if (ret < 0) {
@@ -313,19 +312,18 @@ static int lc89821x_probe(struct i2c_client *client)
 
 	lc89821x->sd.entity.function = MEDIA_ENT_F_LENS;
 
-	pm_runtime_set_autosuspend_delay(lc89821x->dev, 1000);
-	pm_runtime_use_autosuspend(lc89821x->dev);
-	pm_runtime_enable(lc89821x->dev);
-
 	if (!IS_ENABLED(CONFIG_PM)) {
 		ret = lc89821x_power_on(lc89821x);
 		if (ret)
 			goto err_pm;
 
-		ret = v4l2_ctrl_handler_setup(&lc89821x->ctrls);
+		ret = v4l2_ctrl_handler_setup(&lc89821x->ctrls.handler);
 		if (ret)
 			goto err_power_off;
 	}
+
+	pm_runtime_set_suspended(lc89821x->dev);
+	pm_runtime_enable(lc89821x->dev);
 
 	ret = v4l2_async_register_subdev(&lc89821x->sd);
 	if (ret < 0) {
@@ -333,6 +331,8 @@ static int lc89821x_probe(struct i2c_client *client)
 			      "failed to register V4L2 subdev\n");
 		goto err_power_off;
 	}
+	pm_runtime_set_autosuspend_delay(lc89821x->dev, 1000);
+	pm_runtime_use_autosuspend(lc89821x->dev);
 
 	return 0;
 
@@ -344,7 +344,7 @@ err_pm:
 	pm_runtime_dont_use_autosuspend(lc89821x->dev);
 	media_entity_cleanup(&lc89821x->sd.entity);
 err_free_handler:
-	v4l2_ctrl_handler_free(&lc89821x->ctrls);
+	v4l2_ctrl_handler_free(&lc89821x->ctrls.handler);
 
 	return ret;
 }
@@ -356,7 +356,7 @@ static void lc89821x_remove(struct i2c_client *client)
 	struct device *dev = &client->dev;
 
 	v4l2_async_unregister_subdev(&lc89821x->sd);
-	v4l2_ctrl_handler_free(&lc89821x->ctrls);
+	v4l2_ctrl_handler_free(&lc89821x->ctrls.handler);
 	media_entity_cleanup(&lc89821x->sd.entity);
 
 	/*
