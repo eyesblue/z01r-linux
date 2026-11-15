@@ -1355,7 +1355,7 @@ static int smb_power_supply_init(struct power_supply *psy)
 		WRITE_ONCE(chip->jeita_max_fcc_ua,
 			   smb_batt_info_has_prop(batt_info,
 				POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX) ?
-			   batt_info->constant_charge_current_max_ua : 0);
+			   batt_info->constant_charge_current_max_ua : DCP_CURRENT_UA);
 	}
 	rc = 0;
 
@@ -1740,12 +1740,13 @@ static ssize_t thermal_protection_show(struct device *dev,
 	rc = regmap_read(chip->regmap, chip->base + Z01R_JEITA_EN_CFG, &jeita);
 	if (rc)
 		return rc;
-	return sysfs_emit(buf, "battery_status=0x%02x jeita_cfg=0x%02x temp_range=0x%02x thermal_reg=%u tlim=%u jeita_band=%d fcc_ua=%d fv_uv=%d enabled=%u pm_sleep=%u pm_input=%u user_input=%u thermal_input=%u\n",
+	return sysfs_emit(buf, "battery_status=0x%02x jeita_cfg=0x%02x temp_range=0x%02x thermal_reg=%u tlim=%u jeita_band=%d fcc_ua=%d fv_uv=%d enabled=%u pm_sleep=%u pm_input=%u user_input=%u thermal_input=%u max_fcc_ua=%d max_fv_uv=%d\n",
 		bat, jeita, range, !!(range & BIT(6)), !!(range & BIT(5)),
 		READ_ONCE(chip->jeita_state), READ_ONCE(chip->jeita_fcc),
 		READ_ONCE(chip->jeita_fv), READ_ONCE(chip->jeita_enabled),
 		READ_ONCE(chip->pm_sleeping), READ_ONCE(chip->pm_input_suspend),
-		READ_ONCE(chip->user_input_suspend), READ_ONCE(chip->thermal_input_suspend));
+		READ_ONCE(chip->user_input_suspend), READ_ONCE(chip->thermal_input_suspend),
+		READ_ONCE(chip->jeita_max_fcc_ua), READ_ONCE(chip->jeita_max_fv_uv));
 }
 static DEVICE_ATTR_RO(thermal_protection);
 static struct attribute *z01r_protection_attrs[] = {
