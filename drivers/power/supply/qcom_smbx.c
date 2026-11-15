@@ -15,9 +15,12 @@
 #include <linux/kernel.h>
 #include <linux/minmax.h>
 #include <linux/module.h>
+#include <linux/power/qcom_smbx_z01r.h>
+#include <linux/mutex.h>
 #include <linux/platform_device.h>
 #include <linux/pm_wakeirq.h>
 #include <linux/of.h>
+#include <linux/of_platform.h>
 #include <linux/power_supply.h>
 #include <linux/regmap.h>
 #include <linux/types.h>
@@ -87,6 +90,9 @@ enum smb_generation {
 
 #define FAST_CHARGE_CURRENT_CFG				0x61
 #define FAST_CHARGE_CURRENT_SETTING_MASK		GENMASK(7, 0)
+
+#define Z01R_JEITA_EN_CFG 0x90
+#define Z01R_JEITA_HARDLIMIT_BIT BIT(4)
 
 #define FLOAT_VOLTAGE_CFG				0x70
 #define FLOAT_VOLTAGE_SETTING_MASK			GENMASK(7, 0)
@@ -419,6 +425,18 @@ struct smb_match_data;
  * @wakeup_enabled:	If the cable IRQ will cause a wakeup
  * @usb_in_i_chan:	USB_IN current measurement channel
  * @usb_in_v_chan:	USB_IN voltage measurement channel
+ * @jeita_max_fv_uv: Battery float-voltage ceiling copied during power-supply init
+ * @jeita_max_fcc_ua: Battery charge-current ceiling copied during power-supply init
+ * @input_lock: Serializes charger input suspend votes
+ * @user_input_suspend: Userspace input suspend vote
+ * @thermal_input_suspend: Connector thermal input suspend vote
+ * @pm_input_suspend: System PM input suspend vote
+ * @pm_sleeping: Worker suspension during system PM
+ * @jeita_work: ASUS soft-JEITA worker
+ * @jeita_state: Last applied JEITA band
+ * @jeita_fcc: Last applied charge-current limit
+ * @jeita_fv: Last applied float-voltage limit
+ * @jeita_enabled: Last applied charging enable state
  * @chg_psy:		Charger power supply instance
  */
 struct smb_chip {
@@ -427,6 +445,8 @@ struct smb_chip {
 	unsigned int base;
 	struct regmap *regmap;
 	const struct smb_match_data *match_data;
+	int jeita_max_fv_uv;
+	int jeita_max_fcc_ua;
 	enum smb_generation gen;
 	unsigned int icl_max_ua;
 	unsigned int icl_step_ua;
@@ -443,6 +463,15 @@ struct smb_chip {
 	struct iio_channel *usb_in_v_chan;
 
 	struct power_supply *chg_psy;
+	struct mutex input_lock;
+	bool user_input_suspend;
+	bool thermal_input_suspend;
+	bool pm_input_suspend;
+	bool pm_sleeping;
+	struct delayed_work jeita_work;
+	int jeita_state;
+	int jeita_fcc, jeita_fv;
+	bool jeita_enabled;
 };
 
 struct smb_match_data {
@@ -696,6 +725,8 @@ static void smb_status_change_work(struct work_struct *work)
 	struct smb_chip *chip;
 
 	chip = container_of(work, struct smb_chip, status_change_work.work);
+	if (READ_ONCE(chip->pm_sleeping))
+		return;
 
 	smb_get_prop_usb_online(chip, &usb_online);
 	if (!usb_online)
@@ -738,6 +769,100 @@ static void smb_status_change_work(struct work_struct *work)
 
 	smb_set_current_limit(chip, current_ua);
 	power_supply_changed(chip->chg_psy);
+}
+
+/* ASUS 100.10.107.110 six-band policy, temperatures in deci-Celsius.
+ * Keep hardware hard JEITA enabled. This board-only worker never changes
+ * USBIN suspend: connector/moisture votes remain independently authoritative.
+ */
+static void z01r_stop_charging(void *data)
+{
+	struct smb_chip *chip = data;
+
+	regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+			   CHARGING_ENABLE_CMD_BIT, 0);
+}
+
+static void z01r_jeita_work(struct work_struct *work)
+{
+	struct smb_chip *chip = container_of(work, struct smb_chip, jeita_work.work);
+	struct power_supply *batt;
+	union power_supply_propval temp, volt;
+	int state = 0, old = chip->jeita_state, rc, fcc, fv;
+	static const int boundary[] = { 0, 100, 200, 500, 600 };
+	bool enable = false;
+
+	if (READ_ONCE(chip->pm_sleeping))
+		return;
+	batt = power_supply_get_by_name("qcom-battery");
+	if (!batt)
+		goto retry;
+	rc = power_supply_get_property(batt, POWER_SUPPLY_PROP_TEMP, &temp);
+	if (!rc)
+		rc = power_supply_get_property(batt, POWER_SUPPLY_PROP_VOLTAGE_NOW, &volt);
+	power_supply_put(batt);
+	if (rc || temp.intval < -400 || temp.intval > 1000 ||
+	    volt.intval < 2000000 || volt.intval > 5000000)
+		goto retry;
+	while (state < ARRAY_SIZE(boundary) && temp.intval >= boundary[state])
+		state++;
+	if ((old == 0 && state == 1 && temp.intval <= 30) ||
+	    (old == 1 && state == 2 && temp.intval <= 130) ||
+	    (old == 2 && state == 3 && temp.intval <= 230) ||
+	    (old == 4 && state == 3 && temp.intval >= 470) ||
+	    (old == 5 && state == 4 && temp.intval >= 570))
+		state = old;
+	fv = min(READ_ONCE(chip->jeita_max_fv_uv), 4357500);
+	fcc = state <= 1 ? 900000 : 1500000;
+	/* Retain the validated 1.95 A ceiling; do not import vendor 3 A. */
+	if (state == 3 && volt.intval <= 4250000)
+		fcc = 1950000;
+	enable = state > 0 && state < 5;
+	if (state == 4) {
+		/* Conservative replacement for vendor FV-register-dependent stop. */
+		fv = min(fv, 4057500);
+		enable = volt.intval < 4100000;
+	}
+	fcc = min(fcc, READ_ONCE(chip->jeita_max_fcc_ua));
+	if (fv < 3487500 || fcc < 25000)
+		goto retry;
+	if (chip->jeita_fcc == fcc && chip->jeita_fv == fv &&
+	    chip->jeita_enabled == enable && old == state)
+		goto unchanged;
+	/* Stop before programming, and only restart after both writes succeed. */
+	rc = regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+				CHARGING_ENABLE_CMD_BIT, 0);
+	if (rc)
+		goto retry;
+	rc = regmap_write(chip->regmap, chip->base + FAST_CHARGE_CURRENT_CFG,
+			  fcc / SMB2_CURRENT_STEP_UA);
+	if (!rc)
+		rc = regmap_update_bits(chip->regmap, chip->base + FLOAT_VOLTAGE_CFG,
+			FLOAT_VOLTAGE_SETTING_MASK, (fv - 3487500) / 7500);
+	if (!rc && enable)
+		rc = regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+			CHARGING_ENABLE_CMD_BIT, CHARGING_ENABLE_CMD_BIT);
+	if (rc)
+		goto retry;
+	chip->jeita_fcc = fcc;
+	chip->jeita_fv = fv;
+	chip->jeita_enabled = enable;
+	if (old != state) {
+		chip->jeita_state = state;
+		dev_info(chip->dev, "JEITA band=%d temp=%d FCC=%d FV=%d enable=%d\n",
+			 state, temp.intval, fcc, fv, enable);
+	}
+	goto unchanged;
+retry:
+	chip->jeita_fcc = 0;
+	chip->jeita_enabled = false;
+	regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+			   CHARGING_ENABLE_CMD_BIT, 0);
+	dev_err_ratelimited(chip->dev, "JEITA unavailable: charging disabled\n");
+unchanged:
+	power_supply_changed(chip->chg_psy);
+	if (!READ_ONCE(chip->pm_sleeping))
+		schedule_delayed_work(&chip->jeita_work, msecs_to_jiffies(5000));
 }
 
 static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
@@ -888,16 +1013,128 @@ static int smb_get_property(struct power_supply *psy,
 	}
 }
 
+static int smb_set_input_suspend_locked(struct smb_chip *chip)
+{
+	return regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
+				  USBIN_SUSPEND_BIT,
+				  chip->user_input_suspend ||
+				  chip->thermal_input_suspend ||
+				  chip->pm_input_suspend ?
+				  USBIN_SUSPEND_BIT : 0);
+}
+
+/*
+ * Connector thermal protection uses a separate vote so a generic
+ * POWER_SUPPLY_PROP_STATUS writer cannot clear it by accident.
+ */
+int qcom_smbx_set_thermal_suspend(struct device_node *node, bool suspend)
+{
+	struct platform_device *pdev;
+	struct smb_chip *chip;
+	int ret;
+
+	pdev = of_find_device_by_node(node);
+	if (!pdev)
+		return -EPROBE_DEFER;
+	chip = platform_get_drvdata(pdev);
+	if (!chip) {
+		put_device(&pdev->dev);
+		return -EPROBE_DEFER;
+	}
+
+	mutex_lock(&chip->input_lock);
+	chip->thermal_input_suspend = suspend;
+	ret = smb_set_input_suspend_locked(chip);
+	mutex_unlock(&chip->input_lock);
+	if (!ret)
+		power_supply_changed(chip->chg_psy);
+	put_device(&pdev->dev);
+
+	return ret;
+}
+EXPORT_SYMBOL_GPL(qcom_smbx_set_thermal_suspend);
+
+/* Board suspend coordinator: no software-only protection is assumed asleep.
+ * Called from the VBUS guard prepare/complete while all buses are available.
+ * The PM vote is independent of user and connector votes.
+ */
+int qcom_smbx_z01r_sleep(struct device_node *node, bool sleep)
+{
+	struct platform_device *pdev = of_find_device_by_node(node);
+	struct smb_chip *chip;
+	unsigned int cmd, input;
+	int ret = 0, rc;
+
+	if (!pdev)
+		return -EPROBE_DEFER;
+	chip = platform_get_drvdata(pdev);
+	if (!chip || chip->gen != SMB2 ||
+	    !device_property_read_bool(&pdev->dev, "asus,soft-jeita")) {
+		ret = -ENODEV;
+		goto out;
+	}
+	if (sleep) {
+		WRITE_ONCE(chip->pm_sleeping, true);
+		cancel_delayed_work_sync(&chip->jeita_work);
+		cancel_delayed_work_sync(&chip->status_change_work);
+		mutex_lock(&chip->input_lock);
+		chip->pm_input_suspend = true;
+		ret = smb_set_input_suspend_locked(chip);
+		rc = regmap_update_bits(chip->regmap,
+			chip->base + CHARGING_ENABLE_CMD, CHARGING_ENABLE_CMD_BIT, 0);
+		if (!ret)
+			ret = rc;
+		if (!ret)
+			ret = regmap_read(chip->regmap,
+				chip->base + CHARGING_ENABLE_CMD, &cmd);
+		if (!ret)
+			ret = regmap_read(chip->regmap,
+				chip->base + USBIN_CMD_IL, &input);
+		if (!ret && ((cmd & CHARGING_ENABLE_CMD_BIT) ||
+			     !(input & USBIN_SUSPEND_BIT)))
+			ret = -EIO;
+		chip->jeita_enabled = false;
+		chip->jeita_fcc = 0; /* force a fresh policy write on return */
+		mutex_unlock(&chip->input_lock);
+		if (!ret)
+			dev_info(chip->dev, "suspend: USB input and charging disabled (readback verified)\n");
+	} else {
+		/* Connector has been checked by the caller; input stays off until
+		 * a fresh battery sample and FCC/FV programming have completed.
+		 * A failed battery sample leaves charging disabled via JEITA.
+		 */
+		WRITE_ONCE(chip->pm_sleeping, false);
+		z01r_jeita_work(&chip->jeita_work.work);
+		mod_delayed_work(system_wq, &chip->status_change_work, msecs_to_jiffies(1000));
+		mutex_lock(&chip->input_lock);
+		chip->pm_input_suspend = false;
+		ret = smb_set_input_suspend_locked(chip);
+		if (ret)
+			chip->pm_input_suspend = true;
+		mutex_unlock(&chip->input_lock);
+	}
+	power_supply_changed(chip->chg_psy);
+out:
+	put_device(&pdev->dev);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(qcom_smbx_z01r_sleep);
+
+
 static int smb_set_property(struct power_supply *psy,
 			     enum power_supply_property psp,
 			     const union power_supply_propval *val)
 {
 	struct smb_chip *chip = power_supply_get_drvdata(psy);
+	int ret;
 
 	switch (psp) {
 	case POWER_SUPPLY_PROP_STATUS:
-		return regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
-					  USBIN_SUSPEND_BIT, !val->intval);
+		mutex_lock(&chip->input_lock);
+		chip->user_input_suspend = !val->intval;
+		ret = smb_set_input_suspend_locked(chip);
+		mutex_unlock(&chip->input_lock);
+		return ret;
 	case POWER_SUPPLY_PROP_CURRENT_MAX:
 		return smb_set_current_limit(chip, val->intval);
 	default:
@@ -970,6 +1207,15 @@ static irqreturn_t smb_handle_dcin_plugin(int irq, void *data)
 }
 
 static irqreturn_t smb_handle_usb_icl_change(int irq, void *data)
+{
+	struct smb_chip *chip = data;
+
+	power_supply_changed(chip->chg_psy);
+
+	return IRQ_HANDLED;
+}
+
+static irqreturn_t smb_handle_chg_state_change(int irq, void *data)
 {
 	struct smb_chip *chip = data;
 
@@ -1102,6 +1348,15 @@ static int smb_power_supply_init(struct power_supply *psy)
 				 SDP_CURRENT_UA);
 	}
 
+	if (chip->gen == SMB2 &&
+	    device_property_read_bool(chip->dev, "asus,soft-jeita")) {
+		WRITE_ONCE(chip->jeita_max_fv_uv,
+			   program_float_voltage ? float_voltage_uv : 0);
+		WRITE_ONCE(chip->jeita_max_fcc_ua,
+			   smb_batt_info_has_prop(batt_info,
+				POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX) ?
+			   batt_info->constant_charge_current_max_ua : 0);
+	}
 	rc = 0;
 
 out_put_batt_info:
@@ -1220,7 +1475,6 @@ static const struct smb_init_register smb2_init_seq[] = {
 	  .mask = SMB2_SOC_LT_CHG_RECHARGE_THRESH_SEL_BIT |
 		  SMB2_VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT,
 	  .val = SMB2_VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT },
-	/* Enable charging */
 	{ .addr = USBIN_OPTIONS_1_CFG, .mask = HVDCP_EN_BIT, .val = 0 },
 	/*
 	 * Match downstream defaults
@@ -1361,9 +1615,40 @@ static const struct smb_match_data pm8150b_match_data = {
 static int smb_init_hw(struct smb_chip *chip,
 		       const struct smb_init_register *init_seq, size_t len)
 {
+	struct device_node *typec;
+	bool gen1_typec = false;
 	int rc, i;
 
+	if (chip->gen == SMB2 && IS_ENABLED(CONFIG_TYPEC_QCOM_PMIC)) {
+		typec = of_get_compatible_child(chip->dev->parent->of_node,
+					       "qcom,pmi8998-typec");
+		gen1_typec = of_device_is_available(typec);
+		of_node_put(typec);
+	}
+
 	for (i = 0; i < len; i++) {
+		/* TCPM owns the SMB2 CC role and VCONN when its node is enabled. */
+		if (gen1_typec && init_seq[i].addr == TYPE_C_INTRPT_ENB_SOFTWARE_CTRL)
+			continue;
+
+		/* Do not enable charging during probe before the first JEITA sample. */
+		if (chip->gen == SMB2 &&
+		    device_property_read_bool(chip->dev, "asus,soft-jeita") &&
+		    init_seq[i].addr == CHARGING_ENABLE_CMD) {
+			rc = regmap_update_bits(chip->regmap,
+				chip->base + CHARGING_ENABLE_CMD,
+				CHARGING_ENABLE_CMD_BIT, 0);
+			if (rc)
+				return rc;
+			/* Enable autonomous hard JEITA without removing soft safeguards. */
+			rc = regmap_update_bits(chip->regmap,
+				chip->base + Z01R_JEITA_EN_CFG,
+				Z01R_JEITA_HARDLIMIT_BIT, Z01R_JEITA_HARDLIMIT_BIT);
+			if (rc)
+				return rc;
+			continue;
+		}
+
 		dev_dbg(chip->dev, "%d: Writing 0x%02x to 0x%02x\n", i,
 			init_seq[i].val, init_seq[i].addr);
 		rc = regmap_update_bits(chip->regmap,
@@ -1377,6 +1662,19 @@ static int smb_init_hw(struct smb_chip *chip,
 	}
 
 	return 0;
+}
+
+static void smb_restore_charge_enable(void *data)
+{
+	struct smb_chip *chip = data;
+	int rc;
+
+	rc = regmap_update_bits(chip->regmap,
+				chip->base + CHARGING_ENABLE_CMD,
+				CHARGING_ENABLE_CMD_BIT,
+				chip->initial_charge_enable);
+	if (rc < 0)
+		dev_err(chip->dev, "Couldn't restore charging state: %d\n", rc);
 }
 
 static int smb_init_irq(struct smb_chip *chip, int *irq, const char *name,
@@ -1425,11 +1723,44 @@ static void smb_restore_charge_state(void *data)
 	}
 }
 
+/* Read-only diagnostic snapshot; no register or temperature injection. */
+static ssize_t thermal_protection_show(struct device *dev,
+				       struct device_attribute *attr, char *buf)
+{
+	struct smb_chip *chip = dev_get_drvdata(dev);
+	unsigned int bat, range, jeita;
+	int rc;
+
+	rc = regmap_read(chip->regmap, chip->base + BATTERY_CHARGER_STATUS_2, &bat);
+	if (rc)
+		return rc;
+	rc = regmap_read(chip->regmap, chip->base + SMB_REG_OFFSET(chip) + 0x06, &range);
+	if (rc)
+		return rc;
+	rc = regmap_read(chip->regmap, chip->base + Z01R_JEITA_EN_CFG, &jeita);
+	if (rc)
+		return rc;
+	return sysfs_emit(buf, "battery_status=0x%02x jeita_cfg=0x%02x temp_range=0x%02x thermal_reg=%u tlim=%u jeita_band=%d fcc_ua=%d fv_uv=%d enabled=%u pm_sleep=%u pm_input=%u user_input=%u thermal_input=%u\n",
+		bat, jeita, range, !!(range & BIT(6)), !!(range & BIT(5)),
+		READ_ONCE(chip->jeita_state), READ_ONCE(chip->jeita_fcc),
+		READ_ONCE(chip->jeita_fv), READ_ONCE(chip->jeita_enabled),
+		READ_ONCE(chip->pm_sleeping), READ_ONCE(chip->pm_input_suspend),
+		READ_ONCE(chip->user_input_suspend), READ_ONCE(chip->thermal_input_suspend));
+}
+static DEVICE_ATTR_RO(thermal_protection);
+static struct attribute *z01r_protection_attrs[] = {
+	&dev_attr_thermal_protection.attr, NULL,
+};
+static const struct attribute_group z01r_protection_group = {
+	.attrs = z01r_protection_attrs,
+};
+
 static int smb_probe(struct platform_device *pdev)
 {
 	struct power_supply_config supply_config = {};
 	struct power_supply_desc *desc;
 	struct smb_chip *chip;
+	unsigned int charge_enable;
 	const struct smb_match_data *match_data;
 	unsigned int reg;
 	int rc, irq;
@@ -1440,6 +1771,7 @@ static int smb_probe(struct platform_device *pdev)
 
 	chip->dev = &pdev->dev;
 	chip->name = pdev->name;
+	mutex_init(&chip->input_lock);
 
 	chip->regmap = dev_get_regmap(pdev->dev.parent, NULL);
 	if (!chip->regmap)
@@ -1512,6 +1844,27 @@ static int smb_probe(struct platform_device *pdev)
 					     "could not disable charging\n");
 	}
 
+	if (chip->gen == SMB2) {
+		/* A soft-JEITA probe failure must never restore firmware charging. */
+		if (device_property_read_bool(chip->dev, "asus,soft-jeita")) {
+			chip->initial_charge_enable = 0;
+		} else {
+			rc = regmap_read(chip->regmap,
+					 chip->base + CHARGING_ENABLE_CMD,
+					 &charge_enable);
+			if (rc < 0)
+				return dev_err_probe(chip->dev, rc,
+						     "Couldn't read charging state\n");
+			chip->initial_charge_enable =
+				charge_enable & CHARGING_ENABLE_CMD_BIT;
+		}
+		rc = devm_add_action_or_reset(chip->dev,
+					   smb_restore_charge_enable, chip);
+		if (rc)
+			return dev_err_probe(chip->dev, rc,
+					     "Couldn't register charging state rollback\n");
+	}
+
 	rc = smb_init_hw(chip, match_data->init_seq, match_data->init_seq_len);
 	if (rc < 0)
 		return rc;
@@ -1567,6 +1920,21 @@ static int smb_probe(struct platform_device *pdev)
 			return rc;
 	}
 
+	/* Optional: not every device tree lists it */
+	irq = platform_get_irq_byname_optional(pdev, "chg-state-change");
+	if (irq > 0) {
+		rc = devm_request_threaded_irq(chip->dev, irq, NULL,
+					       smb_handle_chg_state_change,
+					       IRQF_ONESHOT, "chg-state-change",
+					       chip);
+		if (rc < 0)
+			return dev_err_probe(chip->dev, rc,
+					     "Couldn't request irq chg-state-change\n");
+	} else if (irq != -ENXIO) {
+		return dev_err_probe(chip->dev, irq ? irq : -EINVAL,
+				     "Couldn't get irq chg-state-change\n");
+	}
+
 	devm_device_init_wakeup(chip->dev);
 
 	rc = devm_pm_set_wake_irq(chip->dev, chip->cable_irq);
@@ -1577,8 +1945,32 @@ static int smb_probe(struct platform_device *pdev)
 
 	platform_set_drvdata(pdev, chip);
 
+	if (chip->gen == SMB2 &&
+	    device_property_read_bool(chip->dev, "asus,soft-jeita")) {
+		chip->jeita_state = -1;
+		/* Registered before work: devres cancels work, then stops charging. */
+		rc = devm_add_action_or_reset(chip->dev, z01r_stop_charging, chip);
+		if (rc)
+			return rc;
+		rc = devm_delayed_work_autocancel(chip->dev, &chip->jeita_work,
+						z01r_jeita_work);
+		if (rc)
+			return rc;
+		rc = regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+					CHARGING_ENABLE_CMD_BIT, 0);
+		if (rc)
+			return rc;
+		rc = devm_device_add_group(chip->dev, &z01r_protection_group);
+		if (rc)
+			return rc;
+		schedule_delayed_work(&chip->jeita_work, 0);
+	}
+
 	/* Initialise charger state */
 	schedule_delayed_work(&chip->status_change_work, 0);
+
+	if (chip->gen == SMB2)
+		devm_remove_action(chip->dev, smb_restore_charge_enable, chip);
 
 	return 0;
 }
