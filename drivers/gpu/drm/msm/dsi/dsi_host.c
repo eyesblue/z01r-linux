@@ -438,12 +438,16 @@ int dsi_link_clk_set_rate_6g_v2_9(struct msm_dsi_host *msm_host)
 	 * cannot use assigned-clock-parents.
 	 */
 	ret = clk_set_parent(msm_host->byte_src_clk, msm_host->dsi_pll_byte_clk);
-	if (ret)
+	if (ret) {
 		dev_err(dev, "Failed to parent byte_src -> dsi_pll_byte: %d\n", ret);
+		return ret;
+	}
 
 	ret = clk_set_parent(msm_host->pixel_src_clk, msm_host->dsi_pll_pixel_clk);
-	if (ret)
+	if (ret) {
 		dev_err(dev, "Failed to parent pixel_src -> dsi_pll_pixel: %d\n", ret);
+		return ret;
+	}
 
 	return dsi_link_clk_set_rate_6g(msm_host);
 }
