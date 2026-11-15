@@ -10,6 +10,7 @@
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
 #include <linux/mutex.h>
+#include <linux/notifier.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/property.h>
@@ -87,6 +88,7 @@ struct gen1_typec_port {
 	int			irq;
 
 	struct regulator	*vbus;
+	struct notifier_block	vbus_nb;
 	bool			vbus_enabled;
 	bool			vbus_present;
 	bool			vbus_valid;
@@ -487,6 +489,20 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+static int gen1_typec_vbus_fault(struct notifier_block *nb,
+				unsigned long event, void *unused)
+{
+	struct gen1_typec_port *port = container_of(nb, struct gen1_typec_port,
+						    vbus_nb);
+
+	if (!(event & (REGULATOR_EVENT_FAIL | REGULATOR_EVENT_OVER_CURRENT)))
+		return NOTIFY_DONE;
+
+	/* Queue recovery without taking TCPM or regulator locks in the callback. */
+	tcpm_port_error_recovery(port->tcpm_port);
+	return NOTIFY_OK;
+}
+
 static int gen1_typec_port_start(struct pmic_typec *tcpm,
 				 struct tcpm_port *tcpm_port)
 {
@@ -526,6 +542,14 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
 		return ret;
 
 	port->tcpm_port = tcpm_port;
+	if (port->vbus) {
+		port->vbus_nb.notifier_call = gen1_typec_vbus_fault;
+		ret = regulator_register_notifier(port->vbus, &port->vbus_nb);
+		if (ret) {
+			port->tcpm_port = NULL;
+			return ret;
+		}
+	}
 	enable_irq(port->irq);
 
 	return 0;
@@ -536,6 +560,8 @@ static void gen1_typec_port_stop(struct pmic_typec *tcpm)
 	struct gen1_typec_port *port = tcpm->pmic_typec_port;
 
 	disable_irq(port->irq);
+	if (port->vbus)
+		regulator_unregister_notifier(port->vbus, &port->vbus_nb);
 	port->tcpm_port = NULL;
 }
 
