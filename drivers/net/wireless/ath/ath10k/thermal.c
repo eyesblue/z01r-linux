@@ -130,6 +130,12 @@ void ath10k_thermal_set_throttling(struct ath10k *ar)
 
 	lockdep_assert_held(&ar->conf_mutex);
 
+	if (QCA_REV_WCN3990(ar)) {
+		ath10k_info(ar,
+			    "skip quiet mode for WCN3990 (known crash trigger)\n");
+		return;
+	}
+
 	if (!test_bit(WMI_SERVICE_THERM_THROT, ar->wmi.svc_map))
 		return;
 
