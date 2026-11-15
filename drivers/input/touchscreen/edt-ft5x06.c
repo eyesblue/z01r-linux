@@ -1541,14 +1541,15 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
 	if (tsdata->suspend_mode == EDT_PMODE_NOT_SUPPORTED)
 		return 0;
 
-	/* Enter hibernate mode. */
-	ret = regmap_write(tsdata->regmap, PMOD_REGISTER_OPMODE,
-			   PMOD_REGISTER_HIBERNATE);
-	if (ret)
-		dev_warn(dev, "Failed to set hibernate mode\n");
+	if (tsdata->suspend_mode == EDT_PMODE_HIBERNATE) {
+		/* Enter hibernate mode. */
+		ret = regmap_write(tsdata->regmap, PMOD_REGISTER_OPMODE,
+				   PMOD_REGISTER_HIBERNATE);
+		if (ret)
+			dev_warn(dev, "Failed to set hibernate mode\n");
 
-	if (tsdata->suspend_mode == EDT_PMODE_HIBERNATE)
 		return 0;
+	}
 
 	/*
 	 * Power-off according the datasheet. Cut the power may leaf the irq
