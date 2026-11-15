@@ -2938,6 +2938,7 @@ static int wcd934x_mbhc_init(struct snd_soc_component *component)
 {
 	struct wcd934x_ddata *data = dev_get_drvdata(component->dev->parent);
 	struct wcd934x_codec *wcd = snd_soc_component_get_drvdata(component);
+	struct wcd_mbhc_config *cfg = &wcd->mbhc_cfg;
 	struct wcd_mbhc_intr *intr_ids = &wcd->intr_ids;
 
 	intr_ids->mbhc_sw_intr = regmap_irq_get_virq(data->irq_data,
@@ -2960,6 +2961,8 @@ static int wcd934x_mbhc_init(struct snd_soc_component *component)
 		wcd->mbhc = NULL;
 		return -EINVAL;
 	}
+
+	cfg->micb_mv = wcd->common.micb_mv[1];
 
 	snd_soc_add_component_controls(component, impedance_detect_controls,
 				       ARRAY_SIZE(impedance_detect_controls));
@@ -5718,6 +5721,23 @@ static const struct snd_soc_dapm_route wcd934x_audio_map[] = {
 	WCD934X_ADC_MUX(7),
 	WCD934X_ADC_MUX(8),
 
+	/*
+	 * The ADC/DMIC blocks need the codec MCLK (and the analog bias that
+	 * is enabled together with it) to run.  The playback path gets this
+	 * through the INTn_CLK supplies, but without an explicit dependency
+	 * the capture path leaves MCLK off and captures nothing but zeros.
+	 */
+	{"ADC1", NULL, "MCLK"},
+	{"ADC2", NULL, "MCLK"},
+	{"ADC3", NULL, "MCLK"},
+	{"ADC4", NULL, "MCLK"},
+	{"DMIC0", NULL, "MCLK"},
+	{"DMIC1", NULL, "MCLK"},
+	{"DMIC2", NULL, "MCLK"},
+	{"DMIC3", NULL, "MCLK"},
+	{"DMIC4", NULL, "MCLK"},
+	{"DMIC5", NULL, "MCLK"},
+
 	{"CDC_IF TX0 MUX", "DEC0", "ADC MUX0"},
 	{"CDC_IF TX1 MUX", "DEC1", "ADC MUX1"},
 	{"CDC_IF TX2 MUX", "DEC2", "ADC MUX2"},
@@ -5822,7 +5842,6 @@ static int wcd934x_codec_parse_data(struct wcd934x_codec *wcd)
 	cfg->anc_micbias = MIC_BIAS_2;
 	cfg->v_hs_max = WCD_MBHC_HS_V_MAX;
 	cfg->num_btn = WCD934X_MBHC_MAX_BUTTONS;
-	cfg->micb_mv = wcd->common.micb_mv[1];
 	cfg->linein_th = 5000;
 	cfg->hs_thr = 1700;
 	cfg->hph_thr = 50;
