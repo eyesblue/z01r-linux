@@ -5902,8 +5902,8 @@
 					asus,otg-current-selector = <0x05>;
 					phandle = <0x118>;
 					status = "okay";
-					regulator-max-microamp = <0x1500000>;
-					regulator-min-microamp = <0x1500000>;
+					regulator-max-microamp = <1500000>;
+					regulator-min-microamp = <1500000>;
 					regulator-name = "z01r-usb-vbus";
 					reg = <0x1100>;
 					compatible = "qcom,pmi8998-vbus-reg\0qcom,pm8150b-vbus-reg";
