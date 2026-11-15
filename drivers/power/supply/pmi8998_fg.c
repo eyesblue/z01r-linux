@@ -523,7 +523,8 @@ static int pmi8998_fg_notifier_call(struct notifier_block *nb, unsigned long val
 		if (ret)
 			chip->status = POWER_SUPPLY_STATUS_UNKNOWN;
 
-		chip->status = propval.intval;
+		else
+			chip->status = propval.intval;
 
 		power_supply_changed(chip->batt_psy);
 
@@ -544,6 +545,16 @@ static int pmi8998_fg_notifier_call(struct notifier_block *nb, unsigned long val
 	}
 
 	return NOTIFY_OK;
+}
+
+/* Stop callbacks before devres releases the battery supply and chip. */
+static void pmi8998_fg_cleanup_notifier(void *data)
+{
+	struct pmi8998_fg_chip *chip = data;
+
+	power_supply_unreg_notifier(&chip->nb);
+	cancel_delayed_work_sync(&chip->status_changed_work);
+	power_supply_put(chip->chg_psy);
 }
 
 static int pmi8998_fg_probe(struct platform_device *pdev)
@@ -657,8 +668,13 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 		if (ret) {
 			dev_err(chip->dev,
 				"Failed to register notifier: %d\n", ret);
+			power_supply_put(chip->chg_psy);
 			return ret;
 		}
+		ret = devm_add_action_or_reset(chip->dev,
+					      pmi8998_fg_cleanup_notifier, chip);
+		if (ret)
+			return ret;
 	}
 
 	return 0;
