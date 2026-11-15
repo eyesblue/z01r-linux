@@ -6,12 +6,14 @@
 #include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/err.h>
+#include <linux/gpio/consumer.h>
 #include <linux/io.h>
 #include <linux/kernel.h>
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/nvmem-consumer.h>
 #include <linux/of.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/phy/phy.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
@@ -282,6 +284,26 @@ static const struct qusb2_phy_init_tbl qusb2_v2_init_tbl[] = {
 	QUSB2_PHY_INIT_CFG(QUSB2PHY_CHG_CTRL2, 0x0),
 };
 
+/* ZS620KL QUSB2 v2 values from LineageOS ZS620KL-usb-ER3.dtsi. */
+static const struct qusb2_phy_init_tbl z01r_qusb2_v2_init_tbl[] = {
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_PLL_ANALOG_CONTROLS_TWO, 0x03),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_PLL_CLOCK_INVERTERS, 0x7c),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_PLL_CMODE, 0x80),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_PLL_LOCK_DELAY, 0x0a),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_PLL_DIGITAL_TIMERS_TWO, 0x19),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_PLL_BIAS_CONTROL_1, 0x40),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_PLL_BIAS_CONTROL_2, 0x11),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_PWR_CTRL2, 0x21),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_IMP_CTRL1, 0x0),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_IMP_CTRL2, 0x58),
+	QUSB2_PHY_INIT_CFG_L(QUSB2PHY_PORT_TUNE1, 0x37),
+	QUSB2_PHY_INIT_CFG_L(QUSB2PHY_PORT_TUNE2, 0x2b),
+	QUSB2_PHY_INIT_CFG_L(QUSB2PHY_PORT_TUNE3, 0xca),
+	QUSB2_PHY_INIT_CFG_L(QUSB2PHY_PORT_TUNE4, 0x02),
+	QUSB2_PHY_INIT_CFG_L(QUSB2PHY_PORT_TUNE5, 0x00),
+	QUSB2_PHY_INIT_CFG(QUSB2PHY_CHG_CTRL2, 0x0),
+};
+
 struct qusb2_phy_cfg {
 	const struct qusb2_phy_init_tbl *tbl;
 	/* number of entries in the table */
@@ -360,6 +382,19 @@ static const struct qusb2_phy_cfg qusb2_v2_phy_cfg = {
 	.tbl_num	= ARRAY_SIZE(qusb2_v2_init_tbl),
 	.regs		= qusb2_v2_regs_layout,
 
+	.disable_ctrl	= (PWR_CTRL1_VREF_SUPPLY_TRIM | PWR_CTRL1_CLAMP_N_EN |
+			   POWER_DOWN),
+	.mask_core_ready = CORE_READY_STATUS,
+	.has_pll_override = true,
+	.se_clk_scheme_default = true,
+	.autoresume_en	  = BIT(0),
+	.update_tune1_with_efuse = true,
+};
+
+static const struct qusb2_phy_cfg z01r_qusb2_v2_phy_cfg = {
+	.tbl		= z01r_qusb2_v2_init_tbl,
+	.tbl_num	= ARRAY_SIZE(z01r_qusb2_v2_init_tbl),
+	.regs		= qusb2_v2_regs_layout,
 	.disable_ctrl	= (PWR_CTRL1_VREF_SUPPLY_TRIM | PWR_CTRL1_CLAMP_N_EN |
 			   POWER_DOWN),
 	.mask_core_ready = CORE_READY_STATUS,
@@ -477,6 +512,8 @@ struct qusb2_phy {
 
 	const struct qusb2_phy_cfg *cfg;
 	bool has_se_clk_scheme;
+	struct gpio_desc *z01r_oe;
+	struct pinctrl *z01r_pinctrl;
 	bool phy_initialized;
 	enum phy_mode mode;
 };
@@ -979,6 +1016,9 @@ static const struct of_device_id qusb2_phy_of_match_table[] = {
 		.compatible	= "qcom,sm6115-qusb2-phy",
 		.data		= &sm6115_phy_cfg,
 	}, {
+		.compatible	= "asus,z01r-qusb2-phy",
+		.data		= &z01r_qusb2_v2_phy_cfg,
+	}, {
 		/*
 		 * Deprecated. Only here to support legacy device
 		 * trees that didn't include "qcom,qusb2-v2-phy"
@@ -1063,6 +1103,33 @@ static int qusb2_phy_probe(struct platform_device *pdev)
 			return -EPROBE_DEFER;
 		qphy->cell = NULL;
 		dev_dbg(dev, "failed to lookup tune2 hstx trim value\n");
+	}
+
+	/* ER3: GPIO52 idle low, GPIO31 output high before USB attach. */
+	if (of_device_is_compatible(dev->of_node, "asus,z01r-qusb2-phy")) {
+		struct pinctrl_state *suspend;
+
+		qphy->z01r_pinctrl = devm_pinctrl_get(dev);
+		if (IS_ERR(qphy->z01r_pinctrl))
+			return dev_err_probe(dev, PTR_ERR(qphy->z01r_pinctrl),
+					     "failed to get Z01R USB pinctrl\n");
+
+		suspend = pinctrl_lookup_state(qphy->z01r_pinctrl,
+					       "atest_usb13_suspend");
+		if (IS_ERR(suspend))
+			return dev_err_probe(dev, PTR_ERR(suspend),
+					     "missing Z01R USB suspend state\n");
+
+		ret = pinctrl_select_state(qphy->z01r_pinctrl, suspend);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "failed to select Z01R USB suspend state\n");
+
+		qphy->z01r_oe = devm_gpiod_get(dev, "asus,usb-oe",
+					       GPIOD_OUT_HIGH);
+		if (IS_ERR(qphy->z01r_oe))
+			return dev_err_probe(dev, PTR_ERR(qphy->z01r_oe),
+					     "failed to get Z01R USB OE GPIO\n");
 	}
 
 	if (!of_property_read_u32(dev->of_node, "qcom,imp-res-offset-value",

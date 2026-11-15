@@ -5504,6 +5504,7 @@ static int qmp_combo_probe(struct platform_device *pdev)
 	struct qmp_combo *qmp;
 	struct device *dev = &pdev->dev;
 	struct device_node *dp_np, *usb_np;
+	struct device_node *bridge_np;
 	struct phy_provider *phy_provider;
 	int ret;
 
@@ -5586,9 +5587,14 @@ static int qmp_combo_probe(struct platform_device *pdev)
 		}
 	}
 
-	ret = drm_aux_bridge_register(dev);
-	if (ret)
-		goto err_node_put;
+	bridge_np = of_graph_get_remote_node(dev->of_node, 0, 0);
+	if (bridge_np) {
+		of_node_put(bridge_np);
+
+		ret = drm_aux_bridge_register(dev);
+		if (ret)
+			goto err_node_put;
+	}
 
 	/*
 	 * Enable runtime PM before creating the PHYs, phy_create() only enables
