@@ -25,6 +25,7 @@ static struct {
 	u32 lookup_count;
 	struct workqueue_struct *workqueue;
 	struct work_struct work;
+	struct delayed_work announce_retry;
 	void (*saved_data_ready)(struct sock *sk);
 	int local_node;
 } qrtr_ns;
@@ -70,6 +71,7 @@ struct qrtr_node {
 	unsigned int id;
 	struct xarray servers;
 	u32 server_count;
+	bool announce_pending;
 };
 
 /* Max nodes, server, lookup limits are chosen based on the current platform
@@ -230,6 +232,8 @@ static int announce_servers(struct sockaddr_qrtr *sq)
 		if (ret < 0) {
 			if (ret == -ENODEV)
 				continue;
+			if (ret == -EAGAIN)
+				return ret;
 
 			pr_err("failed to announce new service\n");
 			return ret;
@@ -327,9 +331,54 @@ static int server_del(struct qrtr_node *node, unsigned int port, bool bcast)
 	return 0;
 }
 
+/* Serialize retries with incoming NS messages and node removal. */
+static void announce_servers_retry(struct work_struct *work)
+{
+	struct sockaddr_qrtr sq = {
+		.sq_family = AF_QIPCRTR,
+		.sq_port = QRTR_PORT_CTRL,
+	};
+	struct qrtr_node *node;
+	unsigned long index;
+	bool retry = false;
+	int ret;
+
+	xa_for_each(&nodes, index, node) {
+		if (!node->announce_pending)
+			continue;
+
+		sq.sq_node = node->id;
+		ret = announce_servers(&sq);
+		node->announce_pending = ret == -EAGAIN;
+		retry |= node->announce_pending;
+	}
+
+	if (retry)
+		queue_delayed_work(qrtr_ns.workqueue, &qrtr_ns.announce_retry,
+				   msecs_to_jiffies(100));
+}
+
 static int ctrl_cmd_hello(struct sockaddr_qrtr *sq)
 {
-	return announce_servers(sq);
+	struct qrtr_node *node;
+	int ret;
+
+	ret = announce_servers(sq);
+	if (ret != -EAGAIN)
+		return ret;
+
+	/* The peer can say HELLO before our endpoint HELLO has completed.
+	 * The core rejects non-HELLO packets until then. Replay the complete
+	 * local server list once the endpoint is ready instead of losing it.
+	 */
+	node = node_get(sq->sq_node);
+	if (!node)
+		return -ENOMEM;
+
+	node->announce_pending = true;
+	queue_delayed_work(qrtr_ns.workqueue, &qrtr_ns.announce_retry,
+			   msecs_to_jiffies(100));
+	return 0;
 }
 
 static int ctrl_cmd_bye(struct sockaddr_qrtr *from)
@@ -711,6 +760,7 @@ int qrtr_ns_init(void)
 
 	INIT_LIST_HEAD(&qrtr_ns.lookups);
 	INIT_WORK(&qrtr_ns.work, qrtr_ns_worker);
+	INIT_DELAYED_WORK(&qrtr_ns.announce_retry, announce_servers_retry);
 
 	ret = sock_create_kern(&init_net, AF_QIPCRTR, SOCK_DGRAM,
 			       PF_QIPCRTR, &qrtr_ns.sock);
@@ -784,6 +834,7 @@ void qrtr_ns_remove(void)
 	write_unlock_bh(&qrtr_ns.sock->sk->sk_callback_lock);
 
 	cancel_work_sync(&qrtr_ns.work);
+	cancel_delayed_work_sync(&qrtr_ns.announce_retry);
 	synchronize_net();
 	destroy_workqueue(qrtr_ns.workqueue);
 
