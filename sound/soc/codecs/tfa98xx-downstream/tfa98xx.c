@@ -1143,7 +1143,7 @@ static void tfa98xx_interrupt_enable(struct tfa98xx *tfa98xx, bool enable)
 }
 
 /* Firmware management */
-static void tfa98xx_container_loaded(const struct firmware *cont, void *context)
+static void tfa98xx_process_container(const struct firmware *cont, void *context)
 {
 	struct TfaContainer *container;
 	struct tfa98xx *tfa98xx = context;
@@ -1238,13 +1238,29 @@ static void tfa98xx_container_loaded(const struct firmware *cont, void *context)
 	tfa98xx_interrupt_enable(tfa98xx, true);
 }
 
+static void tfa98xx_container_loaded(const struct firmware *cont, void *context)
+{
+	struct tfa98xx *tfa98xx = context;
+
+	if (READ_ONCE(tfa98xx->removing))
+		release_firmware(cont);
+	else
+		tfa98xx_process_container(cont, context);
+	complete_all(&tfa98xx->fw_done);
+}
+
 static int tfa98xx_load_container(struct tfa98xx *tfa98xx)
 {
-	tfa98xx->dsp_fw_state = TFA98XX_DSP_FW_PENDING;
+	int ret;
 
-	return request_firmware_nowait(THIS_MODULE, FW_ACTION_UEVENT, fw_name,
-				       tfa98xx->dev, GFP_KERNEL, tfa98xx,
-				       tfa98xx_container_loaded);
+	tfa98xx->dsp_fw_state = TFA98XX_DSP_FW_PENDING;
+	reinit_completion(&tfa98xx->fw_done);
+	ret = request_firmware_nowait(THIS_MODULE, FW_ACTION_UEVENT, fw_name,
+				     tfa98xx->dev, GFP_KERNEL, tfa98xx,
+				     tfa98xx_container_loaded);
+	if (ret)
+		complete_all(&tfa98xx->fw_done);
+	return ret;
 }
 static void tfa98xx_nmode_update_work(struct work_struct *work)
 {
@@ -1660,6 +1676,8 @@ static int tfa98xx_probe(struct snd_soc_component *codec)
 	struct tfa98xx *tfa98xx = snd_soc_component_get_drvdata(codec);
 	int ret;
 
+	WRITE_ONCE(tfa98xx->removing, false);
+
 	snd_soc_component_init_regmap(codec, tfa98xx->regmap);
 	/* setup work queue, will be used to initial DSP on first boot up */
 	tfa98xx->tfa98xx_wq = alloc_ordered_workqueue("tfa98xx", 0);
@@ -1685,6 +1703,9 @@ static int tfa98xx_probe(struct snd_soc_component *codec)
 static void tfa98xx_remove(struct snd_soc_component *codec)
 {
 	struct tfa98xx *tfa98xx = snd_soc_component_get_drvdata(codec);
+
+	WRITE_ONCE(tfa98xx->removing, true);
+	wait_for_completion(&tfa98xx->fw_done);
 
 	tfa98xx_interrupt_enable(tfa98xx, false);
 	cancel_delayed_work_sync(&tfa98xx->interrupt_work);
@@ -1758,6 +1779,22 @@ static void tfa98xx_ext_reset(struct tfa98xx *tfa98xx)
 	}
 }
 
+static void tfa98xx_release_global(void *data)
+{
+	struct tfa98xx *tfa98xx = data;
+
+	mutex_lock(&tfa98xx_mutex);
+	list_del(&tfa98xx->list);
+	tfa98xx_device_count--;
+	if (tfa98xx_device_count == 0) {
+		kfree(tfa98xx_container);
+		tfa98xx_container = NULL;
+		kmem_cache_destroy(tfa98xx_cache);
+		tfa98xx_cache = NULL;
+	}
+	mutex_unlock(&tfa98xx_mutex);
+}
+
 static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 {
 	struct snd_soc_dai_driver *dai;
@@ -1777,6 +1814,8 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 	if (tfa98xx == NULL)
 		return -ENOMEM;
 
+	init_completion(&tfa98xx->fw_done);
+	complete_all(&tfa98xx->fw_done);
 	tfa98xx->dev = &i2c->dev;
 	tfa98xx->i2c = i2c;
 	tfa98xx->dsp_init = TFA98XX_DSP_INIT_STOPPED;
@@ -1888,6 +1927,27 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 	tfa98xx_append_i2c_address(&i2c->dev, i2c, NULL, 0, dai,
 				   ARRAY_SIZE(tfa98xx_dai));
 
+	INIT_LIST_HEAD(&tfa98xx->list);
+
+	mutex_lock(&tfa98xx_mutex);
+	if (tfa98xx_device_count == 0) {
+		tfa98xx_cache = kmem_cache_create("tfa98xx_cache", PAGE_SIZE,
+						  0, SLAB_HWCACHE_ALIGN, NULL);
+		if (!tfa98xx_cache) {
+			mutex_unlock(&tfa98xx_mutex);
+			return -ENOMEM;
+		}
+	}
+	tfa98xx->tfa->cachep = tfa98xx_cache;
+	tfa98xx_device_count++;
+	list_add(&tfa98xx->list, &tfa98xx_device_list);
+	mutex_unlock(&tfa98xx_mutex);
+
+	/* Publish only after cache/list state exists; release it after ASoC. */
+	ret = devm_add_action_or_reset(&i2c->dev, tfa98xx_release_global, tfa98xx);
+	if (ret)
+		return ret;
+
 	ret = devm_snd_soc_register_component(&i2c->dev, &soc_codec_dev_tfa98xx,
 					      dai, ARRAY_SIZE(tfa98xx_dai));
 	if (ret < 0) {
@@ -1916,40 +1976,10 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 
 	dev_info(&i2c->dev, "Probe completed successfully\n");
 
-	INIT_LIST_HEAD(&tfa98xx->list);
-
-	mutex_lock(&tfa98xx_mutex);
-	if (tfa98xx_device_count == 0) {
-		tfa98xx_cache = kmem_cache_create("tfa98xx_cache", PAGE_SIZE,
-						  0, SLAB_HWCACHE_ALIGN, NULL);
-		if (!tfa98xx_cache) {
-			mutex_unlock(&tfa98xx_mutex);
-			return -ENOMEM;
-		}
-	}
-	tfa98xx->tfa->cachep = tfa98xx_cache;
-	tfa98xx_device_count++;
-	list_add(&tfa98xx->list, &tfa98xx_device_list);
-	mutex_unlock(&tfa98xx_mutex);
-
 	return 0;
 }
 
-static void tfa98xx_i2c_remove(struct i2c_client *i2c)
-{
-	struct tfa98xx *tfa98xx = i2c_get_clientdata(i2c);
 
-	mutex_lock(&tfa98xx_mutex);
-	list_del(&tfa98xx->list);
-	tfa98xx_device_count--;
-	if (tfa98xx_device_count == 0) {
-		kfree(tfa98xx_container);
-		tfa98xx_container = NULL;
-		kmem_cache_destroy(tfa98xx_cache);
-		tfa98xx_cache = NULL;
-	}
-	mutex_unlock(&tfa98xx_mutex);
-}
 
 static const struct i2c_device_id tfa98xx_i2c_id[] = { { "tfa98xx" }, {} };
 MODULE_DEVICE_TABLE(i2c, tfa98xx_i2c_id);
@@ -1973,7 +2003,6 @@ static struct i2c_driver tfa98xx_i2c_driver = {
 		.of_match_table = tfa98xx_dt_match,
 	},
 	.probe = tfa98xx_i2c_probe,
-	.remove = tfa98xx_i2c_remove,
 	.id_table = tfa98xx_i2c_id,
 };
 
