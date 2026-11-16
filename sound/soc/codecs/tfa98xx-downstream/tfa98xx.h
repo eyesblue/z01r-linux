@@ -63,6 +63,7 @@ struct tfa98xx_baseprofile {
 struct tfa98xx {
 	struct completion fw_done;
 	bool removing;
+	bool owns_profiles;
 	struct regmap *regmap;
 	struct i2c_client *i2c;
 	struct snd_soc_component *codec;
