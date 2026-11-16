@@ -82,6 +82,8 @@ struct pmi8998_vbus_safety {
 	struct mutex lock;
 	u32 base;
 	int oc_irq;
+	int fault_irqs[3];
+	int thermal_irq;
 	u8 current_selector;
 	struct i2c_client *thermal;
 	struct iio_channel *moisture;
@@ -497,11 +499,31 @@ static irqreturn_t pmi8998_otg_fault(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+/* Validate the fixed safety limit without allowing consumer reprogramming. */
+static int pmi8998_safe_set_current_limit(struct regulator_dev *rdev,
+					 int min_uA, int max_uA)
+{
+	struct pmi8998_vbus_safety *s = rdev_get_drvdata(rdev);
+	int limit = pmi8998_curr_table[s->current_selector];
+	int ret;
+
+	if (min_uA > limit || max_uA < limit)
+		return -EINVAL;
+
+	mutex_lock(&s->lock);
+	ret = regulator_get_current_limit_regmap(rdev);
+	if (ret >= 0)
+		ret = ret == limit ? 0 : -EIO;
+	mutex_unlock(&s->lock);
+	return ret;
+}
+
 static const struct regulator_ops pmi8998_safe_ops = {
 	.enable = pmi8998_safe_enable,
 	.disable = pmi8998_safe_disable,
 	.is_enabled = regulator_is_enabled_regmap,
 	.get_current_limit = regulator_get_current_limit_regmap,
+	.set_current_limit = pmi8998_safe_set_current_limit,
 };
 
 /* The stock PMI8998 driver uses this status transition for diagnostics. */
@@ -522,15 +544,34 @@ static int pmi8998_request_fault_irqs(struct platform_device *pdev,
 		irq = platform_get_irq_byname(pdev, names[i]);
 		if (irq < 0)
 			return irq;
+		s->fault_irqs[i] = irq;
 		if (i == 0)
 			s->oc_irq = irq;
 		ret = devm_request_threaded_irq(&pdev->dev, irq, NULL,
 						i == 2 ? pmi8998_otg_status : pmi8998_otg_fault,
-						IRQF_ONESHOT, names[i], s);
+						IRQF_ONESHOT | IRQF_NO_AUTOEN, names[i], s);
 		if (ret)
 			return ret;
 	}
 	return 0;
+}
+
+/* Added after the regulator devres so callbacks are quiesced first. */
+static void pmi8998_vbus_release(struct device *dev, void *res)
+{
+	struct pmi8998_vbus_safety *s = *(struct pmi8998_vbus_safety **)res;
+	int i;
+
+	mutex_lock(&s->lock);
+	s->armed = false;
+	pmi8998_stop_otg(s);
+	mutex_unlock(&s->lock);
+
+	for (i = 0; i < ARRAY_SIZE(s->fault_irqs); i++)
+		disable_irq(s->fault_irqs[i]);
+	if (s->thermal_irq >= 0)
+		disable_irq(s->thermal_irq);
+	cancel_delayed_work_sync(&s->thermal_poll);
 }
 
 static const struct qcom_usb_vbus_reg_data pm8150b_data = {
@@ -585,7 +626,8 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 	struct regulator_config config = { };
 	struct regulator_init_data *init_data;
 	struct pmi8998_vbus_safety *s = NULL;
-	int ret;
+	void *quiesce = NULL;
+	int ret, i;
 	bool pmi8998;
 	u32 base, val;
 
@@ -643,6 +685,7 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 		s->dev = dev;
 		s->regmap = regmap;
 		s->base = base;
+		s->thermal_irq = -1;
 		mutex_init(&s->lock);
 		s->current_selector = PMI8998_500MA_SELECTOR;
 		ret = of_property_read_u32(dev->of_node,
@@ -677,18 +720,11 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 	config.of_node = dev->of_node;
 	config.regmap = regmap;
 
-	rdev = devm_regulator_register(dev, rdesc, &config);
-	if (IS_ERR(rdev)) {
-		ret = PTR_ERR(rdev);
-		dev_err(dev, "not able to register vbus reg %d\n", ret);
-		return ret;
-	}
-
+	/* Resolve every fallible dependency before publishing the supply. */
 	if (s) {
-		s->rdev = rdev;
 		ret = pmi8998_request_fault_irqs(pdev, s);
 		if (ret)
-			return dev_err_probe(dev, ret, "cannot arm OTG fault IRQs\n");
+			return dev_err_probe(dev, ret, "cannot prepare OTG fault IRQs\n");
 		if (of_property_present(dev->of_node, "asus,asp1690-bus")) {
 			ret = pmi8998_thermal_init(s);
 			if (!ret) {
@@ -696,7 +732,9 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 
 				ret = irq < 0 ? irq : devm_request_threaded_irq(dev, irq,
 					NULL, pmi8998_thermal_irq, IRQF_TRIGGER_FALLING |
-					IRQF_ONESHOT, "asp1690-thermal", s);
+					IRQF_ONESHOT | IRQF_NO_AUTOEN, "asp1690-thermal", s);
+				if (!ret)
+					s->thermal_irq = irq;
 			}
 			if (ret == -EPROBE_DEFER)
 				return ret;
@@ -707,10 +745,31 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 				dev_err(dev, "ASP1690 guard unavailable (%d); Source locked\n", ret);
 			}
 		}
+		/* Allocate now: no fallible operations may follow publication. */
+		quiesce = devres_alloc(pmi8998_vbus_release, sizeof(s), GFP_KERNEL);
+		if (!quiesce)
+			return -ENOMEM;
+		*(struct pmi8998_vbus_safety **)quiesce = s;
+	}
+
+	rdev = devm_regulator_register(dev, rdesc, &config);
+	if (IS_ERR(rdev)) {
+		if (quiesce)
+			devres_free(quiesce);
+		return dev_err_probe(dev, PTR_ERR(rdev), "cannot register VBUS regulator\n");
+	}
+
+	if (s) {
+		s->rdev = rdev;
+		devres_add(dev, quiesce);
 		platform_set_drvdata(pdev, s);
 		mutex_lock(&s->lock);
 		s->armed = true;
 		mutex_unlock(&s->lock);
+		for (i = 0; i < ARRAY_SIZE(s->fault_irqs); i++)
+			enable_irq(s->fault_irqs[i]);
+		if (s->thermal_irq >= 0)
+			enable_irq(s->thermal_irq);
 		if (s->moisture)
 			mod_delayed_work(system_wq, &s->thermal_poll, msecs_to_jiffies(1000));
 		return 0;
