@@ -4842,7 +4842,9 @@
 					qcom,micbias2-microvolt = <2800000>;
 					qcom,micbias3-microvolt = <1800000>;
 					qcom,micbias4-microvolt = <1800000>;
-					qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
+					/* ASUS ADC thresholds for the 2.8 V headset micbias. */
+					qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
+					qcom,mbhc-headset-vthreshold-microvolt = <2550000>;
 					qcom,mbhc-buttons-vthreshold-microvolt = <75000 125000 238000 438000 438000 438000 438000 438000>;
 					#address-cells = <0x01>;
 					#size-cells = <0x01>;
