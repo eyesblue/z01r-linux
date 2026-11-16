@@ -465,6 +465,11 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 
 	if (!regmap_read(port->regmap, port->base +
 			 TYPEC_STATUS_4_REG, &status4)) {
+		/*
+		 * GEN1 can retain this detection status with valid sink VBUS.
+		 * Like downstream, keep it diagnostic; source faults use the
+		 * regulator notifier. Always pass CC/VBUS changes to TCPM below.
+		 */
 		if (status4 & TYPEC_VBUS_ERROR) {
 			unsigned int status5 = 0, ctrl = 0;
 			int err5, errctrl;
@@ -472,8 +477,8 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 			err5 = regmap_read(port->regmap, port->base + 0x0f, &status5);
 			errctrl = regmap_read(port->regmap,
 					      port->base + TYPEC_SW_CTRL_REG, &ctrl);
-			dev_warn_ratelimited(port->dev,
-				"Type-C VBUS error: status4=%#x status5=%#x/%d ctrl=%#x/%d sourcing=%d\n",
+			dev_dbg_ratelimited(port->dev,
+				"GEN1 VBUS detection status: status4=%#x status5=%#x/%d ctrl=%#x/%d sourcing=%d\n",
 				status4, status5, err5, ctrl, errctrl, port->vbus_enabled);
 		}
 
