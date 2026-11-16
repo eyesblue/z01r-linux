@@ -5869,7 +5869,6 @@
 						self-powered;
 						data-role = "dual";
 						power-role = "dual";
-						try-power-role = "sink";
 						compatible = "usb-c-connector";
 
 						ports {
