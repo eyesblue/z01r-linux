@@ -4012,7 +4012,7 @@
 				bias-pull-down;
 			};
 
-			quat-mi2s-active-state {
+			z01r_quat_clk: quat-mi2s-active-state {
 				pins = "gpio58\0gpio59";
 				function = "qua_mi2s";
 				drive-strength = <0x08>;
@@ -4028,7 +4028,7 @@
 				bias-pull-down;
 			};
 
-			quat-mi2s-sd0-active-state {
+			z01r_quat_sd0: quat-mi2s-sd0-active-state {
 				pins = "gpio60";
 				function = "qua_mi2s";
 				drive-strength = <0x08>;
@@ -4043,7 +4043,7 @@
 				bias-pull-down;
 			};
 
-			quat-mi2s-sd1-active-state {
+			z01r_quat_sd1: quat-mi2s-sd1-active-state {
 				pins = "gpio61";
 				function = "qua_mi2s";
 				drive-strength = <0x08>;
@@ -6514,6 +6514,8 @@
 		compatible = "qcom,db845c-sndcard\0qcom,sdm845-sndcard";
 		status = "okay";
 		model = "ASUS ZenFone 5Z";
+		pinctrl-names = "default";
+		pinctrl-0 = <&z01r_quat_clk &z01r_quat_sd0 &z01r_quat_sd1>;
 		audio-routing = "RX_BIAS\0MCLK\0AMIC1\0MIC BIAS1\0AMIC2\0MIC BIAS2\0AMIC3\0MIC BIAS3";
 
 		mm1-dai-link {
@@ -6554,6 +6556,13 @@
 			cpu {
 				sound-dai = <0x109 0x01>;
 			};
+		};
+
+		z01r-speaker-dai-link {
+			link-name = "ASUS Speaker Playback";
+			cpu { sound-dai = <0x10a 0x16>; };
+			platform { sound-dai = <0x10b>; };
+			codec { sound-dai = <&z01r_amp_left>, <&z01r_amp_right>; };
 		};
 
 		slim-dai-link {
