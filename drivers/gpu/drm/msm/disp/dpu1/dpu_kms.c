@@ -1143,6 +1143,7 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	int rc = -EINVAL;
 	unsigned long max_core_clk_rate;
 	u32 core_rev;
+	bool inherited_scanout = false;
 
 	if (!kms) {
 		DPU_ERROR("invalid kms\n");
@@ -1200,7 +1201,6 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	}
 
 	/* Stop firmware scanout before attaching the Linux address space. */
-	bool inherited_scanout = false;
 	for (unsigned int i = 0; i < ARRAY_SIZE(dpu_kms->rm.hw_intf); i++) {
 		struct dpu_hw_intf *intf = dpu_kms->rm.hw_intf[i];
 		struct dpu_hw_intf_status status = { 0 };
@@ -1208,13 +1208,12 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 		if (!intf || intf->cap->type != INTF_DSI)
 			continue;
 		intf->ops.get_status(intf, &status);
-		pr_info("display diagnostic: inherited intf%d enable=%u frame=%u line=%u\n",
-			intf->idx - INTF_0, status.is_en, status.frame_count, status.line_count);
 		if (status.is_en) {
 			intf->ops.enable_timing(intf, false);
 			inherited_scanout = true;
 		}
 	}
+	/* Let the final 60-Hz firmware frame reach its disable boundary. */
 	if (inherited_scanout)
 		msleep(20);
 
