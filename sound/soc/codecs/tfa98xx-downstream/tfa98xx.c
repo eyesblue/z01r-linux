@@ -55,6 +55,12 @@ static bool mtp_write_protect;
 module_param(mtp_write_protect, bool, 0444);
 MODULE_PARM_DESC(mtp_write_protect, "Reject TFA2 MTP copy commands during testing");
 
+static bool tfa98xx_mtp_readback_only(unsigned int value)
+{
+	/* A3 bit 5 copies MTP to I2C; bits 4/6 program MTP. */
+	return !(value & (BIT(4) | BIT(6)));
+}
+
 static bool tfa98xx_mtp_write_blocked(unsigned int reg, unsigned int bytes)
 {
 	unsigned int words;
@@ -919,11 +925,20 @@ enum tfa_error tfa98xx_write_register16(struct tfa_device *tfa,
 		return tfa_error_fail;
 	}
 
+
 	tfa98xx = (struct tfa98xx *)tfa->data;
 	if (!tfa98xx || !tfa98xx->regmap) {
 		pr_err("No tfa98xx regmap available\n");
 		return tfa_error_bad_param;
 	}
+	if (mtp_write_protect && subaddress == 0xa3) {
+		unsigned char msg[] = { subaddress, value >> 8, value };
+
+		if (!tfa98xx_mtp_readback_only(value))
+			return tfa_error_not_supported;
+		return tfa98xx_write_raw(tfa, sizeof(msg), msg);
+	}
+
 retry:
 	ret = regmap_write(tfa98xx->regmap, subaddress, value);
 	if (ret < 0) {
@@ -1092,10 +1107,14 @@ enum tfa_error tfa98xx_write_raw(struct tfa_device *tfa, int len,
 
 	if (len < 1 || !data)
 		return tfa_error_bad_param;
-	if (tfa98xx_mtp_write_blocked(data[0], len - 1))
+	if (tfa98xx_mtp_write_blocked(data[0], len - 1) &&
+	    !(data[0] == 0xa3 && len == 3 &&
+	      tfa98xx_mtp_readback_only((data[1] << 8) | data[2])))
 		return tfa_error_not_supported;
 
 	tfa98xx = (struct tfa98xx *)tfa->data;
+	if (!tfa98xx || !tfa98xx->i2c)
+		return tfa_error_bad_param;
 
 retry:
 	ret = i2c_master_send(tfa98xx->i2c, data, len);
