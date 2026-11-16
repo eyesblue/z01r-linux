@@ -2351,7 +2351,8 @@
 				interconnect-names = "qup-core\0qup-config\0qup-memory";
 				dmas = <0x3f 0x00 0x04 0x03 0x3f 0x01 0x04 0x03>;
 				dma-names = "tx\0rx";
-				status = "disabled";
+				status = "okay";
+				clock-frequency = <100000>;
 			};
 
 			spi@890000 {
