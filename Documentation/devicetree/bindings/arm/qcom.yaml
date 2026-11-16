@@ -985,6 +985,12 @@ properties:
           - const: google,bonito
           - const: qcom,sdm670
 
+      - description: ASUS ZenFone 5Z
+        items:
+          - const: asus,zs620kl
+          - const: asus,z01rd
+          - const: qcom,sdm845
+
       - description: Xiaomi Poco F1
         items:
           - enum:

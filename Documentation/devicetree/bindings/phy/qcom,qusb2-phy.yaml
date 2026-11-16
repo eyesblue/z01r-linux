@@ -17,6 +17,10 @@ properties:
   compatible:
     oneOf:
       - items:
+          - const: asus,z01r-qusb2-phy
+          - const: qcom,sdm845-qusb2-phy
+          - const: qcom,qusb2-v2-phy
+      - items:
           - enum:
               - qcom,ipq5424-qusb2-phy
               - qcom,ipq6018-qusb2-phy
@@ -42,6 +46,10 @@ properties:
               - qcom,sdm845-qusb2-phy
               - qcom,sm6350-qusb2-phy
           - const: qcom,qusb2-v2-phy
+  asus,usb-oe-gpios:
+    maxItems: 1
+    description: Board USB output-enable gate held safe during PHY transitions.
+
   reg:
     maxItems: 1
 
