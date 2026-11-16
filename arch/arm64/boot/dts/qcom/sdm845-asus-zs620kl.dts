@@ -2353,6 +2353,18 @@
 				dma-names = "tx\0rx";
 				status = "okay";
 				clock-frequency = <100000>;
+
+				z01r_amp_left: amplifier@34 {
+					compatible = "nxp,tfa9874";
+					reg = <0x34>;
+					#sound-dai-cells = <0>;
+				};
+
+				z01r_amp_right: amplifier@35 {
+					compatible = "nxp,tfa9874";
+					reg = <0x35>;
+					#sound-dai-cells = <0>;
+				};
 			};
 
 			spi@890000 {
