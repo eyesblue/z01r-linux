@@ -1712,6 +1712,11 @@ static int tfa98xx_probe(struct snd_soc_component *codec)
 	tfa98xx->codec = codec;
 
 	ret = tfa98xx_load_container(tfa98xx);
+	if (ret) {
+		destroy_workqueue(tfa98xx->tfa98xx_wq);
+		tfa98xx->tfa98xx_wq = NULL;
+		return ret;
+	}
 	tfa98xx_add_widgets(tfa98xx);
 
 	dev_dbg(codec->dev, "tfa98xx codec registered (%s)", tfa98xx->fw.name);
