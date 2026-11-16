@@ -49,6 +49,7 @@ static LIST_HEAD(profile_list); /* list of user selectable profiles */
 static int tfa98xx_mixer_profiles; /* number of user selectable profiles */
 static int tfa98xx_mixer_profile; /* current mixer profile */
 static struct snd_kcontrol_new *tfa98xx_controls;
+static unsigned int tfa98xx_controls_count;
 static struct TfaContainer *tfa98xx_container;
 /* Opt-in protection for RAM tests using existing factory MTP calibration. */
 static bool mtp_write_protect;
@@ -768,6 +769,7 @@ static int tfa98xx_create_controls(struct tfa98xx *tfa98xx)
 		mix_index++;
 	}
 
+	tfa98xx_controls_count = mix_index;
 	return snd_soc_add_component_controls(tfa98xx->codec, tfa98xx_controls,
 					      mix_index);
 }
@@ -1162,6 +1164,19 @@ static void tfa98xx_interrupt_enable(struct tfa98xx *tfa98xx, bool enable)
 }
 
 /* Firmware management */
+static int tfa98xx_attach_controls(struct tfa98xx *tfa98xx)
+{
+	if (tfa98xx->owns_profiles && tfa98xx_controls_count)
+		return snd_soc_add_component_controls(tfa98xx->codec,
+					      tfa98xx_controls,
+					      tfa98xx_controls_count);
+	INIT_LIST_HEAD(&profile_list);
+	tfa98xx_mixer_profiles = 0;
+	tfa98xx_controls_count = 0;
+	tfa98xx->owns_profiles = true;
+	return tfa98xx_create_controls(tfa98xx);
+}
+
 static void tfa98xx_process_container(const struct firmware *cont, void *context)
 {
 	struct TfaContainer *container;
@@ -1243,8 +1258,13 @@ static void tfa98xx_process_container(const struct firmware *cont, void *context
 	tfa98xx->vstep = 0;
 	tfa98xx->dsp_fw_state = TFA98XX_DSP_FW_OK;
 	/* Only controls for master device */
-	if (tfa98xx->tfa->dev_idx == 0)
-		tfa98xx_create_controls(tfa98xx);
+	if (tfa98xx->tfa->dev_idx == 0) {
+		ret = tfa98xx_attach_controls(tfa98xx);
+		if (ret) {
+			tfa98xx->dsp_fw_state = TFA98XX_DSP_FW_FAIL;
+			return;
+		}
+	}
 	if (tfa_is_cold(tfa98xx->tfa) == 0)
 		tfa_reset(tfa98xx->tfa);
 
@@ -1972,7 +1992,7 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 	if (ret)
 		return ret;
 
-	ret = devm_snd_soc_register_component(&i2c->dev, &soc_codec_dev_tfa98xx,
+	ret = snd_soc_register_component(&i2c->dev, &soc_codec_dev_tfa98xx,
 					      dai, ARRAY_SIZE(tfa98xx_dai));
 	if (ret < 0) {
 		dev_err(&i2c->dev, "Failed to register TFA98xx: %d\n", ret);
@@ -1990,6 +2010,7 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 		if (ret != 0) {
 			dev_err(&i2c->dev, "Failed to request IRQ %d: %d\n",
 				gpiod_to_irq(tfa98xx->irq_gpio), ret);
+			snd_soc_unregister_component(&i2c->dev);
 			return ret;
 		}
 	} else {
@@ -2004,6 +2025,28 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 }
 
 
+
+static void tfa98xx_i2c_remove(struct i2c_client *i2c)
+{
+	struct tfa98xx *tfa98xx = i2c_get_clientdata(i2c);
+
+	if (tfa98xx->irq_gpio &&
+	    !(tfa98xx->flags & TFA98XX_FLAG_SKIP_INTERRUPTS))
+		disable_irq(gpiod_to_irq(tfa98xx->irq_gpio));
+	/* Firmware creates devres after publication: quiesce before devres frees. */
+	WRITE_ONCE(tfa98xx->removing, true);
+	wait_for_completion(&tfa98xx->fw_done);
+	snd_soc_unregister_component(&i2c->dev);
+	if (tfa98xx->owns_profiles) {
+		mutex_lock(&tfa98xx_mutex);
+		INIT_LIST_HEAD(&profile_list);
+		tfa98xx_controls = NULL;
+		tfa98xx_controls_count = 0;
+		tfa98xx_mixer_profiles = 0;
+		tfa98xx_mixer_profile = 0;
+		mutex_unlock(&tfa98xx_mutex);
+	}
+}
 
 static const struct i2c_device_id tfa98xx_i2c_id[] = { { "tfa98xx" }, {} };
 MODULE_DEVICE_TABLE(i2c, tfa98xx_i2c_id);
@@ -2027,6 +2070,7 @@ static struct i2c_driver tfa98xx_i2c_driver = {
 		.of_match_table = tfa98xx_dt_match,
 	},
 	.probe = tfa98xx_i2c_probe,
+	.remove = tfa98xx_i2c_remove,
 	.id_table = tfa98xx_i2c_id,
 };
 
