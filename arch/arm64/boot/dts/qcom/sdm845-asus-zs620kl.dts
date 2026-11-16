@@ -3278,6 +3278,9 @@
 			status = "okay";
 			reset-gpios = <0x4f 0x96 0x01>;
 			vcc-supply = <0x82>;
+			/* ASUS stock DTS: UFS VCCQ2 shares the always-on S4 1.8 V rail. */
+			vccq2-supply = <0x55>;
+			vccq2-max-microamp = <600000>;
 			vcc-max-microamp = "\0\f5";
 			phandle = <0x83>;
 
