@@ -257,6 +257,8 @@ static int auo_h618dax01_prepare(struct drm_panel *panel)
 	struct device *dev = &ctx->dsi->dev;
 	int ret;
 
+	dev_info(dev, "display diagnostic: prepare begin\n");
+
 	/* Configure 5.5V for lab and ibb rails */
 	regulator_set_voltage(ctx->supplies[1].consumer, 5500000, 5500000);
 	regulator_set_voltage(ctx->supplies[2].consumer, 5500000, 5500000);
@@ -286,10 +288,12 @@ static int auo_h618dax01_prepare(struct drm_panel *panel)
 	}
 
 	auo_h618dax01_reset(ctx);
+	dev_info(dev, "display diagnostic: reset complete\n");
 
 	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
 
 	ret = auo_h618dax01_on(ctx);
+	dev_info(dev, "display diagnostic: initialization returned %d\n", ret);
 	if (ret < 0) {
 		dev_err(dev, "Failed to initialize panel: %d\n", ret);
 		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
@@ -302,10 +306,26 @@ static int auo_h618dax01_prepare(struct drm_panel *panel)
 	return 0;
 }
 
+static int auo_h618dax01_enable(struct drm_panel *panel)
+{
+	struct auo_h618dax01 *ctx = to_auo_h618dax01(panel);
+	u8 power = 0, signal = 0;
+	int ret, signal_ret;
+
+	ret = mipi_dsi_dcs_get_power_mode(ctx->dsi, &power);
+	signal_ret = mipi_dsi_dcs_read(ctx->dsi, MIPI_DCS_GET_SIGNAL_MODE,
+				       &signal, sizeof(signal));
+	dev_info(&ctx->dsi->dev,
+		 "display diagnostic: enabled power=%02x ret=%d signal=%02x ret=%d\n",
+		 power, ret, signal, signal_ret);
+	return 0;
+}
+
 static int auo_h618dax01_disable(struct drm_panel *panel)
 {
 	struct auo_h618dax01 *ctx = to_auo_h618dax01(panel);
 
+	dev_info(&ctx->dsi->dev, "display diagnostic: disable\n");
 	return auo_h618dax01_off(ctx);
 }
 
@@ -356,6 +376,7 @@ static int auo_h618dax01_get_modes(struct drm_panel *panel,
 
 static const struct drm_panel_funcs auo_h618dax01_panel_funcs = {
 	.prepare = auo_h618dax01_prepare,
+	.enable = auo_h618dax01_enable,
 	.disable = auo_h618dax01_disable,
 	.unprepare = auo_h618dax01_unprepare,
 	.get_modes = auo_h618dax01_get_modes,
