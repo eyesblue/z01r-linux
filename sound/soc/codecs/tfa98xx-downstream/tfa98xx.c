@@ -50,6 +50,27 @@ static int tfa98xx_mixer_profiles; /* number of user selectable profiles */
 static int tfa98xx_mixer_profile; /* current mixer profile */
 static struct snd_kcontrol_new *tfa98xx_controls;
 static struct TfaContainer *tfa98xx_container;
+/* Opt-in protection for RAM tests using existing factory MTP calibration. */
+static bool mtp_write_protect;
+module_param(mtp_write_protect, bool, 0444);
+MODULE_PARM_DESC(mtp_write_protect, "Reject TFA2 MTP copy commands during testing");
+
+static bool tfa98xx_mtp_write_blocked(unsigned int reg, unsigned int bytes)
+{
+	unsigned int words;
+
+	if (!mtp_write_protect)
+		return false;
+	/* CF_MEM is a FIFO; large DSP payloads do not increment registers. */
+	if (reg == 0x72)
+		return false;
+	words = bytes / 2 + bytes % 2;
+	if (reg > 0xff || words > 0x100 || words > 0x100 - reg)
+		return true;
+	/* Register 0xa3 contains both automatic and manual MTP copy commands. */
+	return reg <= 0xa3 && words > 0xa3 - reg;
+}
+
 static char *fw_name = "tfa98xx.cnt";
 module_param(fw_name, charp, 0644);
 MODULE_PARM_DESC(fw_name, "TFA98xx DSP firmware (container file) name.");
@@ -1069,6 +1090,11 @@ enum tfa_error tfa98xx_write_raw(struct tfa_device *tfa, int len,
 		return tfa_error_fail;
 	}
 
+	if (len < 1 || !data)
+		return tfa_error_bad_param;
+	if (tfa98xx_mtp_write_blocked(data[0], len - 1))
+		return tfa_error_not_supported;
+
 	tfa98xx = (struct tfa98xx *)tfa->data;
 
 retry:
@@ -1677,8 +1703,7 @@ static const struct snd_soc_component_driver soc_codec_dev_tfa98xx = {
 
 static bool tfa98xx_writeable_register(struct device *dev, unsigned int reg)
 {
-	/* enable read access for all registers */
-	return 1;
+	return !tfa98xx_mtp_write_blocked(reg, 2);
 }
 
 static bool tfa98xx_readable_register(struct device *dev, unsigned int reg)
