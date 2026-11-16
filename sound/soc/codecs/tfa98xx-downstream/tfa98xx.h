@@ -7,6 +7,7 @@
 #ifndef __TFA98XX_INC__
 #define __TFA98XX_INC__
 
+#include <linux/completion.h>
 #include <linux/kernel.h>
 #include <linux/types.h>
 #include <linux/list.h>
@@ -60,6 +61,8 @@ struct tfa98xx_baseprofile {
 	struct list_head list;				/* list of all profiles */
 };
 struct tfa98xx {
+	struct completion fw_done;
+	bool removing;
 	struct regmap *regmap;
 	struct i2c_client *i2c;
 	struct snd_soc_component *codec;
