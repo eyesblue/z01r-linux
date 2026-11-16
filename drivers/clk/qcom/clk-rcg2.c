@@ -1145,9 +1145,6 @@ static int clk_pixel_determine_rate(struct clk_hw *hw,
 	return -EINVAL;
 }
 
-static int clk_rcg2_set_force_enable(struct clk_hw *hw);
-static int clk_rcg2_clear_force_enable(struct clk_hw *hw);
-
 static int clk_pixel_set_rate(struct clk_hw *hw, unsigned long rate,
 		unsigned long parent_rate)
 {
@@ -1186,29 +1183,21 @@ static int clk_pixel_set_rate(struct clk_hw *hw, unsigned long rate,
 		f.n = frac->den;
 
 		/*
-		 * The pixel parent is enabled by CLK_OPS_PARENT_ENABLE. Keep the
-		 * RCG running while latching its configuration even when its
-		 * downstream branch is gated. Writing only the shadow registers
-		 * leaves the first enable using the bootloader configuration.
+		 * If clock is disabled, update the M, N and D registers and
+		 * don't hit the update bit.
 		 */
 		if (!clk_hw_is_enabled(hw)) {
-			u32 cmd;
-			int ret, cleanup;
+			int ret;
 
-			ret = regmap_read(rcg->clkr.regmap, rcg->cmd_rcgr + CMD_REG, &cmd);
+			ret = regmap_read(rcg->clkr.regmap, RCG_CFG_OFFSET(rcg), &cfg);
 			if (ret)
 				return ret;
 
-			ret = clk_rcg2_set_force_enable(hw);
-			if (!ret)
-				ret = clk_rcg2_configure(rcg, &f);
+			ret = __clk_rcg2_configure(rcg, &f, &cfg);
+			if (ret)
+				return ret;
 
-			cleanup = 0;
-			if (!(cmd & CMD_ROOT_EN))
-				cleanup = clk_rcg2_clear_force_enable(hw);
-			pr_info("display diagnostic: %s gated pixel latch ret=%d cleanup=%d\n",
-				clk_hw_get_name(hw), ret, cleanup);
-			return ret ?: cleanup;
+			return regmap_write(rcg->clkr.regmap, RCG_CFG_OFFSET(rcg), cfg);
 		}
 
 		return clk_rcg2_configure(rcg, &f);

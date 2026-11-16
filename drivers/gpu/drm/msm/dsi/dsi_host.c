@@ -2404,6 +2404,13 @@ void msm_dsi_host_reset_phy(struct mipi_dsi_host *host)
 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
 
 	DBG("");
+	dev_info(&msm_host->pdev->dev,
+		 "display diagnostic: quiesce before PHY reset ctrl=%08x status=%08x\n",
+		 dsi_read(msm_host, REG_DSI_CTRL),
+		 dsi_read(msm_host, REG_DSI_STATUS0));
+	/* Stop inherited host traffic before resetting its physical lanes. */
+	dsi_write(msm_host, REG_DSI_CTRL, 0);
+	wmb();
 	dsi_write(msm_host, REG_DSI_PHY_RESET, DSI_PHY_RESET_RESET);
 	/* Make sure fully reset */
 	wmb();
