@@ -17,6 +17,9 @@
 
 /* SOC */
 #define BATT_MONOTONIC_SOC		0x009
+#define SOC_INT_LATCHED_CLR		0x014
+#define SOC_INT_EN_CLR			0x016
+#define SOC_BSOC_DELTA_IRQ		BIT(2)
 
 /* BATT */
 #define PARAM_ADDR_BATT_TEMP		0x150
@@ -586,6 +589,22 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 		return -EINVAL;
 	}
 	chip->base = be32_to_cpu(*prop_addr);
+
+	/*
+	 * Firmware may leave BSOC-delta enabled and latched. This driver
+	 * uses MSOC-delta only; stop the unused source before opening the
+	 * peripheral's shared interrupt gate. Do not mask other SOC events.
+	 */
+	ret = regmap_write(chip->regmap, chip->base + SOC_INT_EN_CLR,
+			   SOC_BSOC_DELTA_IRQ);
+	if (ret)
+		return dev_err_probe(chip->dev, ret,
+				     "Failed to disable unused BSOC interrupt\n");
+	ret = regmap_write(chip->regmap, chip->base + SOC_INT_LATCHED_CLR,
+			   SOC_BSOC_DELTA_IRQ);
+	if (ret)
+		return dev_err_probe(chip->dev, ret,
+				     "Failed to clear unused BSOC interrupt\n");
 
 	/*
 	 * Change the FG_MEM_INT interrupt to track IACS_READY
