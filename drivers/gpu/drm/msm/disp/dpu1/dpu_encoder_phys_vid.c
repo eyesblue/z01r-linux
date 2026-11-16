@@ -535,7 +535,12 @@ static int dpu_encoder_phys_vid_wait_for_commit_done(
 	struct dpu_hw_ctl *hw_ctl = phys_enc->hw_ctl;
 	int ret;
 
-	if (!hw_ctl)
+	/*
+	 * The pre-commit flush wait runs with the new CRTC state, before
+	 * modeset enables. A disabled interface cannot consume the flush
+	 * bits left by its disable sequence; wait only once it can run.
+	 */
+	if (!hw_ctl || phys_enc->enable_state == DPU_ENC_DISABLED)
 		return 0;
 
 	ret = wait_event_timeout(phys_enc->pending_kickoff_wq,
