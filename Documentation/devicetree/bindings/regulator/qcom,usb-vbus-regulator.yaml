@@ -39,6 +39,49 @@ properties:
               - qcom,pm660-vbus-reg
           - const: qcom,pm8998-vbus-reg
 
+  asus,otg-fault-latch:
+    type: boolean
+    description: Latch Z01R OTG faults until a safe recovery is requested.
+
+  asus,otg-current-selector:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 7
+    description: PMI8998 OTG current-limit hardware selector.
+
+  asus,charger:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Charger coordinated with connector protection and system sleep.
+
+  asus,asp1690-bus:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: I2C bus hosting the ASUS connector thermal protection monitor.
+
+  thermal-enable-gpios:
+    maxItems: 1
+    description: Connector temperature monitor enable.
+
+  thermal-alert-gpios:
+    maxItems: 1
+    description: Connector over-temperature alert.
+
+  io-channels:
+    maxItems: 1
+
+  io-channel-names:
+    items:
+      - const: moisture
+
+  interrupts:
+    minItems: 1
+    maxItems: 3
+
+  interrupt-names:
+    minItems: 1
+    items:
+      - const: otg-fail
+      - const: otg-overcurrent
+      - const: otg-oc-dis-sw-sts
+
   reg:
     maxItems: 1
     description: VBUS output base address

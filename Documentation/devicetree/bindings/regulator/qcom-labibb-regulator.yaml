@@ -56,6 +56,10 @@ properties:
     unevaluatedProperties: false
 
     properties:
+      qcom,soft-start-us:
+        description: IBB soft start time in microseconds.
+        enum: [200, 400, 600, 800]
+
       qcom,discharge-resistor-kohms:
         $ref: /schemas/types.yaml#/definitions/uint32
         description: Discharge resistor value in KiloOhms.

@@ -47,6 +47,10 @@ properties:
       - const: usbin_i
       - const: usbin_v
 
+  asus,soft-jeita:
+    type: boolean
+    description: Enable the Z01R fail-closed battery temperature charging policy.
+
   monitored-battery: true
 
 required:

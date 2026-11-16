@@ -72,7 +72,6 @@ properties:
     description: |
       Wave sample durection in microseconds, 1/f where f
       is the resonant frequency of the actuator.
-    $ref: /schemas/types.yaml#/definitions/uint32
     minimum: 0
     maximum: 20475
 

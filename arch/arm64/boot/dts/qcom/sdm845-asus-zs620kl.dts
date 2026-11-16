@@ -1824,7 +1824,7 @@
 					};
 				};
 
-				apr-service@9 {
+				service@9 {
 					compatible = "qcom,q6mvm";
 					reg = <0x09>;
 					qcom,protection-domain = "avs/audio\0msm/adsp/audio_pd";
@@ -1843,14 +1843,14 @@
 					};
 				};
 
-				apr-service@a {
+				service@a {
 					compatible = "qcom,q6cvs";
 					reg = <0x0a>;
 					qcom,protection-domain = "avs/audio\0msm/adsp/audio_pd";
 					status = "okay";
 				};
 
-				apr-service@b {
+				service@b {
 					compatible = "qcom,q6cvp";
 					reg = <0x0b>;
 					qcom,protection-domain = "avs/audio\0msm/adsp/audio_pd";
@@ -2419,19 +2419,7 @@
 				dma-names = "tx\0rx";
 				status = "okay";
 				clock-frequency = <0x61a80>;
-				#dma-cells = <0x03>;
 
-				tas2559@4c {
-					#sound-dai-cells = <0x01>;
-					compatible = "ti,tas2559";
-					reg = <0x4c>;
-					ti,tas2559-reset-gpio = <0x4f 0x0c 0x00>;
-					ti,tas2560-reset-gpio = <0x4f 0x4c 0x00>;
-					ti,tas2559-addr = <0x4c>;
-					ti,tas2560-addr = <0x4d>;
-					phandle = <0x10c>;
-					status = "disabled";
-				};
 
 				touchscreen@38 {
 					compatible = "focaltech,ft8716";
@@ -4088,17 +4076,17 @@
 				phandle = <0xc1>;
 			};
 
-			cam0_default {
+			cam0-default-state {
 				phandle = <0xdb>;
 
-				rst {
+				rst-pins {
 					pins = "gpio80";
 					function = "gpio";
 					drive-strength = <0x02>;
 					bias-disable;
 				};
 
-				avdd {
+				avdd-pins {
 					pins = "gpio40";
 					function = "gpio";
 					drive-strength = <0x02>;
@@ -5136,9 +5124,6 @@
 			status = "disabled";
 			vdda-phy-supply = <0x84>;
 			vdda-pll-supply = <0x85>;
-			vdda-csi0-supply = <0x84>;
-			vdda-csi1-supply = <0x84>;
-			vdda-csi2-supply = <0x84>;
 
 			ports {
 				#address-cells = <0x01>;
@@ -5926,7 +5911,7 @@
 					regulator-min-microamp = <1500000>;
 					regulator-name = "z01r-usb-vbus";
 					reg = <0x1100>;
-					compatible = "qcom,pmi8998-vbus-reg\0qcom,pm8150b-vbus-reg";
+					compatible = "qcom,pmi8998-vbus-reg";
 				};
 
 				charger@1000 {
@@ -6067,7 +6052,7 @@
 				};
 
 				haptics@c000 {
-					compatible = "qcom,pmi8998-haptics\0qcom,spmi-haptics";
+					compatible = "qcom,pmi8998-haptics";
 					reg = <0xc000>;
 					interrupts = <0x03 0xc0 0x00 0x03 0x03 0xc0 0x01 0x03>;
 					interrupt-names = "short\0play";
@@ -6554,7 +6539,7 @@
 			};
 		};
 
-		dai-link-voicemmode1 {
+		voicemmode1-dai-link {
 			link-name = "VoiceMMode1";
 
 			cpu {
@@ -6627,7 +6612,7 @@
 
 	thermal-zones {
 
-		pa-therm2-adc {
+		pa2-thermal {
 			thermal-sensors = <0x10a2>;
 			polling-delay-passive = <0x3e8>;
 			polling-delay = <0x3e8>;
@@ -6642,7 +6627,7 @@
 			};
 		};
 
-		ufs-therm-adc {
+		ufs-thermal {
 			thermal-sensors = <0x10a1>;
 			polling-delay-passive = <0x3e8>;
 			polling-delay = <0x3e8>;
@@ -6664,12 +6649,12 @@
 
 			cooling-maps {
 
-				z01r-map1 {
+				map-z01r-1 {
 					cooling-device = <0x1a 0x00 0xffffffff>;
 					trip = <0x1091>;
 				};
 
-				z01r-map0 {
+				map-z01r-0 {
 					cooling-device = <0x1a 0x00 0xffffffff>;
 					trip = <0x1090>;
 				};
@@ -6706,12 +6691,12 @@
 
 			cooling-maps {
 
-				z01r-map1 {
+				map-z01r-1 {
 					cooling-device = <0x1a 0x00 0xffffffff>;
 					trip = <0x1093>;
 				};
 
-				z01r-map0 {
+				map-z01r-0 {
 					cooling-device = <0x1a 0x00 0xffffffff>;
 					trip = <0x1092>;
 				};
@@ -6748,12 +6733,12 @@
 
 			cooling-maps {
 
-				z01r-map1 {
+				map-z01r-1 {
 					cooling-device = <0x1a 0x00 0xffffffff>;
 					trip = <0x1095>;
 				};
 
-				z01r-map0 {
+				map-z01r-0 {
 					cooling-device = <0x1a 0x00 0xffffffff>;
 					trip = <0x1094>;
 				};
@@ -6790,12 +6775,12 @@
 
 			cooling-maps {
 
-				z01r-map1 {
+				map-z01r-1 {
 					cooling-device = <0x1a 0x00 0xffffffff>;
 					trip = <0x1097>;
 				};
 
-				z01r-map0 {
+				map-z01r-0 {
 					cooling-device = <0x1a 0x00 0xffffffff>;
 					trip = <0x1096>;
 				};
@@ -6832,12 +6817,12 @@
 
 			cooling-maps {
 
-				z01r-map1 {
+				map-z01r-1 {
 					cooling-device = <0x1e 0x00 0xffffffff>;
 					trip = <0x1099>;
 				};
 
-				z01r-map0 {
+				map-z01r-0 {
 					cooling-device = <0x1e 0x00 0xffffffff>;
 					trip = <0x1098>;
 				};
@@ -6874,12 +6859,12 @@
 
 			cooling-maps {
 
-				z01r-map1 {
+				map-z01r-1 {
 					cooling-device = <0x1e 0x00 0xffffffff>;
 					trip = <0x109b>;
 				};
 
-				z01r-map0 {
+				map-z01r-0 {
 					cooling-device = <0x1e 0x00 0xffffffff>;
 					trip = <0x109a>;
 				};
@@ -6916,12 +6901,12 @@
 
 			cooling-maps {
 
-				z01r-map1 {
+				map-z01r-1 {
 					cooling-device = <0x1e 0x00 0xffffffff>;
 					trip = <0x109d>;
 				};
 
-				z01r-map0 {
+				map-z01r-0 {
 					cooling-device = <0x1e 0x00 0xffffffff>;
 					trip = <0x109c>;
 				};
@@ -6958,12 +6943,12 @@
 
 			cooling-maps {
 
-				z01r-map1 {
+				map-z01r-1 {
 					cooling-device = <0x1e 0x00 0xffffffff>;
 					trip = <0x109f>;
 				};
 
-				z01r-map0 {
+				map-z01r-0 {
 					cooling-device = <0x1e 0x00 0xffffffff>;
 					trip = <0x109e>;
 				};
@@ -7152,7 +7137,7 @@
 
 			cooling-maps {
 
-				z01r-ddr {
+				map-z01r-ddr {
 					cooling-device = <0x1e 0x00 0xffffffff>;
 					trip = <0x10a0>;
 				};
@@ -7350,7 +7335,7 @@
 		phandle = <0xde>;
 	};
 
-	gpio-regulator@5 {
+	regulator-cam0-actuator {
 		compatible = "regulator-fixed";
 		regulator-name = "cam0_actuator_regulator";
 		regulator-min-microvolt = <0x2ab980>;

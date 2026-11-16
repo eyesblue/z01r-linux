@@ -994,6 +994,12 @@ properties:
           - const: xiaomi,dipper-common
           - const: qcom,sdm845
 
+      - description: ASUS ZenFone 5Z
+        items:
+          - const: asus,zs620kl
+          - const: asus,z01rd
+          - const: qcom,sdm845
+
       - description: Xiaomi Poco F1
         items:
           - enum:
