@@ -45,6 +45,8 @@
 #define  CC_ORIENTATION					BIT(1)
 #define  CC_ATTACHED					BIT(0)
 
+#define TYPEC_STATUS_5_REG				0x0f
+
 /* USBIN Type-C configuration */
 #define TYPEC_CFG_REG					0x58
 #define  TYPEC_OR_U_USB					BIT(0)
@@ -400,7 +402,6 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 	struct gen1_typec_port *port = tcpm->pmic_typec_port;
 	unsigned int role;
 	unsigned int try_src = 0;
-	unsigned int try_snk = 0;
 	int ret;
 
 	switch (port_type) {
@@ -412,11 +413,7 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 		break;
 	case TYPEC_PORT_DRP:
 		role = 0;
-		/*
-		 * Like the PM8150B backend, keep hardware Try.SNK enabled
-		 * while TCPM owns the policy state machine.
-		 */
-		try_snk = EN_TRYSINK_MODE;
+		/* GEN1 uses plain DRP; TCPM owns any Try.SNK preference. */
 		break;
 	default:
 		return -EINVAL;
@@ -432,7 +429,7 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 
 	ret = regmap_update_bits(port->regmap,
 				 port->base + TYPEC_CFG_3_REG,
-				 EN_TRYSINK_MODE, try_snk);
+				 EN_TRYSINK_MODE, 0);
 	if (ret)
 		goto out;
 
@@ -469,7 +466,7 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 			unsigned int status5 = 0, ctrl = 0;
 			int err5, errctrl;
 
-			err5 = regmap_read(port->regmap, port->base + 0x0f, &status5);
+			err5 = regmap_read(port->regmap, port->base + TYPEC_STATUS_5_REG, &status5);
 			errctrl = regmap_read(port->regmap,
 					      port->base + TYPEC_SW_CTRL_REG, &ctrl);
 			dev_warn_ratelimited(port->dev,
