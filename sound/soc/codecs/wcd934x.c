@@ -1864,12 +1864,17 @@ static int wcd934x_hw_free(struct snd_pcm_substream *substream,
 	return 0;
 }
 
+static void wcd934x_codec_set_int_port(struct wcd_slim_codec_dai_data *dai,
+				     struct snd_soc_component *component,
+				     bool enable);
+
 static int wcd934x_trigger(struct snd_pcm_substream *substream, int cmd,
 			   struct snd_soc_dai *dai)
 {
 	struct wcd_slim_codec_dai_data *dai_data;
 	struct wcd934x_codec *wcd;
 	struct slim_stream_config *cfg;
+	int ret;
 
 	wcd = snd_soc_component_get_drvdata(dai->component);
 
@@ -1880,12 +1885,22 @@ static int wcd934x_trigger(struct snd_pcm_substream *substream, int cmd,
 	case SNDRV_PCM_TRIGGER_RESUME:
 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
 		cfg = &dai_data->sconfig;
-		slim_stream_prepare(dai_data->sruntime, cfg);
-		slim_stream_enable(dai_data->sruntime);
+		ret = slim_stream_prepare(dai_data->sruntime, cfg);
+		if (ret)
+			return ret;
+		wcd934x_codec_set_int_port(dai_data, dai->component, true);
+		ret = slim_stream_enable(dai_data->sruntime);
+		if (ret) {
+			wcd934x_codec_set_int_port(dai_data, dai->component, false);
+			slim_stream_unprepare(dai_data->sruntime);
+			return ret;
+		}
 		break;
 	case SNDRV_PCM_TRIGGER_STOP:
 	case SNDRV_PCM_TRIGGER_SUSPEND:
 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
+		/* Mask port faults before deliberately stopping its data flow. */
+		wcd934x_codec_set_int_port(dai_data, dai->component, false);
 		slim_stream_disable(dai_data->sruntime);
 		slim_stream_unprepare(dai_data->sruntime);
 		break;
@@ -2254,6 +2269,10 @@ static irqreturn_t wcd934x_slim_irq_handler(int irq, void *data)
 			regmap_read(wcd->if_regmap, reg, &int_val);
 		}
 
+		/* Another port can raise the shared IRQ after this one stops. */
+		if (!(int_val & BIT(port_id % 8)))
+			goto clear_port_irq;
+
 		if (val & WCD934X_SLIM_IRQ_OVERFLOW)
 			dev_err_ratelimited(wcd->dev,
 					    "overflow error on %s port %d, value %x\n",
@@ -2286,6 +2305,7 @@ static irqreturn_t wcd934x_slim_irq_handler(int irq, void *data)
 					    "Port Closed %s port %d, value %x\n",
 					    (tx ? "TX" : "RX"), port_id, val);
 
+clear_port_irq:
 		regmap_write(wcd->if_regmap,
 			     WCD934X_SLIM_PGD_PORT_INT_CLR_RX_0 + (j / 8),
 				BIT(j % 8));
@@ -4074,28 +4094,32 @@ static const struct snd_kcontrol_new wcd934x_snd_controls[] = {
 		       wcd934x_compander_get, wcd934x_compander_set),
 };
 
-static void wcd934x_codec_enable_int_port(struct wcd_slim_codec_dai_data *dai,
-					  struct snd_soc_component *component)
+static void wcd934x_codec_set_int_port(struct wcd_slim_codec_dai_data *dai,
+				     struct snd_soc_component *component,
+				     bool enable)
 {
-	int port_num = 0;
-	unsigned short reg = 0;
-	unsigned int val = 0;
 	struct wcd934x_codec *wcd = dev_get_drvdata(component->dev);
 	struct wcd934x_slim_ch *ch;
+	unsigned int port_num, reg, clear_reg, mask;
 
 	list_for_each_entry(ch, &dai->slim_ch_list, list) {
 		if (ch->port >= WCD934X_RX_START) {
 			port_num = ch->port - WCD934X_RX_START;
-			reg = WCD934X_SLIM_PGD_PORT_INT_EN0 + (port_num / 8);
+			reg = WCD934X_SLIM_PGD_PORT_INT_EN0 + port_num / 8;
+			clear_reg = WCD934X_SLIM_PGD_PORT_INT_CLR_RX_0 + port_num / 8;
 		} else {
 			port_num = ch->port;
-			reg = WCD934X_SLIM_PGD_PORT_INT_TX_EN0 + (port_num / 8);
+			reg = WCD934X_SLIM_PGD_PORT_INT_TX_EN0 + port_num / 8;
+			clear_reg = WCD934X_SLIM_PGD_PORT_INT_CLR_RX_0 + 2 + port_num / 8;
 		}
+		mask = BIT(port_num % 8);
 
-		regmap_read(wcd->if_regmap, reg, &val);
-		if (!(val & BIT(port_num % 8)))
-			regmap_write(wcd->if_regmap, reg,
-				     val | BIT(port_num % 8));
+		/* A stopped stream can leave PORT_CLOSED/UNDERFLOW latched. */
+		if (enable)
+			regmap_write(wcd->if_regmap, clear_reg, mask);
+		regmap_update_bits(wcd->if_regmap, reg, mask, enable ? mask : 0);
+		if (!enable)
+			regmap_write(wcd->if_regmap, clear_reg, mask);
 	}
 }
 
@@ -4108,7 +4132,7 @@ static int wcd934x_codec_enable_slim(struct snd_soc_dapm_widget *w,
 
 	switch (event) {
 	case SND_SOC_DAPM_POST_PMU:
-		wcd934x_codec_enable_int_port(dai, comp);
+		wcd934x_codec_set_int_port(dai, comp, true);
 		break;
 	}
 
