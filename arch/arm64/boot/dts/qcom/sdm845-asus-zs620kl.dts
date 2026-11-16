@@ -4827,6 +4827,8 @@
 					qcom,micbias2-microvolt = <2800000>;
 					qcom,micbias3-microvolt = <1800000>;
 					qcom,micbias4-microvolt = <1800000>;
+					qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
+					qcom,mbhc-buttons-vthreshold-microvolt = <75000 125000 238000 438000 438000 438000 438000 438000>;
 					#address-cells = <0x01>;
 					#size-cells = <0x01>;
 					reset-gpios = <0x4f 0x40 0x00>;
@@ -4845,6 +4847,7 @@
 					};
 
 					soundwire@c85 {
+						status = "disabled";
 						compatible = "qcom,soundwire-v1.3.0";
 						reg = <0xc85 0x40>;
 						interrupts-extended = <0xc2 0x14>;
@@ -6554,6 +6557,13 @@
 			codec {
 				sound-dai = <0xc2 0x00>;
 			};
+		};
+
+		slim-headphone-dai-link {
+			link-name = "SLIM Headphone Playback";
+			cpu { sound-dai = <0x10a 0x04>; };
+			platform { sound-dai = <0x10b>; };
+			codec { sound-dai = <0xc2 0x02>; };
 		};
 
 		slimcap-dai-link {
