@@ -1208,8 +1208,6 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 		if (!intf || intf->cap->type != INTF_DSI)
 			continue;
 		intf->ops.get_status(intf, &status);
-		pr_info("Z01R handoff intf%u enabled=%d frame=%u line=%u\n",
-			i, status.is_en, status.frame_count, status.line_count);
 		if (status.is_en) {
 			intf->ops.enable_timing(intf, false);
 			inherited_scanout = true;
@@ -1229,9 +1227,10 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 				continue;
 			ctl = to_dpu_hw_ctl(blk);
 			rc = ctl->ops.reset(ctl);
-			pr_info("Z01R handoff ctl%u reset=%d\n", i, rc);
-			if (rc)
+			if (rc) {
+				DPU_ERROR("firmware ctl%u reset failed: %d\n", i, rc);
 				goto err_pm_put;
+			}
 		}
 	}
 
