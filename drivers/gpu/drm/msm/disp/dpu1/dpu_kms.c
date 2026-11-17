@@ -1208,6 +1208,8 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 		if (!intf || intf->cap->type != INTF_DSI)
 			continue;
 		intf->ops.get_status(intf, &status);
+		pr_info("Z01R handoff intf%u enabled=%d frame=%u line=%u\n",
+			i, status.is_en, status.frame_count, status.line_count);
 		if (status.is_en) {
 			intf->ops.enable_timing(intf, false);
 			inherited_scanout = true;
@@ -1216,6 +1218,22 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	/* Let the final 60-Hz firmware frame reach its disable boundary. */
 	if (inherited_scanout)
 		msleep(20);
+
+	/* A stopped timing engine can leave a firmware fetch queued in CTL. */
+	if (inherited_scanout) {
+		for (unsigned int i = 0; i < ARRAY_SIZE(dpu_kms->rm.ctl_blks); i++) {
+			struct dpu_hw_blk *blk = dpu_kms->rm.ctl_blks[i];
+			struct dpu_hw_ctl *ctl;
+
+			if (!blk)
+				continue;
+			ctl = to_dpu_hw_ctl(blk);
+			rc = ctl->ops.reset(ctl);
+			pr_info("Z01R handoff ctl%u reset=%d\n", i, rc);
+			if (rc)
+				goto err_pm_put;
+		}
+	}
 
 	rc = _dpu_kms_mmu_init(dpu_kms);
 	if (rc) {
