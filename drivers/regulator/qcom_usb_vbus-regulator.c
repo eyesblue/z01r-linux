@@ -97,6 +97,8 @@ struct pmi8998_vbus_safety {
 	bool connector_recovery;
 	bool oc_latched;
 	bool sink_suspend_pending;
+	bool thermal_ready;
+	bool charger_resume_pending;
 };
 
 /* Serialize hardware writes with enable, disable and fault IRQs. */
@@ -145,8 +147,10 @@ static int pmi8998_thermal_check(struct pmi8998_vbus_safety *s)
 	struct i2c_client *client = s->thermal;
 	int val;
 
-	if (!client)
+	if (!of_property_present(s->dev->of_node, "asus,asp1690-bus"))
 		return 0;
+	if (!s->thermal_ready)
+		return -ENODEV;
 
 	val = gpiod_get_value_cansleep(s->alert);
 	if (val)
@@ -243,6 +247,7 @@ static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
 	ret = i2c_smbus_write_byte_data(s->thermal, ASP1690_LOW, ASP1690_HOT);
 	if (ret < 0)
 		return ret;
+	s->thermal_ready = true;
 	ret = pmi8998_thermal_check(s);
 	if (!ret)
 		dev_info(dev, "ASP1690 revision %#x, connector comparator verified\n", rev);
@@ -251,7 +256,8 @@ static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
 #else
 static int pmi8998_thermal_check(struct pmi8998_vbus_safety *s)
 {
-	return 0;
+	return of_property_present(s->dev->of_node, "asus,asp1690-bus") ?
+		-EOPNOTSUPP : 0;
 }
 
 static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
@@ -275,7 +281,7 @@ static int pmi8998_suspend_sink_input(struct pmi8998_vbus_safety *s)
 	of_node_put(charger);
 	if (ret)
 		dev_err_ratelimited(s->dev, "could not suspend USB input after thermal alert: %d\n",
-			ret);
+				    ret);
 	else
 		dev_warn(s->dev, "USB input suspended by connector thermal guard\n");
 	return ret;
@@ -333,6 +339,26 @@ static int pmi8998_moisture_check(struct pmi8998_vbus_safety *s)
 	return s->moisture ? -ENOMSG : 0;
 }
 
+static int z01r_charger_sleep(struct pmi8998_vbus_safety *s, bool sleep);
+
+/* complete and the poll worker are serialized by suspended and work draining. */
+static void pmi8998_retry_charger_resume(struct pmi8998_vbus_safety *s)
+{
+	int ret;
+
+	if (!READ_ONCE(s->charger_resume_pending) ||
+	    READ_ONCE(s->sink_suspend_pending))
+		return;
+
+	ret = z01r_charger_sleep(s, false);
+	if (ret)
+		dev_err_ratelimited(s->dev,
+				    "resume input restore failed: %d; retrying with PM vote retained\n",
+				    ret);
+	else
+		WRITE_ONCE(s->charger_resume_pending, false);
+}
+
 static void pmi8998_thermal_poll(struct work_struct *work)
 {
 	struct pmi8998_vbus_safety *s =
@@ -340,7 +366,9 @@ static void pmi8998_thermal_poll(struct work_struct *work)
 	int ret;
 
 	mutex_lock(&s->lock);
-	if (!s->armed || s->suspended || (s->faulted && !s->connector_recovery)) {
+	if (!s->armed || s->suspended ||
+	    (s->faulted && !s->connector_recovery &&
+	     !s->charger_resume_pending)) {
 		mutex_unlock(&s->lock);
 		return;
 	}
@@ -386,8 +414,11 @@ static void pmi8998_thermal_poll(struct work_struct *work)
 			}
 		}
 	}
+	pmi8998_retry_charger_resume(s);
 	if (READ_ONCE(s->armed) && !READ_ONCE(s->suspended) &&
-	    ((s->moisture && (!READ_ONCE(s->faulted) ||
+	    (READ_ONCE(s->sink_suspend_pending) ||
+	     READ_ONCE(s->charger_resume_pending) ||
+	     (s->moisture && (!READ_ONCE(s->faulted) ||
 			     READ_ONCE(s->connector_recovery))) ||
 	     (!s->moisture && READ_ONCE(s->sourcing) &&
 	      !READ_ONCE(s->faulted))))
@@ -627,7 +658,7 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 	struct regulator_init_data *init_data;
 	struct pmi8998_vbus_safety *s = NULL;
 	void *quiesce = NULL;
-	int ret, i;
+	int ret, i, guard_error = 0;
 	bool pmi8998;
 	u32 base, val;
 
@@ -741,8 +772,12 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 			if (ret) {
 				mutex_lock(&s->lock);
 				s->faulted = true;
+				s->thermal_ready = false;
 				mutex_unlock(&s->lock);
-				dev_err(dev, "ASP1690 guard unavailable (%d); Source locked\n", ret);
+				guard_error = ret;
+				dev_err(dev,
+					"ASP1690 guard unavailable (%d); blocking Source and Sink\n",
+					ret);
 			}
 		}
 		/* Allocate now: no fallible operations may follow publication. */
@@ -766,11 +801,14 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 		mutex_lock(&s->lock);
 		s->armed = true;
 		mutex_unlock(&s->lock);
+		/* rdev now exists; apply the same Sink protection as runtime faults. */
+		if (guard_error)
+			pmi8998_thermal_fault(s, guard_error);
 		for (i = 0; i < ARRAY_SIZE(s->fault_irqs); i++)
 			enable_irq(s->fault_irqs[i]);
 		if (s->thermal_irq >= 0)
 			enable_irq(s->thermal_irq);
-		if (s->moisture)
+		if (s->moisture || READ_ONCE(s->sink_suspend_pending))
 			mod_delayed_work(system_wq, &s->thermal_poll, msecs_to_jiffies(1000));
 		return 0;
 	}
@@ -824,13 +862,9 @@ static void qcom_usb_vbus_complete(struct device *dev)
 	if (ret)
 		pmi8998_thermal_fault(s, ret);
 	/* If a fault vote could not reach the charger, retain the PM vote. */
-	if (!READ_ONCE(s->sink_suspend_pending)) {
-		ret = z01r_charger_sleep(s, false);
-		if (ret)
-			dev_err(dev, "resume input restore failed: %d; PM vote retained\n", ret);
-	} else {
+	if (READ_ONCE(s->sink_suspend_pending))
 		dev_err(dev, "resume: connector shutdown unconfirmed; PM vote retained\n");
-	}
+	pmi8998_retry_charger_resume(s);
 	mutex_lock(&s->lock);
 	s->suspended = false;
 	s->pm_prepared = false;
@@ -855,6 +889,7 @@ static int qcom_usb_vbus_prepare(struct device *dev)
 	}
 	s->suspended = true; /* also gates concurrent TCPM source enables */
 	s->pm_prepared = true;
+	s->charger_resume_pending = true;
 	mutex_unlock(&s->lock);
 	cancel_delayed_work_sync(&s->thermal_poll);
 	ret = z01r_charger_sleep(s, true);
