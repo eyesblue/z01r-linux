@@ -2823,7 +2823,25 @@
 				interconnect-names = "qup-core\0qup-config\0qup-memory";
 				dmas = <0x5e 0x00 0x04 0x03 0x5e 0x01 0x04 0x03>;
 				dma-names = "tx\0rx";
-				status = "disabled";
+				status = "okay";
+
+				cm36656@60 {
+					compatible = "capella,cm36656";
+					reg = <0x60>;
+					interrupt-parent = <&z01r_sensor_tlmm>;
+					interrupts = <120 2>;
+					vio-supply = <&z01r_sensor_l28>;
+					vdd-supply = <&z01r_sensor_l19>;
+				};
+
+				tcs3400@39 {
+					compatible = "ams,tcs3400";
+					reg = <0x39>;
+					interrupt-parent = <&z01r_sensor_tlmm>;
+					interrupts = <118 2>;
+					vio-supply = <&z01r_sensor_l28>;
+					vdd-supply = <&z01r_sensor_l19>;
+				};
 			};
 
 			spi@a90000 {
@@ -3372,7 +3390,7 @@
 			phandle = <0x91>;
 		};
 
-		pinctrl@3400000 {
+		z01r_sensor_tlmm: pinctrl@3400000 {
 			compatible = "qcom,sdm845-pinctrl";
 			reg = <0x00 0x3400000 0x00 0xc00000>;
 			interrupts = <0x00 0xd0 0x04>;
@@ -6327,6 +6345,11 @@
 					phandle = <0x57>;
 				};
 
+				z01r_sensor_l19: ldo19 {
+					regulator-min-microvolt = <3000000>;
+					regulator-max-microvolt = <3000000>;
+				};
+
 				ldo20 {
 					regulator-min-microvolt = <0x2d2a80>;
 					regulator-max-microvolt = <0x2d49c0>;
@@ -6368,6 +6391,11 @@
 					regulator-initial-mode = <0x03>;
 					regulator-boot-on;
 					phandle = <0x85>;
+				};
+
+				z01r_sensor_l28: ldo28 {
+					regulator-min-microvolt = <1800000>;
+					regulator-max-microvolt = <1800000>;
 				};
 			};
 		};
