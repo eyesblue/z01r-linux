@@ -132,6 +132,24 @@ static enum tfa_error tfa98xx_tfa_start(struct tfa98xx *tfa98xx,
 
 	err = tfa_dev_start(tfa98xx->tfa, next_profile, vstep);
 
+	/* Container startup restores slot widths; apply the active I2S frame last. */
+	if (err == tfa_error_ok && tfa98xx->tfa->is_probus_device &&
+	    tfa98xx->audio_mode == SND_SOC_DAIFMT_I2S &&
+	    tfa98xx->tfa->bitwidth > 0) {
+		if (tfa_dev_set_tdm_bitwidth(tfa98xx->tfa,
+					   tfa98xx->tfa->bitwidth)) {
+			tfa_dev_stop(tfa98xx->tfa);
+			return tfa_error_fail;
+		}
+		/* Disabling TDM invalidates the source settings on Probus. */
+		err = tfa_dev_set_state(tfa98xx->tfa,
+					TFA_STATE_OPERATING | TFA_STATE_MUTE, 0);
+		if (err != tfa_error_ok) {
+			tfa_dev_stop(tfa98xx->tfa);
+			return err;
+		}
+	}
+
 	if ((err == tfa_error_ok) && (tfa98xx->set_mtp_cal)) {
 		enum tfa_error err_cal;
 
@@ -1238,6 +1256,10 @@ static void tfa98xx_process_container(const struct firmware *cont, void *context
 			tfa98xx->i2c->addr);
 		return;
 	}
+
+	/* This codec glue has no external DSP transport for Probus amplifiers. */
+	if (tfa98xx->tfa->is_probus_device)
+		tfa98xx->tfa->ext_dsp = 0;
 
 	tfa98xx->tfa->dev_idx = tfa_cont_get_idx(tfa98xx->tfa);
 	if (tfa98xx->tfa->dev_idx < 0) {

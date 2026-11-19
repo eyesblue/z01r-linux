@@ -3313,6 +3313,8 @@ void tfa_dev_get_tdm_add(struct tfa_device *tfa, uint16_t *tdme,
 int tfa_dev_set_tdm_bitwidth(struct tfa_device *tfa, int width) /*SACAS-26*/
 {
 	uint8_t nbck, slotlen, samplesize;
+	uint16_t tdme, tdmnbck, tdmslln, tdmssize;
+	int ret;
 
 	switch (width) {
 	case 16: /* 16-bit sample in 16-bit slot */
@@ -3336,18 +3338,23 @@ int tfa_dev_set_tdm_bitwidth(struct tfa_device *tfa, int width) /*SACAS-26*/
 		break;
 	}
 
-	uint16_t tdme, tdmnbck, tdmslln, tdmssize;
-
 	tfa_dev_get_tdm_add(tfa, &tdme, &tdmnbck, &tdmslln,
 			    &tdmssize); /*SACAS-26*/
 	/* stop tdm */
-	tfa_set_bf(tfa, tdme, 0);
-	tfa_set_bf(tfa, tdmnbck, nbck);
-	tfa_set_bf(tfa, tdmslln, slotlen);
-	tfa_set_bf(tfa, tdmssize, samplesize);
-	/* enable tdm */
-	tfa_set_bf(tfa, tdme, 1);
-	return 0;
+	ret = tfa_set_bf(tfa, tdme, 0);
+	if (ret)
+		return ret;
+	ret = tfa_set_bf(tfa, tdmnbck, nbck);
+	if (ret)
+		return ret;
+	ret = tfa_set_bf(tfa, tdmslln, slotlen);
+	if (ret)
+		return ret;
+	ret = tfa_set_bf(tfa, tdmssize, samplesize);
+	if (ret)
+		return ret;
+	/* Only enable the interface after every frame setting succeeded. */
+	return tfa_set_bf(tfa, tdme, 1);
 }
 #define NR_OF_BATS 10
 void tfa_adapt_noisemode(struct tfa_device *tfa)

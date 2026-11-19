@@ -23,6 +23,7 @@
 #define DEFAULT_MCLK_RATE		24576000
 #define TDM_BCLK_RATE		6144000
 #define MI2S_BCLK_RATE		1536000
+#define ZS620KL_SPK_BCLK_RATE		3072000
 #define LEFT_SPK_TDM_RX_MASK	BIT(0)
 #define RIGHT_SPK_TDM_RX_MASK	BIT(1)
 #define SPK_TDM_RX_MASK		(LEFT_SPK_TDM_RX_MASK | RIGHT_SPK_TDM_RX_MASK)
@@ -332,6 +333,12 @@ static int sdm845_dai_init(struct snd_soc_pcm_runtime *rtd)
 }
 
 
+static bool sdm845_is_zs620kl_speaker(struct snd_soc_pcm_runtime *rtd)
+{
+	return snd_soc_rtd_to_cpu(rtd, 0)->id == QUATERNARY_MI2S_RX &&
+	       of_device_is_compatible(rtd->card->dev->of_node, "asus,zs620kl-sndcard");
+}
+
 static int sdm845_snd_startup(struct snd_pcm_substream *substream)
 {
 	unsigned int fmt = SND_SOC_DAIFMT_BP_FP;
@@ -373,13 +380,25 @@ static int sdm845_snd_startup(struct snd_pcm_substream *substream)
 		break;
 	case QUATERNARY_MI2S_RX:
 		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
-		if (++(data->quat_mi2s_clk_count) == 1) {
-			snd_soc_dai_set_sysclk(cpu_dai,
+		if (++data->quat_mi2s_clk_count == 1) {
+			ret = snd_soc_dai_set_sysclk(cpu_dai,
 				Q6AFE_LPASS_CLK_ID_QUAD_MI2S_IBIT,
-				MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
+				sdm845_is_zs620kl_speaker(rtd) ?
+					ZS620KL_SPK_BCLK_RATE : MI2S_BCLK_RATE,
+				SNDRV_PCM_STREAM_PLAYBACK);
+			if (ret < 0) {
+				data->quat_mi2s_clk_count--;
+				return ret;
+			}
 		}
-		snd_soc_dai_set_fmt(cpu_dai, fmt);
-		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+		ret = snd_soc_dai_set_fmt(cpu_dai, fmt);
+		if (ret < 0 && ret != -ENOTSUPP)
+			goto err_quat_clock;
+		for_each_rtd_codec_dais(rtd, j, codec_dai) {
+			ret = snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+			if (ret < 0 && ret != -ENOTSUPP)
+				goto err_quat_clock;
+		}
 		break;
 
 	case QUATERNARY_TDM_RX_0:
@@ -446,7 +465,23 @@ static int sdm845_snd_startup(struct snd_pcm_substream *substream)
 		pr_err("%s: invalid dai id 0x%x\n", __func__, cpu_dai->id);
 		break;
 	}
-	return qcom_snd_sdw_startup(substream);
+	ret = qcom_snd_sdw_startup(substream);
+	if (ret < 0 && cpu_dai->id == QUATERNARY_MI2S_RX)
+		goto err_quat_clock;
+	return ret;
+
+err_quat_clock:
+	if (--data->quat_mi2s_clk_count == 0) {
+		int clk_ret;
+
+		clk_ret = snd_soc_dai_set_sysclk(cpu_dai,
+				Q6AFE_LPASS_CLK_ID_QUAD_MI2S_IBIT,
+				0, SNDRV_PCM_STREAM_PLAYBACK);
+		if (clk_ret < 0)
+			dev_err(rtd->dev, "Failed to disable QUAT MI2S clock: %d\n",
+				clk_ret);
+	}
+	return ret;
 }
 
 static void  sdm845_snd_shutdown(struct snd_pcm_substream *substream)
@@ -543,7 +578,13 @@ static int sdm845_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 
 	rate->min = rate->max = DEFAULT_SAMPLE_RATE_48K;
 	channels->min = channels->max = 2;
-	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
+	/* The ASUS TFA9874 speaker link uses 24-bit PCM in 32-bit slots. */
+	if (sdm845_is_zs620kl_speaker(rtd)) {
+		snd_mask_none(fmt);
+		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S24_LE);
+	} else {
+		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
+	}
 
 	return 0;
 }
