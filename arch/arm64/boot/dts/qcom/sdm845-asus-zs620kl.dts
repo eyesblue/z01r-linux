@@ -1776,7 +1776,7 @@
 
 						dai@22 {
 							reg = <0x16>;
-							qcom,sd-lines = <0x00>;
+							qcom,sd-lines = <0x01>;
 						};
 					};
 				};
@@ -6503,7 +6503,7 @@
 	};
 
 	sound {
-		compatible = "qcom,db845c-sndcard\0qcom,sdm845-sndcard";
+		compatible = "asus,zs620kl-sndcard", "qcom,db845c-sndcard", "qcom,sdm845-sndcard";
 		status = "okay";
 		model = "ASUS ZenFone 5Z";
 		pinctrl-names = "default";
