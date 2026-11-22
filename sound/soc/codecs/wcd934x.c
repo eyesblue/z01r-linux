@@ -2236,79 +2236,52 @@ static irqreturn_t wcd934x_slim_irq_handler(int irq, void *data)
 {
 	struct wcd934x_codec *wcd = data;
 	unsigned long status = 0;
-	unsigned int i, j, port_id;
-	unsigned int val, int_val = 0;
+	unsigned int i, j, val, int_val;
 	irqreturn_t ret = IRQ_NONE;
-	bool tx;
-	unsigned short reg = 0;
 
 	for (i = WCD934X_SLIM_PGD_PORT_INT_STATUS_RX_0, j = 0;
 	     i <= WCD934X_SLIM_PGD_PORT_INT_STATUS_TX_1; i++, j++) {
-		regmap_read(wcd->if_regmap, i, &val);
-		status |= ((u32)val << (8 * j));
+		if (!regmap_read(wcd->if_regmap, i, &val))
+			status |= (u32)val << (8 * j);
 	}
 
 	for_each_set_bit(j, &status, 32) {
-		tx = false;
-		port_id = j;
+		unsigned int reg = WCD934X_SLIM_PGD_PORT_INT_EN0 + j / 8;
+		unsigned int mask = BIT(j % 8);
+		unsigned int port_id = j % 16;
+		const char *dir = j < 16 ? "RX" : "TX";
 
-		if (j >= 16) {
-			tx = true;
-			port_id = j - 16;
-		}
-
-		regmap_read(wcd->if_regmap,
-			    WCD934X_SLIM_PGD_PORT_INT_RX_SOURCE0 + j, &val);
-		if (val) {
-			if (!tx)
-				reg = WCD934X_SLIM_PGD_PORT_INT_EN0 +
-					(port_id / 8);
-			else
-				reg = WCD934X_SLIM_PGD_PORT_INT_TX_EN0 +
-					(port_id / 8);
-			regmap_read(wcd->if_regmap, reg, &int_val);
-		}
+		if (regmap_read(wcd->if_regmap,
+				WCD934X_SLIM_PGD_PORT_INT_RX_SOURCE0 + j,
+				&val) || !val)
+			goto clear_port_irq;
 
 		/* Another port can raise the shared IRQ after this one stops. */
-		if (!(int_val & BIT(port_id % 8)))
+		if (regmap_read(wcd->if_regmap, reg, &int_val) ||
+		    !(int_val & mask))
 			goto clear_port_irq;
 
 		if (val & WCD934X_SLIM_IRQ_OVERFLOW)
 			dev_err_ratelimited(wcd->dev,
 					    "overflow error on %s port %d, value %x\n",
-					    (tx ? "TX" : "RX"), port_id, val);
+					    dir, port_id, val);
 
 		if (val & WCD934X_SLIM_IRQ_UNDERFLOW)
 			dev_err_ratelimited(wcd->dev,
 					    "underflow error on %s port %d, value %x\n",
-					    (tx ? "TX" : "RX"), port_id, val);
+					    dir, port_id, val);
 
-		if ((val & WCD934X_SLIM_IRQ_OVERFLOW) ||
-		    (val & WCD934X_SLIM_IRQ_UNDERFLOW)) {
-			if (!tx)
-				reg = WCD934X_SLIM_PGD_PORT_INT_EN0 +
-					(port_id / 8);
-			else
-				reg = WCD934X_SLIM_PGD_PORT_INT_TX_EN0 +
-					(port_id / 8);
-			regmap_read(
-				wcd->if_regmap, reg, &int_val);
-			if (int_val & (1 << (port_id % 8))) {
-				int_val = int_val ^ (1 << (port_id % 8));
-				regmap_write(wcd->if_regmap,
-					     reg, int_val);
-			}
-		}
+		if (val & (WCD934X_SLIM_IRQ_OVERFLOW | WCD934X_SLIM_IRQ_UNDERFLOW))
+			regmap_update_bits(wcd->if_regmap, reg, mask, 0);
 
 		if (val & WCD934X_SLIM_IRQ_PORT_CLOSED)
 			dev_err_ratelimited(wcd->dev,
 					    "Port Closed %s port %d, value %x\n",
-					    (tx ? "TX" : "RX"), port_id, val);
+					    dir, port_id, val);
 
 clear_port_irq:
 		regmap_write(wcd->if_regmap,
-			     WCD934X_SLIM_PGD_PORT_INT_CLR_RX_0 + (j / 8),
-				BIT(j % 8));
+			     WCD934X_SLIM_PGD_PORT_INT_CLR_RX_0 + j / 8, mask);
 		ret = IRQ_HANDLED;
 	}
 
