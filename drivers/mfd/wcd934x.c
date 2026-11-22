@@ -123,7 +123,6 @@ static const struct regmap_config wcd934x_regmap_config = {
 	.val_bits = 8,
 	.cache_type = REGCACHE_MAPLE,
 	.max_register = 0xffff,
-	.can_multi_write = true,
 	.ranges = wcd934x_ranges,
 	.num_ranges = ARRAY_SIZE(wcd934x_ranges),
 	.volatile_reg = wcd934x_is_volatile_register,
@@ -131,11 +130,12 @@ static const struct regmap_config wcd934x_regmap_config = {
 
 static int wcd934x_bring_up(struct wcd934x_ddata *ddata)
 {
-	static const struct reg_sequence init_seq[] = {
+	static const struct reg_sequence vout_seq[] = {
 		{ WCD934X_CODEC_RPM_RST_CTL, 0x01 },
 		{ WCD934X_SIDO_NEW_VOUT_A_STARTUP, 0x19 },
-		/* Let VOUT settle before powering the codec. */
-		{ WCD934X_SIDO_NEW_VOUT_D_STARTUP, 0x15, 1000 },
+		{ WCD934X_SIDO_NEW_VOUT_D_STARTUP, 0x15 },
+	};
+	static const struct reg_sequence init_seq[] = {
 		{ WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x5 },
 		{ WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x7 },
 		{ WCD934X_CODEC_RPM_RST_CTL, 0x3 },
@@ -158,6 +158,14 @@ static int wcd934x_bring_up(struct wcd934x_ddata *ddata)
 
 	dev_info(ddata->dev, "WCD934x chip id major 0x%x, minor 0x%x\n",
 		 id_major, id_minor);
+
+	/* The SlimBus regmap writes each register in order. */
+	ret = regmap_multi_reg_write(regmap, vout_seq, ARRAY_SIZE(vout_seq));
+	if (ret)
+		return ret;
+
+	/* Let both VOUT rails settle before powering the codec. */
+	usleep_range(1000, 1100);
 
 	return regmap_multi_reg_write(regmap, init_seq, ARRAY_SIZE(init_seq));
 }
