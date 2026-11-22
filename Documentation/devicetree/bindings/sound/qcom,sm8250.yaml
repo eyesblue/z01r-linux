@@ -19,6 +19,10 @@ properties:
       - items:
           - const: arduino,monza-sndcard
           - const: qcom,qcs8275-sndcard
+        - items:
+          - const: asus,zs620kl-sndcard
+          - const: qcom,db845c-sndcard
+          - const: qcom,sdm845-sndcard
       - items:
           - enum:
               - lenovo,yoga-c630-sndcard
