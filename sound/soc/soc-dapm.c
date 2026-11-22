@@ -4962,6 +4962,8 @@ void snd_soc_dapm_free(struct snd_soc_dapm_context *dapm)
 {
 	dapm_debugfs_cleanup(dapm);
 	dapm_free_widgets(dapm);
+	dapm->wcache_sink = NULL;
+	dapm->wcache_source = NULL;
 	list_del(&dapm->list);
 }
 
