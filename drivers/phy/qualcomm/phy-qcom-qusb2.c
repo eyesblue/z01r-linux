@@ -512,8 +512,6 @@ struct qusb2_phy {
 
 	const struct qusb2_phy_cfg *cfg;
 	bool has_se_clk_scheme;
-	struct gpio_desc *z01r_oe;
-	struct pinctrl *z01r_pinctrl;
 	bool phy_initialized;
 	enum phy_mode mode;
 };
@@ -1108,27 +1106,29 @@ static int qusb2_phy_probe(struct platform_device *pdev)
 	/* ER3: GPIO52 idle low, GPIO31 output high before USB attach. */
 	if (of_device_is_compatible(dev->of_node, "asus,z01r-qusb2-phy")) {
 		struct pinctrl_state *suspend;
+		struct pinctrl *pinctrl;
+		struct gpio_desc *oe;
 
-		qphy->z01r_pinctrl = devm_pinctrl_get(dev);
-		if (IS_ERR(qphy->z01r_pinctrl))
-			return dev_err_probe(dev, PTR_ERR(qphy->z01r_pinctrl),
+		pinctrl = devm_pinctrl_get(dev);
+		if (IS_ERR(pinctrl))
+			return dev_err_probe(dev, PTR_ERR(pinctrl),
 					     "failed to get Z01R USB pinctrl\n");
 
-		suspend = pinctrl_lookup_state(qphy->z01r_pinctrl,
+		suspend = pinctrl_lookup_state(pinctrl,
 					       "atest_usb13_suspend");
 		if (IS_ERR(suspend))
 			return dev_err_probe(dev, PTR_ERR(suspend),
 					     "missing Z01R USB suspend state\n");
 
-		ret = pinctrl_select_state(qphy->z01r_pinctrl, suspend);
+		ret = pinctrl_select_state(pinctrl, suspend);
 		if (ret)
 			return dev_err_probe(dev, ret,
 					     "failed to select Z01R USB suspend state\n");
 
-		qphy->z01r_oe = devm_gpiod_get(dev, "asus,usb-oe",
+		oe = devm_gpiod_get(dev, "asus,usb-oe",
 					       GPIOD_OUT_HIGH);
-		if (IS_ERR(qphy->z01r_oe))
-			return dev_err_probe(dev, PTR_ERR(qphy->z01r_oe),
+		if (IS_ERR(oe))
+			return dev_err_probe(dev, PTR_ERR(oe),
 					     "failed to get Z01R USB OE GPIO\n");
 	}
 
