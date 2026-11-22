@@ -98,11 +98,10 @@ additionalProperties: false
 
 examples:
   - |
-    #include <dt-bindings/spmi/spmi.h>
     #include <dt-bindings/interrupt-controller/irq.h>
-    #include <dt-bindings/input/qcom,spmi-haptics.h>
+    #include <dt-bindings/input/qcom,pmi8998-haptics.h>
 
-    pmic@3 {
+    pmic {
       #address-cells = <1>;
       #size-cells = <0>;
 
@@ -116,6 +115,7 @@ examples:
 
         qcom,wave-shape = <HAP_WAVE_SINE>;
         qcom,play-mode = <HAP_PLAY_BUFFER>;
+        qcom,wave-play-rate-us = <5000>;
         qcom,brake-pattern = <0x3 0x3 0x2 0x1>;
       };
     };
