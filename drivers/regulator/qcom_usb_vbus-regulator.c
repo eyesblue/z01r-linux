@@ -366,9 +366,7 @@ static void pmi8998_thermal_poll(struct work_struct *work)
 	int ret;
 
 	mutex_lock(&s->lock);
-	if (!s->armed || s->suspended ||
-	    (s->faulted && !s->connector_recovery &&
-	     !s->charger_resume_pending)) {
+	if (!s->armed || s->suspended) {
 		mutex_unlock(&s->lock);
 		return;
 	}
@@ -420,10 +418,8 @@ static void pmi8998_thermal_poll(struct work_struct *work)
 	if (READ_ONCE(s->armed) && !READ_ONCE(s->suspended) &&
 	    (READ_ONCE(s->sink_suspend_pending) ||
 	     READ_ONCE(s->charger_resume_pending) ||
-	     (s->moisture && (!READ_ONCE(s->faulted) ||
-			     READ_ONCE(s->connector_recovery))) ||
-	     (!s->moisture && READ_ONCE(s->sourcing) &&
-	      !READ_ONCE(s->faulted))))
+	     s->moisture || (READ_ONCE(s->sourcing) &&
+			     !READ_ONCE(s->faulted))))
 		schedule_delayed_work(&s->thermal_poll, msecs_to_jiffies(1000));
 }
 
