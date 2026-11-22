@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/qcom,q6voice-dais.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Qualcomm QDSP6 voice audio interfaces
+
+maintainers:
+  - eyesblue <kinofeyesblue@gmail.com>
+
+description:
+  Voice stream interfaces exposed by the Qualcomm QDSP6 under the APR
+  Multimode Voice Manager service.
+
+properties:
+  compatible:
+    const: qcom,q6voice-dais
+
+  '#sound-dai-cells':
+    const: 1
+    description: Voice DAI ID as defined in dt-bindings/sound/qcom,q6voice.h.
+
+  '#address-cells':
+    const: 1
+
+  '#size-cells':
+    const: 0
+
+  qcom,cvd-v2.3:
+    type: boolean
+    description: The DSP implements the version 2.3 voice command interface.
+
+patternProperties:
+  '^dai@[01]$':
+    type: object
+    additionalProperties: false
+
+    properties:
+      reg:
+        items:
+          - enum: [0, 1]
+
+    required:
+      - reg
+
+required:
+  - compatible
+  - '#sound-dai-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/sound/qcom,q6voice.h>
+
+    dais {
+        compatible = "qcom,q6voice-dais";
+        #address-cells = <1>;
+        #size-cells = <0>;
+        #sound-dai-cells = <1>;
+
+        dai@1 {
+            reg = <VOICEMMODE1>;
+        };
+    };

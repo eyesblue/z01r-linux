@@ -17,6 +17,10 @@ properties:
   compatible:
     oneOf:
       - items:
+          - const: asus,zs620kl-sndcard
+          - const: qcom,db845c-sndcard
+          - const: qcom,sdm845-sndcard
+      - items:
           - enum:
               - lenovo,yoga-c630-sndcard
               - qcom,db845c-sndcard
