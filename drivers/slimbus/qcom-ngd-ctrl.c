@@ -173,6 +173,7 @@ struct qcom_slim_ngd_ctrl {
 	void *notifier;
 	struct pdr_handle *pdr;
 	enum qcom_slim_ngd_state state;
+	bool registered;
 	dma_addr_t rx_phys_base;
 	dma_addr_t tx_phys_base;
 	void *rx_base;
@@ -1435,9 +1436,13 @@ static int qcom_slim_ngd_enable(struct qcom_slim_ngd_ctrl *ctrl, bool enable)
 			return ret;
 		}
 
+		ctrl->registered = true;
 		dev_info(ctrl->dev, "SLIM controller Registered\n");
 	} else {
-		slim_unregister_controller(&ctrl->ctrl);
+		if (ctrl->registered) {
+			slim_unregister_controller(&ctrl->ctrl);
+			ctrl->registered = false;
+		}
 		qcom_slim_qmi_exit(ctrl);
 	}
 
