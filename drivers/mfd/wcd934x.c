@@ -285,8 +285,8 @@ static void wcd934x_slim_remove(struct slim_device *sdev)
 {
 	struct wcd934x_ddata *ddata = dev_get_drvdata(&sdev->dev);
 
-	regulator_bulk_disable(WCD934X_MAX_SUPPLY, ddata->supplies);
 	mfd_remove_devices(&sdev->dev);
+	regulator_bulk_disable(WCD934X_MAX_SUPPLY, ddata->supplies);
 }
 
 static const struct slim_device_id wcd934x_slim_id[] = {
