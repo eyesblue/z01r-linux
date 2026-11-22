@@ -1759,6 +1759,8 @@ static int tfa98xx_probe(struct snd_soc_component *codec)
 		tfa98xx->tfa98xx_wq = NULL;
 		return ret;
 	}
+	if (tfa98xx->irq > 0)
+		enable_irq(tfa98xx->irq);
 	tfa98xx_add_widgets(tfa98xx);
 
 	dev_dbg(codec->dev, "tfa98xx codec registered (%s)", tfa98xx->fw.name);
@@ -1773,14 +1775,15 @@ static void tfa98xx_remove(struct snd_soc_component *codec)
 	WRITE_ONCE(tfa98xx->removing, true);
 	wait_for_completion(&tfa98xx->fw_done);
 
-	tfa98xx_interrupt_enable(tfa98xx, false);
+	if (tfa98xx->irq > 0)
+		disable_irq(tfa98xx->irq);
 	cancel_delayed_work_sync(&tfa98xx->interrupt_work);
 	cancel_delayed_work_sync(&tfa98xx->monitor_work);
 	cancel_delayed_work_sync(&tfa98xx->init_work);
 	cancel_delayed_work_sync(&tfa98xx->nmodeupdate_work);
-
-	if (tfa98xx->tfa98xx_wq)
-		destroy_workqueue(tfa98xx->tfa98xx_wq);
+	tfa98xx_interrupt_enable(tfa98xx, false);
+	destroy_workqueue(tfa98xx->tfa98xx_wq);
+	tfa98xx->tfa98xx_wq = NULL;
 }
 
 static const struct snd_soc_component_driver soc_codec_dev_tfa98xx = {
@@ -1866,7 +1869,6 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 	struct snd_soc_dai_driver *dai;
 	struct tfa98xx *tfa98xx;
 	unsigned int reg;
-	int irq_flags;
 	int ret;
 
 	dev_info(&i2c->dev, "addr=0x%x\n", i2c->addr);
@@ -2014,32 +2016,27 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 	if (ret)
 		return ret;
 
-	ret = snd_soc_register_component(&i2c->dev, &soc_codec_dev_tfa98xx,
-					      dai, ARRAY_SIZE(tfa98xx_dai));
-	if (ret < 0) {
-		dev_err(&i2c->dev, "Failed to register TFA98xx: %d\n", ret);
-		return ret;
-	}
-
 	if (tfa98xx->irq_gpio &&
 	    !(tfa98xx->flags & TFA98XX_FLAG_SKIP_INTERRUPTS)) {
-		/* register irq handler */
-		irq_flags = IRQF_TRIGGER_FALLING | IRQF_ONESHOT;
-		ret = devm_request_threaded_irq(&i2c->dev,
-						gpiod_to_irq(tfa98xx->irq_gpio),
-						NULL, tfa98xx_irq, irq_flags,
-						"tfa98xx", tfa98xx);
-		if (ret != 0) {
-			dev_err(&i2c->dev, "Failed to request IRQ %d: %d\n",
-				gpiod_to_irq(tfa98xx->irq_gpio), ret);
-			snd_soc_unregister_component(&i2c->dev);
-			return ret;
-		}
+		tfa98xx->irq = gpiod_to_irq(tfa98xx->irq_gpio);
+		if (tfa98xx->irq < 0)
+			return tfa98xx->irq;
+
+		/* ASoC owns the workqueue, so keep IRQs off until its probe. */
+		ret = devm_request_threaded_irq(&i2c->dev, tfa98xx->irq,
+						NULL, tfa98xx_irq,
+						IRQF_TRIGGER_FALLING | IRQF_ONESHOT |
+						IRQF_NO_AUTOEN, "tfa98xx", tfa98xx);
+		if (ret)
+			return dev_err_probe(&i2c->dev, ret, "Failed to request interrupt\n");
 	} else {
-		dev_dbg(&i2c->dev, "Skipping IRQ registration\n");
-		/* disable feature support if gpio was invalid */
 		tfa98xx->flags |= TFA98XX_FLAG_SKIP_INTERRUPTS;
 	}
+
+	ret = snd_soc_register_component(&i2c->dev, &soc_codec_dev_tfa98xx,
+					 dai, ARRAY_SIZE(tfa98xx_dai));
+	if (ret)
+		return dev_err_probe(&i2c->dev, ret, "Failed to register component\n");
 
 	dev_info(&i2c->dev, "Probe completed successfully\n");
 
@@ -2052,9 +2049,6 @@ static void tfa98xx_i2c_remove(struct i2c_client *i2c)
 {
 	struct tfa98xx *tfa98xx = i2c_get_clientdata(i2c);
 
-	if (tfa98xx->irq_gpio &&
-	    !(tfa98xx->flags & TFA98XX_FLAG_SKIP_INTERRUPTS))
-		disable_irq(gpiod_to_irq(tfa98xx->irq_gpio));
 	/* Firmware creates devres after publication: quiesce before devres frees. */
 	WRITE_ONCE(tfa98xx->removing, true);
 	wait_for_completion(&tfa98xx->fw_done);
