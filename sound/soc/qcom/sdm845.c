@@ -228,6 +228,17 @@ static int sdm845_snd_hw_params(struct snd_pcm_substream *substream,
 	return ret;
 }
 
+static int sdm845_snd_card_probe(struct snd_soc_card *card)
+{
+	struct sdm845_snd_data *data = snd_soc_card_get_drvdata(card);
+
+	data->jack_setup = false;
+	data->jack.status = 0;
+	data->slim_port_setup = false;
+
+	return 0;
+}
+
 static void sdm845_jack_free(struct snd_jack *jack)
 {
 	struct snd_soc_component *component = jack->private_data;
@@ -633,6 +644,7 @@ static int sdm845_snd_platform_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	card->driver_name = DRIVER_NAME;
+	card->probe = sdm845_snd_card_probe;
 	card->dapm_widgets = sdm845_snd_widgets;
 	card->num_dapm_widgets = ARRAY_SIZE(sdm845_snd_widgets);
 	card->controls = sdm845_snd_controls;
