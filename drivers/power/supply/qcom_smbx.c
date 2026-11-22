@@ -1116,6 +1116,8 @@ int qcom_smbx_z01r_sleep(struct device_node *node, bool sleep)
 		 * a fresh battery sample and FCC/FV programming have completed.
 		 * A failed battery sample leaves charging disabled via JEITA.
 		 */
+		/* A prior resume attempt may have rearmed the periodic job. */
+		cancel_delayed_work_sync(&chip->jeita_work);
 		WRITE_ONCE(chip->pm_sleeping, false);
 		z01r_jeita_work(&chip->jeita_work.work);
 		mod_delayed_work(system_wq, &chip->status_change_work, msecs_to_jiffies(1000));

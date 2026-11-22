@@ -131,6 +131,17 @@ static const struct regmap_config wcd934x_regmap_config = {
 
 static int wcd934x_bring_up(struct wcd934x_ddata *ddata)
 {
+	static const struct reg_sequence init_seq[] = {
+		{ WCD934X_CODEC_RPM_RST_CTL, 0x01 },
+		{ WCD934X_SIDO_NEW_VOUT_A_STARTUP, 0x19 },
+		/* Let VOUT settle before powering the codec. */
+		{ WCD934X_SIDO_NEW_VOUT_D_STARTUP, 0x15, 1000 },
+		{ WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x5 },
+		{ WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x7 },
+		{ WCD934X_CODEC_RPM_RST_CTL, 0x3 },
+		{ WCD934X_CODEC_RPM_RST_CTL, 0x7 },
+		{ WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x3 },
+	};
 	struct regmap *regmap = ddata->regmap;
 	u16 id_minor, id_major;
 	int ret;
@@ -148,18 +159,7 @@ static int wcd934x_bring_up(struct wcd934x_ddata *ddata)
 	dev_info(ddata->dev, "WCD934x chip id major 0x%x, minor 0x%x\n",
 		 id_major, id_minor);
 
-	regmap_write(regmap, WCD934X_CODEC_RPM_RST_CTL, 0x01);
-	regmap_write(regmap, WCD934X_SIDO_NEW_VOUT_A_STARTUP, 0x19);
-	regmap_write(regmap, WCD934X_SIDO_NEW_VOUT_D_STARTUP, 0x15);
-	/* Add 1msec delay for VOUT to settle */
-	usleep_range(1000, 1100);
-	regmap_write(regmap, WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x5);
-	regmap_write(regmap, WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x7);
-	regmap_write(regmap, WCD934X_CODEC_RPM_RST_CTL, 0x3);
-	regmap_write(regmap, WCD934X_CODEC_RPM_RST_CTL, 0x7);
-	regmap_write(regmap, WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x3);
-
-	return 0;
+	return regmap_multi_reg_write(regmap, init_seq, ARRAY_SIZE(init_seq));
 }
 
 static int wcd934x_slim_status_up(struct slim_device *sdev)
