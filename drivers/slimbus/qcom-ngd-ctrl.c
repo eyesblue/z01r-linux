@@ -1431,8 +1431,8 @@ static int qcom_slim_ngd_enable(struct qcom_slim_ngd_ctrl *ctrl, bool enable)
 
 		dev_info(ctrl->dev, "SLIM controller Registered\n");
 	} else {
-		qcom_slim_qmi_exit(ctrl);
 		slim_unregister_controller(&ctrl->ctrl);
+		qcom_slim_qmi_exit(ctrl);
 	}
 
 	return 0;
@@ -1780,10 +1780,15 @@ static void qcom_slim_ngd_ctrl_remove(struct platform_device *pdev)
 static void qcom_slim_ngd_remove(struct platform_device *pdev)
 {
 	struct qcom_slim_ngd_ctrl *ctrl = platform_get_drvdata(pdev);
+	int ret;
 
+	/* Codec removal may still need register access over the bus. */
+	ret = pm_runtime_resume_and_get(&pdev->dev);
+	qcom_slim_ngd_enable(ctrl, false);
 	pm_runtime_dont_use_autosuspend(&pdev->dev);
 	pm_runtime_disable(&pdev->dev);
-	qcom_slim_ngd_enable(ctrl, false);
+	if (ret >= 0)
+		pm_runtime_put_noidle(&pdev->dev);
 	qcom_slim_ngd_exit_dma(ctrl);
 	qcom_slim_ngd_qmi_svc_event_deinit(&ctrl->qmi);
 
