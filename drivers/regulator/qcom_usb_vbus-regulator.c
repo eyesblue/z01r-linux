@@ -397,12 +397,14 @@ static void pmi8998_thermal_poll(struct work_struct *work)
 			if (i != 9)
 				msleep(300);
 		}
-		if (i == 10 && !READ_ONCE(s->sink_suspend_pending) &&
-		    !pmi8998_thermal_check(s)) {
+		if (i == 10) {
 			charger = of_parse_phandle(s->dev->of_node, "asus,charger", 0);
 			if (charger) {
 				mutex_lock(&s->lock);
-				if (s->connector_recovery && s->faulted) {
+				/* Serialize the final check with the thermal IRQ. */
+				if (s->armed && !s->suspended && s->connector_recovery &&
+				    s->faulted && !s->sink_suspend_pending &&
+				    !pmi8998_thermal_check(s)) {
 					rc = qcom_smbx_set_thermal_suspend(charger, false);
 					if (!rc) {
 						s->connector_recovery = false;
