@@ -9000,12 +9000,12 @@ void tcpm_unregister_port(struct tcpm_port *port)
 	int i;
 
 	port->registered = false;
-	/* Drain timer callbacks before destroying their target worker. */
+	/* Drain running timer callbacks before releasing their worker. */
 	tcpm_cancel_timers(port);
 	kthread_destroy_worker(port->wq);
-	/* Flushed work may have armed a timer again. */
-	tcpm_cancel_timers(port);
 	port->wq = NULL;
+	/* Work flushed during destruction can arm a timer again. */
+	tcpm_cancel_timers(port);
 
 	power_supply_put_system_batteries(port->fixed_batt, port->fixed_batt_cnt);
 	tcpm_reset_port(port);
