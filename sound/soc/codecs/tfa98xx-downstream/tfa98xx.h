@@ -91,6 +91,7 @@ struct tfa98xx {
 
 	struct gpio_desc *reset_gpio;
 	struct gpio_desc *irq_gpio;
+	int irq;
 	struct list_head list;
 	struct tfa_device *tfa;
 	int vstep;
