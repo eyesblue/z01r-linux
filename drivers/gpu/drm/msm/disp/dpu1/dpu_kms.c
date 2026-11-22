@@ -1144,6 +1144,7 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	unsigned long max_core_clk_rate;
 	u32 core_rev;
 	bool inherited_scanout = false;
+	bool quiesce_firmware = of_machine_is_compatible("asus,zs620kl");
 
 	if (!kms) {
 		DPU_ERROR("invalid kms\n");
@@ -1180,6 +1181,13 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	 * Now we need to read the HW catalog and initialize resources such as
 	 * clocks, regulators, GDSC/MMAGIC, ioremap the register ranges etc
 	 */
+	if (!quiesce_firmware) {
+		rc = _dpu_kms_mmu_init(dpu_kms);
+		if (rc) {
+			DPU_ERROR("dpu_kms_mmu_init failed: %d\n", rc);
+			goto err_pm_put;
+		}
+	}
 
 	dpu_kms->mdss = qcom_ubwc_config_get_data();
 	if (IS_ERR(dpu_kms->mdss)) {
@@ -1199,6 +1207,9 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 		DPU_ERROR("rm init failed: %d\n", rc);
 		goto err_pm_put;
 	}
+
+	if (!quiesce_firmware)
+		goto init_hw_mdp;
 
 	/* Stop firmware scanout before attaching the Linux address space. */
 	for (unsigned int i = 0; i < ARRAY_SIZE(dpu_kms->rm.hw_intf); i++) {
@@ -1240,6 +1251,7 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 		goto err_pm_put;
 	}
 
+init_hw_mdp:
 	dpu_kms->hw_mdp = dpu_hw_mdptop_init(dev,
 					     dpu_kms->catalog->mdp,
 					     dpu_kms->mmio,
