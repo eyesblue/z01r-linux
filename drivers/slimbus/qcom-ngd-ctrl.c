@@ -1559,11 +1559,11 @@ MODULE_DEVICE_TABLE(of, qcom_slim_ngd_dt_match);
 
 static void qcom_slim_ngd_down(struct qcom_slim_ngd_ctrl *ctrl)
 {
-	mutex_lock(&ctrl->ssr_lock);
-	device_for_each_child(ctrl->ctrl.dev, NULL,
-			      qcom_slim_ngd_update_device_status);
+	if (ctrl->registered)
+		device_for_each_child(ctrl->ctrl.dev, NULL,
+				      qcom_slim_ngd_update_device_status);
 	qcom_slim_ngd_enable(ctrl, false);
-	mutex_unlock(&ctrl->ssr_lock);
+	qcom_slim_ngd_exit_dma(ctrl);
 }
 
 static void qcom_slim_ngd_up_worker(struct work_struct *work)
@@ -1592,12 +1592,14 @@ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
 	switch (action) {
 	case QCOM_SSR_BEFORE_SHUTDOWN:
 	case SERVREG_SERVICE_STATE_DOWN:
+		mutex_lock(&ctrl->ssr_lock);
 		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN) {
 			pm_runtime_get_noresume(ctrl->ctrl.dev);
+			pm_runtime_barrier(ctrl->ctrl.dev);
 			ctrl->state = QCOM_SLIM_NGD_CTRL_DOWN;
 			qcom_slim_ngd_down(ctrl);
-			qcom_slim_ngd_exit_dma(ctrl);
 		}
+		mutex_unlock(&ctrl->ssr_lock);
 		break;
 	case QCOM_SSR_AFTER_POWERUP:
 	case SERVREG_SERVICE_STATE_UP:
