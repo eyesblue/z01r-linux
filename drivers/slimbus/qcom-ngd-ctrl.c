@@ -1206,19 +1206,25 @@ static int qcom_slim_ngd_get_laddr(struct slim_controller *ctrl,
 	return ret;
 }
 
-static int qcom_slim_ngd_exit_dma(struct qcom_slim_ngd_ctrl *ctrl)
+static void qcom_slim_ngd_exit_rx_dma(struct qcom_slim_ngd_ctrl *ctrl)
 {
 	if (ctrl->dma_rx_channel) {
 		dmaengine_terminate_sync(ctrl->dma_rx_channel);
 		dma_release_channel(ctrl->dma_rx_channel);
+		ctrl->dma_rx_channel = NULL;
 	}
+}
+
+static int qcom_slim_ngd_exit_dma(struct qcom_slim_ngd_ctrl *ctrl)
+{
+	qcom_slim_ngd_exit_rx_dma(ctrl);
 
 	if (ctrl->dma_tx_channel) {
 		dmaengine_terminate_sync(ctrl->dma_tx_channel);
 		dma_release_channel(ctrl->dma_tx_channel);
 	}
 
-	ctrl->dma_tx_channel = ctrl->dma_rx_channel = NULL;
+	ctrl->dma_tx_channel = NULL;
 
 	return 0;
 }
@@ -1600,23 +1606,22 @@ static int of_qcom_slim_ngd_register(struct device *parent,
 		if (of_property_read_u32(node, "reg", &id))
 			continue;
 
-		ngd = kzalloc_obj(*ngd);
+		ngd = devm_kzalloc(parent, sizeof(*ngd), GFP_KERNEL);
 		if (!ngd)
 			return -ENOMEM;
 
 		ngd->pdev = platform_device_alloc(QCOM_SLIM_NGD_DRV_NAME, id);
-		if (!ngd->pdev) {
-			kfree(ngd);
+		if (!ngd->pdev)
 			return -ENOMEM;
-		}
 		ngd->id = id;
+		ngd->base = ctrl->base + ngd->id * data->offset +
+					(ngd->id - 1) * data->size;
 		ngd->pdev->dev.parent = parent;
 
 		ret = device_set_driver_override(&ngd->pdev->dev,
 						 QCOM_SLIM_NGD_DRV_NAME);
 		if (ret) {
 			platform_device_put(ngd->pdev);
-			kfree(ngd);
 			return ret;
 		}
 		platform_device_set_fwnode(ngd->pdev, of_fwnode_handle(node));
@@ -1624,12 +1629,10 @@ static int of_qcom_slim_ngd_register(struct device *parent,
 
 		ret = platform_device_add(ngd->pdev);
 		if (ret) {
+			ctrl->ngd = NULL;
 			platform_device_put(ngd->pdev);
-			kfree(ngd);
 			return ret;
 		}
-		ngd->base = ctrl->base + ngd->id * data->offset +
-					(ngd->id - 1) * data->size;
 
 		return 0;
 	}
@@ -1641,7 +1644,7 @@ static void qcom_slim_ngd_unregister(struct qcom_slim_ngd_ctrl *ctrl)
 {
 	struct qcom_slim_ngd *ngd = ctrl->ngd;
 
-	platform_device_del(ngd->pdev);
+	platform_device_unregister(ngd->pdev);
 }
 
 static int qcom_slim_ngd_probe(struct platform_device *pdev)
@@ -1768,6 +1771,7 @@ static void qcom_slim_ngd_ctrl_remove(struct platform_device *pdev)
 {
 	struct qcom_slim_ngd_ctrl *ctrl = platform_get_drvdata(pdev);
 
+	devm_free_irq(&pdev->dev, platform_get_irq(pdev, 0), ctrl);
 	pdr_handle_release(ctrl->pdr);
 	qcom_unregister_ssr_notifier(ctrl->notifier, &ctrl->nb);
 	cancel_work_sync(&ctrl->ngd_up_work);
@@ -1789,11 +1793,11 @@ static void qcom_slim_ngd_remove(struct platform_device *pdev)
 	pm_runtime_disable(&pdev->dev);
 	if (ret >= 0)
 		pm_runtime_put_noidle(&pdev->dev);
+	/* RX completions can queue master work that still uses TX. */
+	qcom_slim_ngd_exit_rx_dma(ctrl);
+	cancel_work_sync(&ctrl->m_work);
 	qcom_slim_ngd_exit_dma(ctrl);
 	qcom_slim_ngd_qmi_svc_event_deinit(&ctrl->qmi);
-
-	kfree(ctrl->ngd);
-	ctrl->ngd = NULL;
 }
 
 static int __maybe_unused qcom_slim_ngd_runtime_idle(struct device *dev)
