@@ -5376,7 +5376,6 @@
 						reg = <0x01>;
 
 						endpoint {
-							remote-endpoint = <0xe8>;
 							phandle = <0xc8>;
 						};
 					};
