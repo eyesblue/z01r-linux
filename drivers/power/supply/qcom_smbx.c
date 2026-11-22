@@ -1932,7 +1932,7 @@ static int smb_probe(struct platform_device *pdev)
 			return dev_err_probe(chip->dev, rc,
 					     "Couldn't request irq chg-state-change\n");
 	} else if (irq != -ENXIO) {
-		return dev_err_probe(chip->dev, irq ? irq : -EINVAL,
+		return dev_err_probe(chip->dev, irq,
 				     "Couldn't get irq chg-state-change\n");
 	}
 
