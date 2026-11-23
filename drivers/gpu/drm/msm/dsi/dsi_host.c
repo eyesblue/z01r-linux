@@ -212,10 +212,12 @@ dsi_get_config(struct msm_dsi_host *msm_host)
 	if (IS_ERR(ahb_clk)) {
 		dev_err_probe(dev, PTR_ERR(ahb_clk), "%s: cannot get interface clock\n",
 			      __func__);
-		goto exit;
+		return ERR_CAST(ahb_clk);
 	}
 
-	pm_runtime_get_sync(dev);
+	ret = pm_runtime_resume_and_get(dev);
+	if (ret < 0)
+		return ERR_PTR(ret);
 
 	ret = clk_prepare_enable(ahb_clk);
 	if (ret) {
@@ -230,6 +232,8 @@ dsi_get_config(struct msm_dsi_host *msm_host)
 	}
 
 	cfg_hnd = msm_dsi_cfg_get(major, minor);
+	if (!cfg_hnd)
+		ret = -EINVAL;
 
 	DBG("%s: Version %x:%x\n", __func__, major, minor);
 
@@ -237,8 +241,8 @@ disable_clks:
 	clk_disable_unprepare(ahb_clk);
 runtime_put:
 	pm_runtime_put_sync(dev);
-exit:
-	return cfg_hnd;
+
+	return ret ? ERR_PTR(ret) : cfg_hnd;
 }
 
 static inline struct msm_dsi_host *to_msm_dsi_host(struct mipi_dsi_host *host)
@@ -2018,6 +2022,7 @@ int msm_dsi_host_init(struct msm_dsi *msm_dsi)
 {
 	struct msm_dsi_host *msm_host = NULL;
 	struct platform_device *pdev = msm_dsi->pdev;
+	const struct msm_dsi_cfg_handler *cfg_hnd;
 	const struct msm_dsi_config *cfg;
 	int ret;
 
@@ -2026,7 +2031,6 @@ int msm_dsi_host_init(struct msm_dsi *msm_dsi)
 		return -ENOMEM;
 
 	msm_host->pdev = pdev;
-	msm_dsi->host = &msm_host->base;
 
 	ret = dsi_host_parse_dt(msm_host);
 	if (ret)
@@ -2038,13 +2042,17 @@ int msm_dsi_host_init(struct msm_dsi *msm_dsi)
 		return dev_err_probe(&pdev->dev, PTR_ERR(msm_host->ctrl_base),
 				     "%s: unable to map Dsi ctrl base\n", __func__);
 
+	mutex_init(&msm_host->dev_mutex);
+	mutex_init(&msm_host->cmd_mutex);
+	msm_dsi->host = &msm_host->base;
 	pm_runtime_enable(&pdev->dev);
 
-	msm_host->cfg_hnd = dsi_get_config(msm_host);
-	if (!msm_host->cfg_hnd)
-		return dev_err_probe(&pdev->dev, -EINVAL,
+	cfg_hnd = dsi_get_config(msm_host);
+	if (IS_ERR(cfg_hnd))
+		return dev_err_probe(&pdev->dev, PTR_ERR(cfg_hnd),
 				     "%s: get config failed\n", __func__);
-	cfg = msm_host->cfg_hnd->cfg;
+	msm_host->cfg_hnd = cfg_hnd;
+	cfg = cfg_hnd->cfg;
 
 	msm_host->id = dsi_host_get_id(msm_host);
 	if (msm_host->id < 0)
@@ -2092,8 +2100,6 @@ int msm_dsi_host_init(struct msm_dsi *msm_dsi)
 
 	init_completion(&msm_host->dma_comp);
 	init_completion(&msm_host->video_comp);
-	mutex_init(&msm_host->dev_mutex);
-	mutex_init(&msm_host->cmd_mutex);
 	spin_lock_init(&msm_host->intr_lock);
 
 	/* setup workqueue */
@@ -2119,10 +2125,10 @@ void msm_dsi_host_destroy(struct mipi_dsi_host *host)
 		msm_host->workqueue = NULL;
 	}
 
+	pm_runtime_disable(&msm_host->pdev->dev);
+
 	mutex_destroy(&msm_host->cmd_mutex);
 	mutex_destroy(&msm_host->dev_mutex);
-
-	pm_runtime_disable(&msm_host->pdev->dev);
 }
 
 int msm_dsi_host_modeset_init(struct mipi_dsi_host *host,
@@ -2663,7 +2669,8 @@ void msm_dsi_host_snapshot(struct msm_disp_state *disp_state, struct mipi_dsi_ho
 {
 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
 
-	pm_runtime_get_sync(&msm_host->pdev->dev);
+	if (pm_runtime_resume_and_get(&msm_host->pdev->dev) < 0)
+		return;
 
 	msm_disp_snapshot_add_block(disp_state, msm_host->ctrl_size,
 			msm_host->ctrl_base, "dsi%d_ctrl", msm_host->id);
