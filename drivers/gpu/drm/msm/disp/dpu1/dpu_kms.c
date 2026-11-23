@@ -1254,26 +1254,20 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	if (inherited_scanout)
 		msleep(20);
 
-	/*
-	 * A stopped timing engine can still have a queued fetch. Reset CTLs
-	 * with pending hardware work even if we did not stop an interface.
-	 */
-	for (unsigned int i = 0; i < ARRAY_SIZE(dpu_kms->rm.ctl_blks); i++) {
-		struct dpu_hw_blk *blk = dpu_kms->rm.ctl_blks[i];
-		struct dpu_hw_ctl *ctl;
+	/* A stopped timing engine can leave a firmware fetch queued in CTL. */
+	if (inherited_scanout) {
+		for (unsigned int i = 0; i < ARRAY_SIZE(dpu_kms->rm.ctl_blks); i++) {
+			struct dpu_hw_blk *blk = dpu_kms->rm.ctl_blks[i];
+			struct dpu_hw_ctl *ctl;
 
-		if (!blk)
-			continue;
-
-		ctl = to_dpu_hw_ctl(blk);
-		if (!inherited_scanout && !ctl->ops.get_flush_register(ctl) &&
-		    !ctl->ops.is_started(ctl))
-			continue;
-
-		rc = ctl->ops.reset(ctl);
-		if (rc) {
-			DPU_ERROR("firmware ctl%u reset failed: %d\n", i, rc);
-			goto err_pm_put;
+			if (!blk)
+				continue;
+			ctl = to_dpu_hw_ctl(blk);
+			rc = ctl->ops.reset(ctl);
+			if (rc) {
+				DPU_ERROR("firmware ctl%u reset failed: %d\n", i, rc);
+				goto err_pm_put;
+			}
 		}
 	}
 
