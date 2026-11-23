@@ -2455,8 +2455,6 @@ void msm_dsi_host_disable_irq(struct mipi_dsi_host *host)
 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
 
 	disable_irq(msm_host->irq);
-	/* Complete queued MMIO accesses before the host clocks are disabled. */
-	flush_work(&msm_host->err_work);
 }
 
 int msm_dsi_host_enable(struct mipi_dsi_host *host)
