@@ -1136,57 +1136,6 @@ unsigned long dpu_kms_get_clk_rate(struct dpu_kms *dpu_kms, char *clock_name)
 
 #define	DPU_PERF_DEFAULT_MAX_CORE_CLK_RATE	412500000
 
-static void dpu_z01r_trace_handoff(struct dpu_kms *dpu_kms, const char *phase)
-{
-	struct dpu_hw_sspp *vig = dpu_rm_get_sspp(&dpu_kms->rm, SSPP_VIG0);
-
-	/* Address registers use the layout in dpu_hw_sspp.c. */
-	if (vig)
-		pr_info("z01r-handoff %s VIG0 xin=%u addr=%08x/%08x/%08x/%08x\n",
-			phase, vig->cap->xin_id, DPU_REG_READ(&vig->hw, 0x14),
-			DPU_REG_READ(&vig->hw, 0x18), DPU_REG_READ(&vig->hw, 0x1c),
-			DPU_REG_READ(&vig->hw, 0x20));
-
-	for (unsigned int i = 0; i < ARRAY_SIZE(dpu_kms->rm.hw_intf); i++) {
-		struct dpu_hw_intf *intf = dpu_kms->rm.hw_intf[i];
-		struct dpu_hw_intf_status status = { 0 };
-
-		if (!intf || intf->cap->type != INTF_DSI)
-			continue;
-		intf->ops.get_status(intf, &status);
-		pr_info("z01r-handoff %s %s timing=%u line=%u\n", phase,
-			intf->cap->name, status.is_en,
-			intf->ops.get_line_count(intf));
-	}
-
-	/* Legacy CTL register layout in dpu_hw_ctl.c, within the 4.0 block. */
-	for (unsigned int i = 0; i < ARRAY_SIZE(dpu_kms->rm.ctl_blks); i++) {
-		struct dpu_hw_blk *blk = dpu_kms->rm.ctl_blks[i];
-		struct dpu_hw_ctl *ctl;
-
-		if (!blk)
-			continue;
-		ctl = to_dpu_hw_ctl(blk);
-		pr_info("z01r-handoff %s CTL%u top=%08x flush=%08x start=%08x reset=%08x\n",
-			phase, i, DPU_REG_READ(&ctl->hw, 0x14),
-			ctl->ops.get_flush_register(ctl), DPU_REG_READ(&ctl->hw, 0x1c),
-			DPU_REG_READ(&ctl->hw, 0x30));
-
-		for (int mixer = 0; mixer < ctl->mixer_count; mixer++) {
-			enum dpu_lm lm = ctl->mixer_hw_caps[mixer].id;
-			u32 off = (lm - LM_0) * 4;
-			u32 layer = DPU_REG_READ(&ctl->hw, lm == LM_5 ? 0x24 : off);
-			u32 ext = DPU_REG_READ(&ctl->hw, 0x40 + off);
-			u32 ext2 = DPU_REG_READ(&ctl->hw, 0x70 + off);
-			u32 ext3 = DPU_REG_READ(&ctl->hw, 0xa0 + off);
-
-			if (layer || ext || ext2 || ext3)
-				pr_info("z01r-handoff %s CTL%u LM%u layer=%08x/%08x/%08x/%08x\n",
-					phase, i, lm - LM_0, layer, ext, ext2, ext3);
-		}
-	}
-}
-
 static int dpu_kms_hw_init(struct msm_kms *kms)
 {
 	struct dpu_kms *dpu_kms;
@@ -1262,8 +1211,6 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	if (!quiesce_firmware)
 		goto init_hw_mdp;
 
-	dpu_z01r_trace_handoff(dpu_kms, "entry");
-
 	/* Stop firmware scanout before attaching the Linux address space. */
 	for (unsigned int i = 0; i < ARRAY_SIZE(dpu_kms->rm.hw_intf); i++) {
 		struct dpu_hw_intf *intf = dpu_kms->rm.hw_intf[i];
@@ -1280,9 +1227,6 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	/* Let the final 60-Hz firmware frame reach its disable boundary. */
 	if (inherited_scanout)
 		msleep(20);
-
-	pr_info("z01r-handoff timing-disable=%u\n", inherited_scanout);
-	dpu_z01r_trace_handoff(dpu_kms, "after-drain");
 
 	/* A stopped timing engine can leave a firmware fetch queued in CTL. */
 	if (inherited_scanout) {
@@ -1301,15 +1245,11 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 		}
 	}
 
-	dpu_z01r_trace_handoff(dpu_kms, "before-mmu");
-
 	rc = _dpu_kms_mmu_init(dpu_kms);
 	if (rc) {
 		DPU_ERROR("dpu_kms_mmu_init failed: %d\n", rc);
 		goto err_pm_put;
 	}
-
-	dpu_z01r_trace_handoff(dpu_kms, "after-mmu");
 
 init_hw_mdp:
 	dpu_kms->hw_mdp = dpu_hw_mdptop_init(dev,
