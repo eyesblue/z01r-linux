@@ -299,8 +299,15 @@ static int msm_mdss_disable(struct msm_mdss *msm_mdss)
 
 	clk_bulk_disable_unprepare(msm_mdss->num_clocks, msm_mdss->clocks);
 
-	for (i = 0; i < msm_mdss->num_mdp_paths; i++)
-		icc_set_bw(msm_mdss->mdp_path[i], 0, 0);
+	for (i = 0; i < msm_mdss->num_mdp_paths; i++) {
+		u32 peak = 0;
+
+		/* SDM845 can stall when the mdp1-mem peak vote reaches zero. */
+		if (i == 1 && of_device_is_compatible(msm_mdss->dev->of_node,
+						      "qcom,sdm845-mdss"))
+			peak = 1;
+		icc_set_bw(msm_mdss->mdp_path[i], 0, peak);
+	}
 
 	if (msm_mdss->reg_bus_path)
 		icc_set_bw(msm_mdss->reg_bus_path, 0, 0);
