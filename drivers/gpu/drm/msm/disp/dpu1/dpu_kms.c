@@ -1136,6 +1136,30 @@ unsigned long dpu_kms_get_clk_rate(struct dpu_kms *dpu_kms, char *clock_name)
 
 #define	DPU_PERF_DEFAULT_MAX_CORE_CLK_RATE	412500000
 
+static bool dpu_kms_needs_firmware_quiesce(struct drm_device *dev)
+{
+	struct device_node *mdss = dev->dev->parent->of_node;
+
+	if (of_machine_is_compatible("asus,zs620kl"))
+		return true;
+
+	/* The Z01R bootloader can replace the root compatible with SDM845 MTP. */
+	if (!of_device_is_compatible(mdss, "qcom,sdm845-mdss"))
+		return false;
+
+	for_each_available_child_of_node_scoped(mdss, dsi) {
+		if (!of_device_is_compatible(dsi, "qcom,sdm845-dsi-ctrl"))
+			continue;
+
+		for_each_available_child_of_node_scoped(dsi, panel) {
+			if (of_device_is_compatible(panel, "auo,h618dax01"))
+				return true;
+		}
+	}
+
+	return false;
+}
+
 static int dpu_kms_hw_init(struct msm_kms *kms)
 {
 	struct dpu_kms *dpu_kms;
@@ -1144,7 +1168,7 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	unsigned long max_core_clk_rate;
 	u32 core_rev;
 	bool inherited_scanout = false;
-	bool quiesce_firmware = of_machine_is_compatible("asus,zs620kl");
+	bool quiesce_firmware;
 
 	if (!kms) {
 		DPU_ERROR("invalid kms\n");
@@ -1153,6 +1177,8 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 
 	dpu_kms = to_dpu_kms(kms);
 	dev = dpu_kms->dev;
+
+	quiesce_firmware = dpu_kms_needs_firmware_quiesce(dev);
 
 	dev->mode_config.cursor_width = 512;
 	dev->mode_config.cursor_height = 512;
