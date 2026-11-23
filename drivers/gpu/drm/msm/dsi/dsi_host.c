@@ -1142,9 +1142,7 @@ static void dsi_sw_reset(struct msm_dsi_host *msm_host)
 {
 	u32 ctrl;
 
-	pr_alert("z01r-dsi reset ctrl read begin\n");
 	ctrl = dsi_read(msm_host, REG_DSI_CTRL);
-	pr_alert("z01r-dsi reset ctrl read done: %08x\n", ctrl);
 
 	if (ctrl & DSI_CTRL_ENABLE) {
 		dsi_write(msm_host, REG_DSI_CTRL, ctrl & ~DSI_CTRL_ENABLE);
@@ -1157,15 +1155,12 @@ static void dsi_sw_reset(struct msm_dsi_host *msm_host)
 
 	dsi_write(msm_host, REG_DSI_CLK_CTRL, DSI_CLK_CTRL_ENABLE_CLKS);
 	wmb(); /* clocks need to be enabled before reset */
-	pr_alert("z01r-dsi reset internal clock barrier done\n");
 
 	/* dsi controller can only be reset while clocks are running */
 	dsi_write(msm_host, REG_DSI_RESET, 1);
-	pr_alert("z01r-dsi reset asserted\n");
 	msleep(DSI_RESET_TOGGLE_DELAY_MS); /* make sure reset happen */
 	dsi_write(msm_host, REG_DSI_RESET, 0);
 	wmb(); /* controller out of reset */
-	pr_alert("z01r-dsi reset released\n");
 
 	if (ctrl & DSI_CTRL_ENABLE) {
 		dsi_write(msm_host, REG_DSI_CTRL, ctrl);
@@ -1178,18 +1173,13 @@ static void dsi_op_mode_config(struct msm_dsi_host *msm_host,
 {
 	u32 dsi_ctrl;
 
-	if (!enable)
-		pr_alert("z01r-dsi disable ctrl read begin\n");
 	dsi_ctrl = dsi_read(msm_host, REG_DSI_CTRL);
-	if (!enable)
-		pr_alert("z01r-dsi disable ctrl read done: %08x\n", dsi_ctrl);
 
 	if (!enable) {
 		dsi_ctrl &= ~(DSI_CTRL_ENABLE | DSI_CTRL_VID_MODE_EN |
 				DSI_CTRL_CMD_MODE_EN);
 		dsi_intr_ctrl(msm_host, DSI_IRQ_MASK_CMD_MDP_DONE |
 					DSI_IRQ_MASK_VIDEO_DONE, 0);
-		pr_alert("z01r-dsi disable interrupt mask done\n");
 	} else {
 		if (video_mode) {
 			dsi_ctrl |= DSI_CTRL_VID_MODE_EN;
@@ -1201,8 +1191,6 @@ static void dsi_op_mode_config(struct msm_dsi_host *msm_host,
 	}
 
 	dsi_write(msm_host, REG_DSI_CTRL, dsi_ctrl);
-	if (!enable)
-		pr_alert("z01r-dsi disable ctrl write done\n");
 }
 
 static void dsi_set_tx_power_mode(int mode, struct msm_dsi_host *msm_host)
