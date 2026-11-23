@@ -2461,6 +2461,9 @@ void msm_dsi_host_disable_irq(struct mipi_dsi_host *host)
 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
 
 	disable_irq(msm_host->irq);
+	/* Error work can reset the host and must stop before shutdown. */
+	cancel_work_sync(&msm_host->err_work);
+	msm_host->err_work_state = 0;
 }
 
 int msm_dsi_host_enable(struct mipi_dsi_host *host)
