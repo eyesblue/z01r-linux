@@ -61,12 +61,16 @@ static int msm_mdss_parse_data_bus_icc_path(struct device *dev,
 	msm_mdss->num_mdp_paths = 1;
 
 	path1 = devm_of_icc_get(dev, "mdp1-mem");
+	if (PTR_ERR_OR_ZERO(path1) == -EPROBE_DEFER)
+		return -EPROBE_DEFER;
 	if (!IS_ERR_OR_NULL(path1)) {
 		msm_mdss->mdp_path[1] = path1;
 		msm_mdss->num_mdp_paths++;
 	}
 
-	reg_bus_path = of_icc_get(dev, "cpu-cfg");
+	reg_bus_path = devm_of_icc_get(dev, "cpu-cfg");
+	if (PTR_ERR_OR_ZERO(reg_bus_path) == -EPROBE_DEFER)
+		return -EPROBE_DEFER;
 	if (!IS_ERR_OR_NULL(reg_bus_path))
 		msm_mdss->reg_bus_path = reg_bus_path;
 
@@ -238,6 +242,30 @@ static void msm_mdss_6x_setup_ubwc(struct msm_mdss *msm_mdss)
 	writel_relaxed(prediction_mode, msm_mdss->mmio + REG_MDSS_UBWC_PREDICTION_MODE);
 }
 
+static void msm_mdss_vote_idle_bw(struct msm_mdss *msm_mdss)
+{
+	int i, ret;
+
+	for (i = 0; i < msm_mdss->num_mdp_paths; i++) {
+		u32 peak = 0;
+
+		/* Retain the SDM845 mdp1-mem vote while the path is owned. */
+		if (i == 1 && of_device_is_compatible(msm_mdss->dev->of_node,
+						      "qcom,sdm845-mdss"))
+			peak = 1;
+		ret = icc_set_bw(msm_mdss->mdp_path[i], 0, peak);
+		if (ret)
+			dev_warn_ratelimited(msm_mdss->dev,
+					     "failed to set idle mdp%d vote: %d\n",
+					     i, ret);
+	}
+
+	ret = icc_set_bw(msm_mdss->reg_bus_path, 0, 0);
+	if (ret)
+		dev_warn_ratelimited(msm_mdss->dev,
+				     "failed to clear register bus vote: %d\n", ret);
+}
+
 #define MDSS_HW_VER(major, minor, step)	\
 	((((major) & 0xf) << 28) |	\
 	 (((minor) & 0xfff) << 16) |	\
@@ -253,11 +281,21 @@ static int msm_mdss_enable(struct msm_mdss *msm_mdss)
 	 * the interconnect is enabled (non-zero bandwidth). Let's make sure
 	 * that the interconnects are at least at a minimum amount.
 	 */
-	for (i = 0; i < msm_mdss->num_mdp_paths; i++)
-		icc_set_bw(msm_mdss->mdp_path[i], 0, Bps_to_icc(MIN_IB_BW));
+	for (i = 0; i < msm_mdss->num_mdp_paths; i++) {
+		ret = icc_set_bw(msm_mdss->mdp_path[i], 0, Bps_to_icc(MIN_IB_BW));
+		if (ret) {
+			dev_err(msm_mdss->dev, "failed to set mdp%d bandwidth: %d\n",
+				i, ret);
+			goto vote_idle;
+		}
+	}
 
-	icc_set_bw(msm_mdss->reg_bus_path, 0,
-		   msm_mdss->reg_bus_bw);
+	ret = icc_set_bw(msm_mdss->reg_bus_path, 0, msm_mdss->reg_bus_bw);
+	if (ret) {
+		dev_err(msm_mdss->dev, "failed to set register bus bandwidth: %d\n",
+			ret);
+		goto vote_idle;
+	}
 
 	/*
 	 * TODO:
@@ -270,7 +308,7 @@ static int msm_mdss_enable(struct msm_mdss *msm_mdss)
 	ret = clk_bulk_prepare_enable(msm_mdss->num_clocks, msm_mdss->clocks);
 	if (ret) {
 		dev_err(msm_mdss->dev, "clock enable failed, ret:%d\n", ret);
-		return ret;
+		goto vote_idle;
 	}
 
 	/*
@@ -290,27 +328,17 @@ static int msm_mdss_enable(struct msm_mdss *msm_mdss)
 		msm_mdss_4x_setup_ubwc(msm_mdss);
 	/* else UBWC 1.0 or none, no params to program */
 
+	return 0;
+
+vote_idle:
+	msm_mdss_vote_idle_bw(msm_mdss);
 	return ret;
 }
 
 static int msm_mdss_disable(struct msm_mdss *msm_mdss)
 {
-	int i;
-
 	clk_bulk_disable_unprepare(msm_mdss->num_clocks, msm_mdss->clocks);
-
-	for (i = 0; i < msm_mdss->num_mdp_paths; i++) {
-		u32 peak = 0;
-
-		/* SDM845 can stall when the mdp1-mem peak vote reaches zero. */
-		if (i == 1 && of_device_is_compatible(msm_mdss->dev->of_node,
-						      "qcom,sdm845-mdss"))
-			peak = 1;
-		icc_set_bw(msm_mdss->mdp_path[i], 0, peak);
-	}
-
-	if (msm_mdss->reg_bus_path)
-		icc_set_bw(msm_mdss->reg_bus_path, 0, 0);
+	msm_mdss_vote_idle_bw(msm_mdss);
 
 	return 0;
 }
