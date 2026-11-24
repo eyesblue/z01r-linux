@@ -955,16 +955,18 @@ int msm_gpu_init(struct drm_device *drm, struct platform_device *pdev,
 	if (IS_ERR(gpu->ebi1_clk))
 		gpu->ebi1_clk = NULL;
 
-	/* Acquire regulators: */
-	gpu->gpu_reg = devm_regulator_get(&pdev->dev, "vdd");
-	DBG("gpu_reg: %p", gpu->gpu_reg);
-	if (IS_ERR(gpu->gpu_reg))
-		gpu->gpu_reg = NULL;
+	/* A6xx and later manage power through the GMU or its wrapper. */
+	if (config->legacy_pwrrail) {
+		gpu->gpu_reg = devm_regulator_get(&pdev->dev, "vdd");
+		DBG("gpu_reg: %p", gpu->gpu_reg);
+		if (IS_ERR(gpu->gpu_reg))
+			gpu->gpu_reg = NULL;
 
-	gpu->gpu_cx = devm_regulator_get(&pdev->dev, "vddcx");
-	DBG("gpu_cx: %p", gpu->gpu_cx);
-	if (IS_ERR(gpu->gpu_cx))
-		gpu->gpu_cx = NULL;
+		gpu->gpu_cx = devm_regulator_get(&pdev->dev, "vddcx");
+		DBG("gpu_cx: %p", gpu->gpu_cx);
+		if (IS_ERR(gpu->gpu_cx))
+			gpu->gpu_cx = NULL;
+	}
 
 	platform_set_drvdata(pdev, &gpu->adreno_smmu);
 
