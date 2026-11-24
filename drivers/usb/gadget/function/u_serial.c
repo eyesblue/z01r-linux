@@ -29,6 +29,7 @@
 #include <linux/kthread.h>
 #include <linux/workqueue.h>
 #include <linux/kfifo.h>
+#include <linux/kref.h>
 #include <linux/serial.h>
 
 #include "u_serial.h"
@@ -110,9 +111,17 @@ struct gs_console {
 	struct console		console;
 	struct work_struct	work;
 	spinlock_t		lock;
-	struct usb_request	*req;
+	struct kref		ref;
+	struct gs_console_req	*req;
 	struct kfifo		buf;
 	size_t			missed;
+};
+
+struct gs_console_req {
+	struct kref		ref;
+	struct gs_console	*console;
+	struct usb_ep		*ep;
+	struct usb_request	*request;
 };
 
 /*
@@ -998,43 +1007,60 @@ static struct tty_driver *gs_tty_driver;
 
 #ifdef CONFIG_U_SERIAL_CONSOLE
 
+static void gs_console_release(struct kref *ref)
+{
+	struct gs_console *cons = container_of(ref, struct gs_console, ref);
+
+	kfifo_free(&cons->buf);
+	kfree(cons);
+}
+
+static void gs_console_req_release(struct kref *ref)
+{
+	struct gs_console_req *creq = container_of(ref, struct gs_console_req,
+						  ref);
+
+	gs_free_req(creq->ep, creq->request);
+	kref_put(&creq->console->ref, gs_console_release);
+	kfree(creq);
+}
+
 static void gs_console_complete_out(struct usb_ep *ep, struct usb_request *req)
 {
-	struct gs_console *cons = req->context;
+	struct gs_console_req *creq = req->context;
+	struct gs_console *cons = creq->console;
 
-	switch (req->status) {
-	default:
+	if (req->status && req->status != -ECONNRESET &&
+	    req->status != -ESHUTDOWN)
 		pr_warn("%s: unexpected %s status %d\n",
 			__func__, ep->name, req->status);
-		fallthrough;
-	case 0:
-		/* normal completion */
-		spin_lock(&cons->lock);
-		req->length = 0;
+
+	spin_lock(&cons->lock);
+	req->length = 0;
+	if (cons->req == creq && req->status != -ECONNRESET &&
+	    req->status != -ESHUTDOWN)
 		schedule_work(&cons->work);
-		spin_unlock(&cons->lock);
-		break;
-	case -ECONNRESET:
-	case -ESHUTDOWN:
-		/* disconnect */
-		pr_vdebug("%s: %s shutdown\n", __func__, ep->name);
-		break;
-	}
+	spin_unlock(&cons->lock);
+
+	kref_put(&creq->ref, gs_console_req_release);
 }
 
 static void __gs_console_push(struct gs_console *cons)
 {
-	struct usb_request *req = cons->req;
+	struct gs_console_req *creq = cons->req;
+	struct usb_request *req;
 	struct usb_ep *ep;
 	size_t size;
+	int ret;
 
-	if (!req)
-		return;	/* disconnected */
+	if (!creq)
+		return;
 
+	req = creq->request;
 	if (req->length)
-		return;	/* busy */
+		return;
 
-	ep = cons->console.data;
+	ep = creq->ep;
 	size = kfifo_out(&cons->buf, req->buf, ep->maxpacket);
 	if (!size)
 		return;
@@ -1049,11 +1075,19 @@ static void __gs_console_push(struct gs_console *cons)
 	}
 
 	req->length = size;
+	/* Keep one reference for submission and one for giveback. */
+	kref_get(&creq->ref);
+	kref_get(&creq->ref);
 
 	spin_unlock_irq(&cons->lock);
-	if (usb_ep_queue(ep, req, GFP_ATOMIC))
-		req->length = 0;
+	ret = usb_ep_queue(ep, req, GFP_ATOMIC);
 	spin_lock_irq(&cons->lock);
+
+	if (ret) {
+		req->length = 0;
+		kref_put(&creq->ref, gs_console_req_release);
+	}
+	kref_put(&creq->ref, gs_console_req_release);
 }
 
 static void gs_console_work(struct work_struct *work)
@@ -1080,7 +1114,7 @@ static void gs_console_write(struct console *co,
 	if (n < count)
 		cons->missed += count - n;
 
-	if (cons->req && !cons->req->length)
+	if (cons->req && !cons->req->request->length)
 		schedule_work(&cons->work);
 
 	spin_unlock_irqrestore(&cons->lock, flags);
@@ -1095,22 +1129,35 @@ static struct tty_driver *gs_console_device(struct console *co, int *index)
 static int gs_console_connect(struct gs_port *port)
 {
 	struct gs_console *cons = port->console;
+	struct gs_console_req *creq;
 	struct usb_request *req;
 	struct usb_ep *ep;
 
 	if (!cons)
 		return 0;
 
+	creq = kzalloc_obj(*creq, GFP_ATOMIC);
+	if (!creq)
+		return -ENOMEM;
+
 	ep = port->port_usb->in;
 	req = gs_alloc_req(ep, ep->maxpacket, GFP_ATOMIC);
-	if (!req)
+	if (!req) {
+		kfree(creq);
 		return -ENOMEM;
+	}
+
+	kref_init(&creq->ref);
+	kref_get(&cons->ref);
+	creq->console = cons;
+	creq->ep = ep;
+	creq->request = req;
 	req->complete = gs_console_complete_out;
-	req->context = cons;
+	req->context = creq;
 	req->length = 0;
 
 	spin_lock(&cons->lock);
-	cons->req = req;
+	cons->req = creq;
 	cons->console.data = ep;
 	spin_unlock(&cons->lock);
 
@@ -1124,25 +1171,19 @@ static int gs_console_connect(struct gs_port *port)
 static void gs_console_disconnect(struct gs_port *port)
 {
 	struct gs_console *cons = port->console;
-	struct usb_request *req;
-	struct usb_ep *ep;
+	struct gs_console_req *creq;
 
 	if (!cons)
 		return;
 
 	spin_lock(&cons->lock);
-
-	req = cons->req;
-	ep = cons->console.data;
+	creq = cons->req;
 	cons->req = NULL;
-
 	spin_unlock(&cons->lock);
 
-	if (!req)
-		return;
-
-	usb_ep_dequeue(ep, req);
-	gs_free_req(ep, req);
+	/* Endpoint shutdown gives back any request still owned by the UDC. */
+	if (creq)
+		kref_put(&creq->ref, gs_console_req_release);
 }
 
 static int gs_console_init(struct gs_port *port)
@@ -1164,6 +1205,7 @@ static int gs_console_init(struct gs_port *port)
 	cons->console.index = port->port_num;
 
 	INIT_WORK(&cons->work, gs_console_work);
+	kref_init(&cons->ref);
 	spin_lock_init(&cons->lock);
 
 	err = kfifo_alloc(&cons->buf, GS_CONSOLE_BUF_SIZE, GFP_KERNEL);
@@ -1194,14 +1236,12 @@ static void gs_console_exit(struct gs_port *port)
 	unregister_console(&cons->console);
 
 	spin_lock_irq(&port->port_lock);
-	if (cons->req)
-		gs_console_disconnect(port);
+	gs_console_disconnect(port);
+	port->console = NULL;
 	spin_unlock_irq(&port->port_lock);
 
 	cancel_work_sync(&cons->work);
-	kfifo_free(&cons->buf);
-	kfree(cons);
-	port->console = NULL;
+	kref_put(&cons->ref, gs_console_release);
 }
 
 ssize_t gserial_set_console(unsigned char port_num, const char *page, size_t count)
