@@ -250,7 +250,7 @@ static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
 	s->thermal_ready = true;
 	ret = pmi8998_thermal_check(s);
 	if (!ret)
-		dev_info(dev, "ASP1690 revision %#x, connector comparator verified\n", rev);
+		dev_dbg(dev, "ASP1690 revision %#x, connector comparator verified\n", rev);
 	return ret;
 }
 #else
@@ -452,7 +452,7 @@ static int pmi8998_safe_enable(struct regulator_dev *rdev)
 			s->sink_suspend_pending = false;
 			mutex_unlock(&s->lock);
 		}
-		mod_delayed_work(system_wq, &s->thermal_poll,
+		mod_delayed_work(system_percpu_wq, &s->thermal_poll,
 				 msecs_to_jiffies(1000));
 		dev_err(s->dev, "connector ADC blocked OTG enable: %d\n", ret);
 		return ret;
@@ -481,7 +481,7 @@ static int pmi8998_safe_enable(struct regulator_dev *rdev)
 		goto fault;
 	s->sourcing = true;
 	if (s->thermal)
-		mod_delayed_work(system_wq, &s->thermal_poll, msecs_to_jiffies(1000));
+		mod_delayed_work(system_percpu_wq, &s->thermal_poll, msecs_to_jiffies(1000));
 	goto out;
 fault:
 	s->faulted = true;
@@ -807,7 +807,8 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 		if (s->thermal_irq >= 0)
 			enable_irq(s->thermal_irq);
 		if (s->moisture || READ_ONCE(s->sink_suspend_pending))
-			mod_delayed_work(system_wq, &s->thermal_poll, msecs_to_jiffies(1000));
+			mod_delayed_work(system_percpu_wq, &s->thermal_poll,
+					 msecs_to_jiffies(1000));
 		return 0;
 	}
 
@@ -867,7 +868,7 @@ static void qcom_usb_vbus_complete(struct device *dev)
 	s->suspended = false;
 	s->pm_prepared = false;
 	mutex_unlock(&s->lock);
-	mod_delayed_work(system_wq, &s->thermal_poll, 0);
+	mod_delayed_work(system_percpu_wq, &s->thermal_poll, 0);
 }
 
 static int qcom_usb_vbus_prepare(struct device *dev)

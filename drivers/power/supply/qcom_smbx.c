@@ -791,12 +791,15 @@ static void z01r_jeita_work(struct work_struct *work)
 	int state = 0, old = chip->jeita_state, rc, fcc, fv;
 	static const int boundary[] = { 0, 100, 200, 500, 600 };
 	bool enable = false;
+	bool waiting_for_battery = false;
 
 	if (READ_ONCE(chip->pm_sleeping))
 		return;
 	batt = power_supply_get_by_name("qcom-battery");
-	if (!batt)
+	if (!batt) {
+		waiting_for_battery = old < 0;
 		goto retry;
+	}
 	rc = power_supply_get_property(batt, POWER_SUPPLY_PROP_TEMP, &temp);
 	if (!rc)
 		rc = power_supply_get_property(batt, POWER_SUPPLY_PROP_VOLTAGE_NOW, &volt);
@@ -849,16 +852,19 @@ static void z01r_jeita_work(struct work_struct *work)
 	chip->jeita_enabled = enable;
 	if (old != state) {
 		chip->jeita_state = state;
-		dev_info(chip->dev, "JEITA band=%d temp=%d FCC=%d FV=%d enable=%d\n",
+		dev_dbg(chip->dev, "JEITA band=%d temp=%d FCC=%d FV=%d enable=%d\n",
 			 state, temp.intval, fcc, fv, enable);
 	}
 	goto unchanged;
 retry:
 	chip->jeita_fcc = 0;
 	chip->jeita_enabled = false;
-	regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
-			   CHARGING_ENABLE_CMD_BIT, 0);
-	dev_err_ratelimited(chip->dev, "JEITA unavailable: charging disabled\n");
+	rc = regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+				CHARGING_ENABLE_CMD_BIT, 0);
+	if (rc)
+		dev_err_ratelimited(chip->dev, "JEITA could not disable charging: %d\n", rc);
+	else if (!waiting_for_battery)
+		dev_err_ratelimited(chip->dev, "JEITA unavailable: charging disabled\n");
 unchanged:
 	power_supply_changed(chip->chg_psy);
 	if (!READ_ONCE(chip->pm_sleeping))
@@ -1120,7 +1126,8 @@ int qcom_smbx_z01r_sleep(struct device_node *node, bool sleep)
 		cancel_delayed_work_sync(&chip->jeita_work);
 		WRITE_ONCE(chip->pm_sleeping, false);
 		z01r_jeita_work(&chip->jeita_work.work);
-		mod_delayed_work(system_wq, &chip->status_change_work, msecs_to_jiffies(1000));
+		mod_delayed_work(system_percpu_wq, &chip->status_change_work,
+				 msecs_to_jiffies(1000));
 		mutex_lock(&chip->input_lock);
 		chip->pm_input_suspend = false;
 		ret = smb_set_input_suspend_locked(chip);
