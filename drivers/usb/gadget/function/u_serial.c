@@ -1168,10 +1168,11 @@ static int gs_console_connect(struct gs_port *port)
 	return 0;
 }
 
-static void gs_console_disconnect(struct gs_port *port)
+static void gs_console_disconnect(struct gs_port *port, bool cancel)
 {
 	struct gs_console *cons = port->console;
 	struct gs_console_req *creq;
+	bool pending;
 
 	if (!cons)
 		return;
@@ -1179,11 +1180,17 @@ static void gs_console_disconnect(struct gs_port *port)
 	spin_lock(&cons->lock);
 	creq = cons->req;
 	cons->req = NULL;
+	pending = creq && creq->request->length;
 	spin_unlock(&cons->lock);
 
-	/* Endpoint shutdown gives back any request still owned by the UDC. */
-	if (creq)
-		kref_put(&creq->ref, gs_console_req_release);
+	if (!creq)
+		return;
+
+	/* Bus disconnect gives the request back when it disables the endpoint. */
+	if (cancel && pending)
+		usb_ep_dequeue(creq->ep, creq->request);
+
+	kref_put(&creq->ref, gs_console_req_release);
 }
 
 static int gs_console_init(struct gs_port *port)
@@ -1234,13 +1241,13 @@ static void gs_console_exit(struct gs_port *port)
 		return;
 
 	unregister_console(&cons->console);
+	disable_work_sync(&cons->work);
 
 	spin_lock_irq(&port->port_lock);
-	gs_console_disconnect(port);
+	gs_console_disconnect(port, true);
 	port->console = NULL;
 	spin_unlock_irq(&port->port_lock);
 
-	cancel_work_sync(&cons->work);
 	kref_put(&cons->ref, gs_console_release);
 }
 
@@ -1299,7 +1306,7 @@ static int gs_console_connect(struct gs_port *port)
 	return 0;
 }
 
-static void gs_console_disconnect(struct gs_port *port)
+static void gs_console_disconnect(struct gs_port *port, bool cancel)
 {
 }
 
@@ -1592,7 +1599,7 @@ void gserial_disconnect(struct gserial *gser)
 	/* tell the TTY glue not to do I/O here any more */
 	spin_lock(&port->port_lock);
 
-	gs_console_disconnect(port);
+	gs_console_disconnect(port, false);
 
 	/* REVISIT as above: how best to track this? */
 	port->port_line_coding = gser->port_line_coding;
