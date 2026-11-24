@@ -126,8 +126,11 @@ static int enable_phy(struct msm_dsi *msm_dsi,
 {
 	struct msm_dsi_phy_clk_request clk_req;
 	bool is_bonded_dsi = IS_BONDED_DSI();
+	int ret;
 
-	msm_dsi_host_get_phy_clk_req(msm_dsi->host, &clk_req, is_bonded_dsi);
+	ret = msm_dsi_host_get_phy_clk_req(msm_dsi->host, &clk_req, is_bonded_dsi);
+	if (ret)
+		return ret;
 
 	return msm_dsi_phy_enable(msm_dsi->phy, &clk_req, shared_timings);
 }
@@ -351,6 +354,10 @@ static void dsi_mgr_bridge_post_disable(struct drm_bridge *bridge,
 	 */
 	if (is_bonded_dsi && !IS_MASTER_DSI_LINK(id))
 		goto disable_phy;
+
+	/* The power-on error path has already released the PHY and hosts. */
+	if (!msm_dsi->phy_enabled)
+		return;
 
 	msm_dsi_host_disable_irq(host);
 	if (is_bonded_dsi && msm_dsi1)
