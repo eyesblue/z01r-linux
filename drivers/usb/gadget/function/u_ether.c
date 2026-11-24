@@ -1094,11 +1094,10 @@ void gether_resume(struct gether *link)
 	if (!dev)
 		return;
 
-	if (netif_queue_stopped(dev->net))
-		netif_start_queue(dev->net);
-
 	spin_lock_irqsave(&dev->lock, flags);
 	link->is_suspend = false;
+	if (dev->port_usb == link && netif_carrier_ok(dev->net))
+		netif_wake_queue(dev->net);
 	spin_unlock_irqrestore(&dev->lock, flags);
 }
 EXPORT_SYMBOL_GPL(gether_resume);
