@@ -23,6 +23,7 @@
 #include <linux/of_platform.h>
 #include <linux/power_supply.h>
 #include <linux/regmap.h>
+#include <linux/timekeeping.h>
 #include <linux/types.h>
 #include <linux/workqueue.h>
 
@@ -93,6 +94,7 @@ enum smb_generation {
 
 #define Z01R_JEITA_EN_CFG 0x90
 #define Z01R_JEITA_HARDLIMIT_BIT BIT(4)
+#define Z01R_JEITA_STARTUP_GRACE_SEC 30
 
 #define FLOAT_VOLTAGE_CFG				0x70
 #define FLOAT_VOLTAGE_SETTING_MASK			GENMASK(7, 0)
@@ -797,7 +799,8 @@ static void z01r_jeita_work(struct work_struct *work)
 		return;
 	batt = power_supply_get_by_name("qcom-battery");
 	if (!batt) {
-		waiting_for_battery = old < 0;
+		waiting_for_battery = old < 0 &&
+			ktime_get_boottime_seconds() < Z01R_JEITA_STARTUP_GRACE_SEC;
 		goto retry;
 	}
 	rc = power_supply_get_property(batt, POWER_SUPPLY_PROP_TEMP, &temp);
