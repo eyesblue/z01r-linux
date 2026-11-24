@@ -2424,7 +2424,7 @@ void msm_dsi_host_reset_phy(struct mipi_dsi_host *host)
 	udelay(100);
 }
 
-void msm_dsi_host_get_phy_clk_req(struct mipi_dsi_host *host,
+int msm_dsi_host_get_phy_clk_req(struct mipi_dsi_host *host,
 			struct msm_dsi_phy_clk_request *clk_req,
 			bool is_bonded_dsi)
 {
@@ -2433,10 +2433,8 @@ void msm_dsi_host_get_phy_clk_req(struct mipi_dsi_host *host,
 	int ret;
 
 	ret = cfg_hnd->ops->calc_clk_rate(msm_host, is_bonded_dsi);
-	if (ret) {
-		pr_err("%s: unable to calc clk rate, %d\n", __func__, ret);
-		return;
-	}
+	if (ret)
+		return ret;
 
 	/* CPHY transmits 16 bits over 7 clock cycles
 	 * "byte_clk" is in units of 16-bits (see dsi_calc_pclk),
@@ -2447,6 +2445,8 @@ void msm_dsi_host_get_phy_clk_req(struct mipi_dsi_host *host,
 	else
 		clk_req->bitclk_rate = msm_host->byte_clk_rate * 8;
 	clk_req->escclk_rate = msm_host->esc_clk_rate;
+
+	return 0;
 }
 
 void msm_dsi_host_enable_irq(struct mipi_dsi_host *host)
