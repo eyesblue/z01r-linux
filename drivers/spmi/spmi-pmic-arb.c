@@ -720,8 +720,8 @@ static void cleanup_irq(struct spmi_pmic_arb_bus *bus, u16 apid, int id)
 	u8 per = ppid & 0xFF;
 	u8 irq_mask = BIT(id);
 
-	dev_err_ratelimited(&bus->spmic->dev, "%s apid=%d sid=0x%x per=0x%x irq=%d\n",
-			    __func__, apid, sid, per, id);
+	dev_dbg_ratelimited(&bus->spmic->dev, "cleared unmapped irq apid=%d sid=0x%x per=0x%x irq=%d\n",
+			    apid, sid, per, id);
 	writel_relaxed(irq_mask, pmic_arb->ver_ops->irq_clear(bus, apid));
 }
 
@@ -740,11 +740,10 @@ static int periph_interrupt(struct spmi_pmic_arb_bus *bus, u16 apid)
 		status &= ~BIT(id);
 		irq = irq_find_mapping(bus->domain,
 				       spec_to_hwirq(sid, per, id, apid));
-		if (irq == 0) {
+		if (irq)
+			generic_handle_irq(irq);
+		else
 			cleanup_irq(bus, apid, id);
-			continue;
-		}
-		generic_handle_irq(irq);
 		handled++;
 	}
 
