@@ -1644,12 +1644,6 @@ static int wcd934x_set_decimator_rate(struct snd_soc_dai *dai, u8 rate_val)
 			mask = 0x03;
 			break;
 		case 11:
-			ret = regmap_read(wcd->regmap, WCD934X_DATA_HUB_SB_TX11_INP_CFG,
-					  &tx_mux_sel);
-			if (ret)
-				return ret;
-			if (tx_mux_sel & GENMASK(1, 0))
-				continue;
 			tx_port_reg = WCD934X_CDC_IF_ROUTER_TX_MUX_CFG3;
 			shift = 0;
 			mask = 0x0F;
@@ -5705,7 +5699,6 @@ static const struct snd_soc_dapm_route wcd934x_audio_map[] = {
 	WCD934X_SLIM_TX_AIF_PATH(8),
 	WCD934X_SLIM_TX_AIF_PATH(9),
 	WCD934X_SLIM_TX_AIF_PATH(10),
-	WCD934X_SLIM_TX_AIF_PATH(11),
 	WCD934X_SLIM_TX_AIF_PATH(13),
 
 	WCD934X_ADC_MUX(0),
@@ -5746,13 +5739,6 @@ static const struct snd_soc_dapm_route wcd934x_audio_map[] = {
 	{"CDC_IF TX8 MUX", "DEC8", "ADC MUX8"},
 	{"CDC_IF TX9 MUX", "DEC7", "ADC MUX7"},
 	{"CDC_IF TX10 MUX", "DEC6", "ADC MUX6"},
-	{"CDC_IF TX11 MUX", "DEC_0_5", "CDC_IF TX11 INP1 MUX"},
-	{"CDC_IF TX11 INP1 MUX", "DEC0", "ADC MUX0"},
-	{"CDC_IF TX11 INP1 MUX", "DEC1", "ADC MUX1"},
-	{"CDC_IF TX11 INP1 MUX", "DEC2", "ADC MUX2"},
-	{"CDC_IF TX11 INP1 MUX", "DEC3", "ADC MUX3"},
-	{"CDC_IF TX11 INP1 MUX", "DEC4", "ADC MUX4"},
-	{"CDC_IF TX11 INP1 MUX", "DEC5", "ADC MUX5"},
 	{"CDC_IF TX13 MUX", "CDC_DEC_5", "CDC_IF TX13 INP1 MUX"},
 	{"CDC_IF TX13 INP1 MUX", "DEC5", "ADC MUX5"},
 
