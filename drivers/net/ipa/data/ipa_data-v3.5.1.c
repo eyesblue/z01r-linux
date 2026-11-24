@@ -62,7 +62,7 @@ static const struct ipa_gsi_endpoint_data ipa_gsi_endpoint_data[] = {
 		.endpoint_id	= 5,
 		.toward_ipa	= true,
 		.channel = {
-			.tre_count	= 512,
+			.tre_count	= 256,
 			.event_count	= 256,
 			.tlv_count	= 20,
 		},

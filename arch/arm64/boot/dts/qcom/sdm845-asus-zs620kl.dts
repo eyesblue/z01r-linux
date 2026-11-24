@@ -6524,6 +6524,7 @@
 			vdd-1.3-rfa-supply = <0x57>;
 			vdd-3.3-ch0-supply = <0x58>;
 			vdd-3.3-ch1-supply = <0x105>;
+			firmware-name = "asus-zs620kl";
 			qcom,ath10k-calibration-variant = "ASUS_Z01R";
 			qcom,snoc-host-cap-skip-quirk;
 		};

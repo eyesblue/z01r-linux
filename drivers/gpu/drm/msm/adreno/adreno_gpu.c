@@ -1237,6 +1237,8 @@ int adreno_gpu_init(struct drm_device *drm, struct platform_device *pdev,
 	adreno_gpu_config.ioname = "kgsl_3d0_reg_memory";
 
 	adreno_gpu_config.nr_rings = nr_rings;
+	adreno_gpu_config.legacy_pwrrail =
+		config->info->family < ADRENO_6XX_GEN1;
 
 	ret = adreno_get_pwrlevels(dev, gpu);
 	if (ret)

@@ -30,6 +30,7 @@ struct msm_perfcntr_stream;
 struct msm_gpu_config {
 	const char *ioname;
 	unsigned int nr_rings;
+	bool legacy_pwrrail;
 };
 
 /* So far, with hardware that I've seen to date, we can have:

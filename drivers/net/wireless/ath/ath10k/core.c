@@ -969,6 +969,38 @@ static const struct firmware *ath10k_fetch_fw_file(struct ath10k *ar,
 	return fw;
 }
 
+static void ath10k_core_get_mac_address(struct ath10k *ar)
+{
+	const struct firmware *fw;
+	char *name;
+	int ret;
+
+	if (!device_get_mac_address(ar->dev, ar->mac_addr))
+		return;
+
+	if (ar->hif.bus != ATH10K_BUS_SNOC || !ar->board_name)
+		return;
+
+	/* Some SNOC boards keep the factory address outside DT and nvmem.
+	 * Only accept a device-specific file for this fallback.
+	 */
+	name = kasprintf(GFP_KERNEL, "%s/%s/mac-address.bin",
+			 ar->hw_params.fw.dir, ar->board_name);
+	if (!name)
+		return;
+
+	ret = request_firmware_direct(&fw, name, ar->dev);
+	if (!ret) {
+		if (fw->size == ETH_ALEN && is_valid_ether_addr(fw->data))
+			ether_addr_copy(ar->mac_addr, fw->data);
+		else
+			ath10k_warn(ar, "invalid MAC address in %s\n", name);
+		release_firmware(fw);
+	}
+
+	kfree(name);
+}
+
 static int ath10k_push_board_ext_data(struct ath10k *ar, const void *data,
 				      size_t data_len)
 {
@@ -3452,7 +3484,7 @@ static int ath10k_core_probe_fw(struct ath10k *ar)
 		ath10k_debug_print_board_info(ar);
 	}
 
-	device_get_mac_address(ar->dev, ar->mac_addr);
+	ath10k_core_get_mac_address(ar);
 
 	ret = ath10k_core_init_firmware_features(ar);
 	if (ret) {
