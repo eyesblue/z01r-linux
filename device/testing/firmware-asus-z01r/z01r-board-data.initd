@@ -68,12 +68,14 @@ start() {
 	}
 	temp=$(mktemp -d /run/z01r-board-data.XXXXXX) || return 1
 	if ! ath10k-bdencoder -c /usr/share/firmware-asus-z01r/board-2.json \
-		-o "$temp/board-2.bin" || ! mkdir -p "$platform" || \
+		-o "$temp/board-2.bin" >"$temp/encoder.log" || ! mkdir -p "$platform" || \
 		! mv "$temp/board-2.bin" "$output/board-2.bin"; then
+		[ ! -f "$temp/encoder.log" ] || cat "$temp/encoder.log" >&2
 		rm -rf "$temp"
 		eend 1
 		return 1
 	fi
+	rm -f "$temp/encoder.log"
 	# The original WLAN.HL.2.0-01829 blob reports one survey event per
 	# channel. Only pair its verified build with the corresponding metadata.
 	fw_hash=$(sha256sum "$target/wlanmdsp.mbn" 2>/dev/null) || fw_hash=

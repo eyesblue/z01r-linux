@@ -1,7 +1,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=firmware-asus-z01r
 pkgver=5
-pkgrel=1
+pkgrel=2
 pkgdesc="ASUS ZenFone 5Z factory-partition firmware integration"
 url="https://nura.eco"
 arch="aarch64"
@@ -33,6 +33,6 @@ openrc() {
 sha512sums="
 2231b1799c18e0144cc64be233238072c85674c6ffe3d291e65f263df5982488a9a23be7ea721d33989e7b1c274c918ac7152e8ec2689c5ea9aed65c80bf9be1  board-2.json
 a5222d5bb3e29075172c6e380d27d488e93714ea3e580427a28e081789356b938ad24d4df2006eee652d9476e962b5ca5c69f43a5ca9adf37e263ae12c641c04  firmware-5.bin.b64
-57490c06d339d23546663387e364020ad294f3eae4aed4272ce74ad19922ef0f12f034783e88d0137c929b669d1a8a0092a2951f7703bf347b7254cf224c7bb5  z01r-board-data.initd
+880e9dcb1a4ad96ccd3e88e07d5ad0cf96ca47e851aeb261e4785d84607313d2ca1e7355c9e33dcacf9d28a20cf2d0502031eedb7f173aed4d00bf2627c963d0  z01r-board-data.initd
 ea80bc44a00229d8fb1d8663295c84e99a2d4d85cdfd91984d9ae611588b967657849ddadab74b6c430cc6b40445a8b292941f3f01b310e662aae1996e19c7af  30-asus-z01r-gpu.files
 "
