@@ -24,6 +24,8 @@ SYN_REPORT = 0
 EVIOCGRAB = 0x40044590
 EVIOCSCLOCKID = 0x400445a0
 BACKLIGHT = '/sys/class/backlight/backlight/brightness'
+BACKLIGHT_POWER = Path('/sys/class/backlight/backlight/bl_power')
+FB_BLANK_POWERDOWN = 4
 HOLD_SECONDS = 4
 
 
@@ -164,6 +166,7 @@ class Display:
         self.restore_dpms = None
         self.current_vt = None
         self.keyboard_running = None
+        self.idle_backlight_off = False
 
     def set_keyboard(self, running, redraw=False):
         if running and redraw:
@@ -175,6 +178,7 @@ class Display:
     def update_vt(self):
         vt = foreground_vt()
         if vt != self.current_vt:
+            self.restore_idle_backlight()
             self.current_vt = vt
             self.context_cached_until = 0
             self.was_off = False
@@ -206,6 +210,10 @@ class Display:
 
     def cleanup(self):
         with self.lock:
+            try:
+                self.restore_idle_backlight()
+            except OSError as exc:
+                print('console backlight cleanup: ' + str(exc), file=sys.stderr, flush=True)
             if self.restore_dpms is not None:
                 try:
                     self.restore_x11_policy(self.restore_dpms)
@@ -221,7 +229,13 @@ class Display:
         # the VT will not automatically see that key to unblank itself.
         return (read_brightness() == 0 or self.vt(15) != 0 or
                 int(Path('/sys/class/graphics/fb0/blank').read_text()) != 0 or
-                int(Path('/sys/class/backlight/backlight/bl_power').read_text()) != 0)
+                int(BACKLIGHT_POWER.read_text()) != 0)
+
+    def restore_idle_backlight(self):
+        if self.idle_backlight_off:
+            if int(BACKLIGHT_POWER.read_text()) == FB_BLANK_POWERDOWN:
+                BACKLIGHT_POWER.write_text('0')
+            self.idle_backlight_off = False
 
     def observe(self):
         with self.lock:
@@ -235,10 +249,20 @@ class Display:
                             and x11_state(context)[0]):
                         self.restore_x11_policy(context)
                 return
-            off = self.off()
+            blanked = self.vt(15)
+            if not blanked:
+                self.restore_idle_backlight()
+            off = bool(blanked) or self.off()
             if off and not self.was_off:
                 self.saved = read_brightness() or self.saved
             self.set_keyboard(not off)
+            # fbcon can blank the VT while the panel's WLED stays lit.
+            # Recheck after stopping BuffyBoard, which invokes OpenRC.
+            if (blanked == int(self.current_vt[0][3:]) and not self.idle_backlight_off
+                    and read_brightness() > 0 and int(BACKLIGHT_POWER.read_text()) == 0
+                    and foreground_vt() == self.current_vt and self.vt(15) == blanked):
+                BACKLIGHT_POWER.write_text(str(FB_BLANK_POWERDOWN))
+                self.idle_backlight_off = True
             self.was_off = off
 
     def wake(self, activity=False):
@@ -251,10 +275,10 @@ class Display:
             if not self.was_off and not self.off():
                 return
             self.vt(4)
-            for name in ['/sys/class/graphics/fb0/blank',
-                         '/sys/class/backlight/backlight/bl_power']:
-                if int(Path(name).read_text()) != 0:
-                    Path(name).write_text('0')
+            self.restore_idle_backlight()
+            for path in [Path('/sys/class/graphics/fb0/blank'), BACKLIGHT_POWER]:
+                if int(path.read_text()) != 0:
+                    path.write_text('0')
             set_brightness(self.saved)
             # Finish console redraw before buffyboard draws its full surface.
             time.sleep(0.15)
