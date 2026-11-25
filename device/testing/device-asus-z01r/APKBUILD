@@ -1,0 +1,133 @@
+# Reference: <https://nura.eco/devicepkg>
+maintainer="eyesblue <kinofeyesblue@gmail.com>"
+pkgname=device-asus-z01r
+pkgver=14
+pkgrel=7
+pkgdesc="ASUS ZenFone 5Z"
+url="https://nura.eco"
+arch="aarch64"
+license="MIT"
+depends="
+	android-tools-mkbootimg
+	bluez
+	bluez-btmgmt
+	bluez-openrc
+	buffyboard
+	evtest
+	elogind-openrc
+	python3
+	xset
+	z01r-server-recovery
+	firmware-asus-z01r
+	firmware-asus-z01r-openrc
+	kmscube
+	linux-asus-z01r
+	mesa-demos
+	mesa-utils
+	mesa-vulkan-freedreno
+	postmarketos-base
+	postmarketos-initramfs-z01r
+	rmtfs
+	qbootctl
+	tqftpserv
+	vulkan-tools
+	unudhcpd-openrc
+	"
+makedepends="devicepkg-dev"
+source="
+	buffyboard.initd
+	ath10k.conf
+	deviceinfo
+	kernel-cmdline.conf
+	modules-initfs
+	z01r-modem.initd
+	z01r-boot-success.initd
+	z01r-bluetooth-address.initd
+	z01r-persistent-time.initd
+	z01r-usb-gadget.initd
+	z01r-usb-console
+	z01r-usb-policy
+	z01r-usb-commit-hook
+	unudhcpd.usb0.confd
+	z01r-wifi-wait.initd
+	z01r-wifi-factory-mac
+	85-z01r-factory-mac.rules
+	20-factory-wifi-mac.conf
+	z01r-power-key.initd
+	z01r-power-key.py
+	90-z01r-power-key.conf
+	"
+options="!archcheck !check"
+install="$pkgname.post-install $pkgname.post-upgrade"
+
+build() {
+	devicepkg_build $startdir $pkgname
+}
+
+package() {
+	install -Dm755 "$srcdir/z01r-boot-success.initd" "$pkgdir/etc/init.d/z01r-boot-success"
+	devicepkg_package $startdir $pkgname
+	install -Dm755 "$srcdir/buffyboard.initd" \
+		"$pkgdir/etc/init.d/buffyboard"
+	install -Dm644 "$srcdir/ath10k.conf" \
+		"$pkgdir/etc/modprobe.d/ath10k.conf"
+	install -Dm755 "$srcdir/z01r-modem.initd" \
+		"$pkgdir/etc/init.d/z01r-modem"
+	install -Dm755 "$srcdir/z01r-bluetooth-address.initd" \
+		"$pkgdir/etc/init.d/z01r-bluetooth-address"
+	install -Dm755 "$srcdir/z01r-persistent-time.initd" \
+		"$pkgdir/etc/init.d/z01r-persistent-time"
+	install -Dm755 "$srcdir/z01r-usb-gadget.initd" \
+		"$pkgdir/etc/init.d/z01r-usb-gadget"
+	install -Dm644 "$srcdir/z01r-usb-gadget.initd" "$pkgdir/usr/share/z01r-usb-gadget/z01r-usb-gadget.initd"
+	install -Dm755 "$srcdir/z01r-usb-console" "$pkgdir/usr/libexec/z01r-usb-console"
+	install -Dm755 "$srcdir/z01r-usb-policy" "$pkgdir/usr/libexec/z01r-usb-policy"
+	install -Dm755 "$srcdir/z01r-usb-commit-hook" "$pkgdir/etc/apk/commit_hooks.d/z01r-usb"
+	install -Dm755 "$srcdir/z01r-wifi-wait.initd" \
+		"$pkgdir/etc/init.d/z01r-wifi-wait"
+	install -Dm755 "$srcdir/z01r-wifi-factory-mac" "$pkgdir/usr/libexec/z01r-wifi-factory-mac"
+	install -Dm644 "$srcdir/85-z01r-factory-mac.rules" "$pkgdir/etc/udev/rules.d/85-z01r-factory-mac.rules"
+	install -Dm644 "$srcdir/20-factory-wifi-mac.conf" "$pkgdir/etc/NetworkManager/conf.d/20-factory-wifi-mac.conf"
+	install -Dm644 "$srcdir/z01r-wifi-wait.initd" "$pkgdir/usr/share/z01r-wifi-wait/z01r-wifi-wait.initd"
+	install -Dm644 "$srcdir/85-z01r-factory-mac.rules" "$pkgdir/usr/share/z01r-wifi-wait/85-z01r-factory-mac.rules"
+	install -Dm755 "$srcdir/z01r-power-key.py" "$pkgdir/usr/libexec/z01r-power-key.py"
+	install -Dm755 "$srcdir/z01r-power-key.initd" "$pkgdir/etc/init.d/z01r-power-key"
+	install -Dm644 "$srcdir/90-z01r-power-key.conf" "$pkgdir/etc/elogind/logind.conf.d/90-z01r-power-key.conf"
+	mkdir -p "$pkgdir/etc/runlevels/default"
+	for service in z01r-boot-success bluetooth buffyboard rmtfs z01r-bluetooth-address z01r-modem \
+		z01r-wifi-wait z01r-power-key; do
+		ln -s "/etc/init.d/$service" \
+			"$pkgdir/etc/runlevels/default/$service"
+	done
+	install -Dm644 "$srcdir/unudhcpd.usb0.confd" "$pkgdir/etc/conf.d/unudhcpd.usb0"
+	ln -s /etc/init.d/unudhcpd "$pkgdir/etc/init.d/unudhcpd.usb0"
+	mkdir -p "$pkgdir/etc/runlevels/boot"
+	ln -s /etc/init.d/z01r-usb-gadget "$pkgdir/etc/runlevels/boot/z01r-usb-gadget"
+	ln -s /etc/init.d/unudhcpd.usb0 "$pkgdir/etc/runlevels/boot/unudhcpd.usb0"
+	ln -s /etc/init.d/z01r-persistent-time \
+		"$pkgdir/etc/runlevels/boot/z01r-persistent-time"
+}
+
+sha512sums="
+fcf40d4a366cd41253aa8879a14702b02f93d1ad4afea7114689f63c354a57efba6c5842fc5ea4b79ed6914ece414ba7edecf1fb3c55c11a727d43865bea263d  buffyboard.initd
+125d43bc8c7eacbb46fc2e013982b546e7893af2be4b3f645478318692531ab24fa1ddf10d0ffe79ac6f1204d2d84892ce307756c485c85e8b2cf9a9731659ad  ath10k.conf
+58a58e269bfc44b5802ccaec9ec9ad3006530eb019579741abbfe030503cf67b34a58933ab7ca478c0fa0b71672855c96e0ccdacce084247b7d562191d0c7ae5  deviceinfo
+bef21d8c387525a5676feb364e0f6b8eb3fafcf22f3ed5ab11ead714f02649c5fb618c0908c2161e1e9e1c5a8e2ddc111a79faf42b9aa29aaac090dc590b05b4  kernel-cmdline.conf
+e9f627b4796d3296e52503ed69a6f23b11c1b20c74d2fa96b1bfe7c46c07f22967baadef168450a7823834c468df623df4e058b66b74556163f503ace9d6bed3  modules-initfs
+665199074e596f44de45bb7287aab05086f83bb1ec524b8e49724948db81f4cf8dffe8f959ec7d28e23268e6222b3cf41187787ddbf337006bb435c634b06b90  z01r-modem.initd
+d34a58b0a26c7d6bfe31bf27d2dbc194a75dc031d360e8a22c63e1fa9bff3d6dc5f6d045ded056f271c6aadd188a616ec7e3495cc484e231b5f53ba234a51c75  z01r-boot-success.initd
+139512107bd93407120da8f170edb0314f2387da0d386d383f51b950cfbd996e451d5500b5bb6a558cd206a197bd21b0f0bb2a3039a63827187e6285c060215d  z01r-bluetooth-address.initd
+42b4da28d535475c0525b6d9bec517f2879926a9a0859d4c5cb2110e39d3c60399c945ec894150477461c4af73162b848f80c2f388fb92b42327ff72f98faba0  z01r-persistent-time.initd
+839de8fd92ad9784e82e9c5a5122a917de7d768c4f960dab2182c24feacc493363855d99127c1e0e8cf70054bcd8c815fbc0ce0204782f350efed87c42a234cd  z01r-usb-gadget.initd
+7b6747e61e13ef681cf38b2225c72a384c0d578f6a482bd9d9ef8596da2f120795a05898ce9d1a9366210ca38228a5b572f2cc9f19fab872cb06e1b722d9f65c  z01r-usb-console
+93e3ade949eaf3fa6c231351c414f5016b7f28b3e652a31136c2b7be462599ab2975e70ec15733b5c24b01727ea90fa5134205d99105c5eef6164bc0188cbe88  z01r-usb-policy
+73c79130f6a072ea7761fa2c123a33a34eef99187049d0eb12805c364c467ac373bbe95fff2cd4525ccfcb40add295100015665e933db366b5896551a59adcc0  z01r-usb-commit-hook
+3923048f8ba36d591b2ad1f33a1a99a5ebd5a19b0cba9e37d9d68257206adb72fa92abad1e602cdd1f0933e3ac099fdef8e2a88902e1709ad10aa4c607ba6f10  unudhcpd.usb0.confd
+68ffa9bc5011e8e1d61fe23f91d5ce19231049e7a442d8f57c65548a98bcbe5ce55ee68fb1572f25f48a40af486626a2945a3cf2e077ec9871b079e715687161  z01r-wifi-wait.initd
+ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d761581a9aed3b28d086988790479a49685b971383f1ac919c5d0f  z01r-wifi-factory-mac
+537a7fcd413ee9fd98bca1d03cdbf0c8ea8b19bb48666f76c11e131ca34b21fc4606f9a0206bfe3bf6c080491c502be160d049df6728af7f58f2f24c75bb435b  85-z01r-factory-mac.rules
+4bdae6b526fd2522cd8cc6ba4645d445de244f3c9dd14cd577feaa03ec8e3958612fa4b56a2b43b0a9be7224431f01b5a9e511cf1b2ecac458be371d688640de  20-factory-wifi-mac.conf
+1ad2c2ac6643e2bde0783094689ee44abe384557ace047a4356aa25ddc7d79bdc25702bec1629ce16f6f65143d505f0da2a6ad67cb7e5655a082dd1c809fb930  z01r-power-key.initd
+2bcc50609fbf5948ca8b94781ffc8804abe82d133f5d378a13399475fff24ed3d2244602eeaf347f211dd175f8d2538dd9ad557a07a2c3be8d2b9d89dd2163ae  z01r-power-key.py
+50a84d36fe44af305adecd7b585e66e84bb28c5487de1d67be59b56db3131b95a42ef5bdd7b3c7520780d0a85ab99dabf939cd5183dc73cb105989a8399f3199  90-z01r-power-key.conf
+"

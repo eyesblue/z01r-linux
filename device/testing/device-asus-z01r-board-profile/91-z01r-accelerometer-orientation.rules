@@ -1,0 +1,2 @@
+# ZenFone 5Z: rotate the SSC accelerometer X/Y axes 180 degrees in the screen plane.
+SUBSYSTEM=="misc", KERNEL=="fastrpc-adsp|fastrpc-sdsp", ENV{IIO_SENSOR_PROXY_TYPE}=="*ssc-accel*", ENV{ACCEL_MOUNT_MATRIX}="-1, 0, 0; 0, -1, 0; 0, 0, 1"

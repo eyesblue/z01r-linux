@@ -1,0 +1,80 @@
+From 879d1431dbdc923e88854f69cae267f3de125d95 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sun, 22 Nov 2026 04:43:12 +0000
+Subject: [PATCH 1/7] power: supply: qcom_smbx: pin charger state across board
+ callbacks
+
+A platform device reference does not pin devres allocations. Serialize board callbacks with driver probe and unbind, and retain a thermal suspend vote when clearing it fails.
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index 206f4f0f02be..22ed26161dc0 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -1027,27 +1027,35 @@ static int smb_set_input_suspend_locked(struct smb_chip *chip)
+  * Connector thermal protection uses a separate vote so a generic
+  * POWER_SUPPLY_PROP_STATUS writer cannot clear it by accident.
+  */
++static struct platform_driver qcom_spmi_smb;
++
+ int qcom_smbx_set_thermal_suspend(struct device_node *node, bool suspend)
+ {
+ 	struct platform_device *pdev;
+ 	struct smb_chip *chip;
+-	int ret;
++	bool old_suspend;
++	int ret = -EPROBE_DEFER;
+ 
+ 	pdev = of_find_device_by_node(node);
+ 	if (!pdev)
+ 		return -EPROBE_DEFER;
++	/* A device reference alone does not keep the driver's devres alive. */
++	device_lock(&pdev->dev);
++	if (pdev->dev.driver != &qcom_spmi_smb.driver)
++		goto out;
+ 	chip = platform_get_drvdata(pdev);
+-	if (!chip) {
+-		put_device(&pdev->dev);
+-		return -EPROBE_DEFER;
+-	}
+ 
+ 	mutex_lock(&chip->input_lock);
++	old_suspend = chip->thermal_input_suspend;
+ 	chip->thermal_input_suspend = suspend;
+ 	ret = smb_set_input_suspend_locked(chip);
++	if (ret && !suspend)
++		chip->thermal_input_suspend = old_suspend;
+ 	mutex_unlock(&chip->input_lock);
+ 	if (!ret)
+ 		power_supply_changed(chip->chg_psy);
++out:
++	device_unlock(&pdev->dev);
+ 	put_device(&pdev->dev);
+ 
+ 	return ret;
+@@ -1067,8 +1075,13 @@ int qcom_smbx_z01r_sleep(struct device_node *node, bool sleep)
+ 
+ 	if (!pdev)
+ 		return -EPROBE_DEFER;
++	device_lock(&pdev->dev);
++	if (pdev->dev.driver != &qcom_spmi_smb.driver) {
++		ret = -EPROBE_DEFER;
++		goto out;
++	}
+ 	chip = platform_get_drvdata(pdev);
+-	if (!chip || chip->gen != SMB2 ||
++	if (chip->gen != SMB2 ||
+ 	    !device_property_read_bool(&pdev->dev, "asus,soft-jeita")) {
+ 		ret = -ENODEV;
+ 		goto out;
+@@ -1115,6 +1128,7 @@ int qcom_smbx_z01r_sleep(struct device_node *node, bool sleep)
+ 	}
+ 	power_supply_changed(chip->chg_psy);
+ out:
++	device_unlock(&pdev->dev);
+ 	put_device(&pdev->dev);
+ 	return ret;
+ }
+-- 
+2.43.0
+
+

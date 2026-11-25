@@ -1,0 +1,51 @@
+Subject: [PATCH] iio: z01r-optical: wait for fresh optical samples
+
+Use the downstream CM36656 settling margin. Reset AEN before the
+TCS3400 conversion so a failed shutdown cannot leave AVALID stale.
+Sleep through the minimum integration time before polling the bus.
+
+diff --git a/drivers/iio/light/z01r-optical.c b/drivers/iio/light/z01r-optical.c
+--- a/drivers/iio/light/z01r-optical.c
++++ b/drivers/iio/light/z01r-optical.c
+@@ -35,7 +35,9 @@
+ #define TCS_POWER_ALS	(BIT(0) | BIT(1))
+ #define TCS_ATIME_DEFAULT 0x6b
+ #define TCS_GAIN_16	2
+-#define TCS_POLL_TIMEOUT_US (2 * (256 - TCS_ATIME_DEFAULT) * 2780)
++#define TCS_CYCLES	(256 - TCS_ATIME_DEFAULT)
++#define TCS_FIRST_POLL_US (TCS_CYCLES * 2650)
++#define TCS_POLL_TIMEOUT_US (2 * TCS_CYCLES * 2780 - TCS_FIRST_POLL_US)
+ 
+ struct z01r_optical {
+ 	struct i2c_client *client;
+@@ -107,8 +109,8 @@
+ 
+ 	value = i2c_smbus_write_word_data(client, reg, start);
+ 	if (!value) {
+-		/* LineageOS's stable proximity interval and 50 ms color integration. */
+-		msleep(proximity ? 60 : 50);
++		/* Allow the downstream settling margin for 50 ms color integration. */
++		msleep(proximity ? 60 : 63);
+ 		value = i2c_smbus_read_word_data(client, address);
+ 	}
+ 	ret = i2c_smbus_write_word_data(client, reg, idle);
+@@ -137,6 +139,10 @@
+ {
+ 	int value, status, ret;
+ 
++	/* Force a fresh AEN transition if the previous power-off failed. */
++	ret = i2c_smbus_write_byte_data(client, TCS_CONTROL, 0);
++	if (ret)
++		return ret;
+ 	ret = i2c_smbus_write_byte_data(client, TCS_ATIME, TCS_ATIME_DEFAULT);
+ 	if (ret)
+ 		return ret;
+@@ -145,6 +151,8 @@
+ 		return ret;
+ 	value = i2c_smbus_write_byte_data(client, TCS_CONTROL, TCS_POWER_ALS);
+ 	if (!value) {
++		/* AVALID cannot be set before the first integration completes. */
++		fsleep(TCS_FIRST_POLL_US);
+ 		value = read_poll_timeout(tcs_read_byte, status,
+ 					  status < 0 || (status & TCS_ALS_VALID),
+ 					  3000, TCS_POLL_TIMEOUT_US, false,

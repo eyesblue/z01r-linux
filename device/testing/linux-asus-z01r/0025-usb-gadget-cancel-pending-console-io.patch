@@ -1,0 +1,111 @@
+From 32a562aea251b6baf5dd8935fce26064f221e62b Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 24 Nov 2026 11:07:08 +0000
+Subject: [PATCH] usb: gadget: cancel pending I/O when disabling the serial
+ console
+
+Drain console submissions when userspace disables a still-connected
+serial console. Cancel only an outstanding request while retaining
+its owner reference. Disconnect still relies on endpoint shutdown.
+
+In DWC3 keep the existing dequeue error code if completion won the
+race, without reporting that known completion as a queue error.
+
+Signed-off-by: Codex <codex@openai.com>
+---
+ drivers/usb/dwc3/gadget.c              |  6 ++++--
+ drivers/usb/gadget/function/u_serial.c | 23 +++++++++++++++--------
+ 2 files changed, 19 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/usb/dwc3/gadget.c b/drivers/usb/dwc3/gadget.c
+index a76f669a796c..86a86c933862 100644
+--- a/drivers/usb/dwc3/gadget.c
++++ b/drivers/usb/dwc3/gadget.c
+@@ -2224,8 +2224,10 @@ static int dwc3_gadget_ep_dequeue(struct usb_ep *ep,
+ 		}
+ 	}
+ 
+-	dev_err(dwc->dev, "request %p was not queued to %s\n",
+-		request, ep->name);
++	/* Completion can win a race with a caller trying to cancel. */
++	if (req->dep != dep || req->status != DWC3_REQUEST_STATUS_COMPLETED)
++		dev_err(dwc->dev, "request %p was not queued to %s\n",
++			request, ep->name);
+ 	ret = -EINVAL;
+ out:
+ 	spin_unlock_irqrestore(&dwc->lock, flags);
+diff --git a/drivers/usb/gadget/function/u_serial.c b/drivers/usb/gadget/function/u_serial.c
+index 953649b5e1e9..59a950e998e7 100644
+--- a/drivers/usb/gadget/function/u_serial.c
++++ b/drivers/usb/gadget/function/u_serial.c
+@@ -1168,10 +1168,11 @@ static int gs_console_connect(struct gs_port *port)
+ 	return 0;
+ }
+ 
+-static void gs_console_disconnect(struct gs_port *port)
++static void gs_console_disconnect(struct gs_port *port, bool cancel)
+ {
+ 	struct gs_console *cons = port->console;
+ 	struct gs_console_req *creq;
++	bool pending;
+ 
+ 	if (!cons)
+ 		return;
+@@ -1179,11 +1180,17 @@ static void gs_console_disconnect(struct gs_port *port)
+ 	spin_lock(&cons->lock);
+ 	creq = cons->req;
+ 	cons->req = NULL;
++	pending = creq && creq->request->length;
+ 	spin_unlock(&cons->lock);
+ 
+-	/* Endpoint shutdown gives back any request still owned by the UDC. */
+-	if (creq)
+-		kref_put(&creq->ref, gs_console_req_release);
++	if (!creq)
++		return;
++
++	/* Bus disconnect gives the request back when it disables the endpoint. */
++	if (cancel && pending)
++		usb_ep_dequeue(creq->ep, creq->request);
++
++	kref_put(&creq->ref, gs_console_req_release);
+ }
+ 
+ static int gs_console_init(struct gs_port *port)
+@@ -1234,13 +1241,13 @@ static void gs_console_exit(struct gs_port *port)
+ 		return;
+ 
+ 	unregister_console(&cons->console);
++	disable_work_sync(&cons->work);
+ 
+ 	spin_lock_irq(&port->port_lock);
+-	gs_console_disconnect(port);
++	gs_console_disconnect(port, true);
+ 	port->console = NULL;
+ 	spin_unlock_irq(&port->port_lock);
+ 
+-	cancel_work_sync(&cons->work);
+ 	kref_put(&cons->ref, gs_console_release);
+ }
+ 
+@@ -1299,7 +1306,7 @@ static int gs_console_connect(struct gs_port *port)
+ 	return 0;
+ }
+ 
+-static void gs_console_disconnect(struct gs_port *port)
++static void gs_console_disconnect(struct gs_port *port, bool cancel)
+ {
+ }
+ 
+@@ -1592,7 +1599,7 @@ void gserial_disconnect(struct gserial *gser)
+ 	/* tell the TTY glue not to do I/O here any more */
+ 	spin_lock(&port->port_lock);
+ 
+-	gs_console_disconnect(port);
++	gs_console_disconnect(port, false);
+ 
+ 	/* REVISIT as above: how best to track this? */
+ 	port->port_line_coding = gser->port_line_coding;
+-- 
+2.43.0
+

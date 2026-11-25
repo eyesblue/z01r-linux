@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: MIT
+
+description="Mark the current Android A/B boot as successful"
+
+depend() {
+	need localmount
+	after udev
+}
+
+start() {
+	ebegin "Marking the current boot successful"
+	qbootctl -m
+	eend $?
+}

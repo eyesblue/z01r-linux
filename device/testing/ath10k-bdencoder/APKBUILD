@@ -1,0 +1,20 @@
+maintainer="eyesblue <kinofeyesblue@gmail.com>"
+pkgname=ath10k-bdencoder
+pkgver=0_git20261112
+pkgrel=0
+pkgdesc="Qualcomm ath10k board data container encoder"
+url="https://github.com/qualcomm/qca-swiss-army-knife"
+arch="noarch"
+license="ISC"
+depends="python3"
+options="!check" # Upstream has no test suite.
+_commit=6df4dae3e2f5e4c2903f3cafd40996fc1b3639ce
+source="ath10k-bdencoder-$_commit::https://raw.githubusercontent.com/qualcomm/qca-swiss-army-knife/$_commit/tools/scripts/ath10k/ath10k-bdencoder"
+
+package() {
+	install -Dm755 "$srcdir/ath10k-bdencoder-$_commit" "$pkgdir/usr/bin/ath10k-bdencoder"
+}
+
+sha512sums="
+58237edca64fcdee4a2587c0c3e827427c1060f465513ff5dadc3677bc55d3853713e21e9d8549ea300e073291cab9c659c594ee36bca21d81552648e4686419  ath10k-bdencoder-$_commit
+"

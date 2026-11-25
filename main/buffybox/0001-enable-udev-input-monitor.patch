@@ -1,0 +1,17 @@
+# Start the existing udev monitor before attaching input devices.
+# Without this, hotplug events never reach the epoll handler.
+--- a/shared/indev.c
++++ b/shared/indev.c
+@@ -829,6 +829,12 @@
+     if (udev_monitor_filter_update(monitor) != 0)
+         bbx_log(BBX_LOG_LEVEL_WARNING, "Could not update a filter for udev monitor");
+ 
++    if (udev_monitor_enable_receiving(monitor) < 0) {
++        bbx_log(BBX_LOG_LEVEL_ERROR, "Could not enable udev monitor");
++        udev_monitor_unref(monitor);
++        goto failure2;
++    }
++
+ #ifndef BBX_APP_BUFFYBOARD
+     struct xkb_context *context_xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+     if (!context_xkb) {

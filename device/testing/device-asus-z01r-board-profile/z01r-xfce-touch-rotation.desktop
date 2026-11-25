@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=ZenFone 5Z touchscreen rotation
+Exec=/usr/libexec/z01r-xfce-touch-rotation.py
+OnlyShowIn=XFCE;

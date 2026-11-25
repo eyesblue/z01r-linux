@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="net", KERNELS=="18800000.wifi", RUN+="/usr/libexec/z01r-wifi-factory-mac %k"

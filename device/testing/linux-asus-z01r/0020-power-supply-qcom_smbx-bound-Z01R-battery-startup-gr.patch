@@ -1,0 +1,48 @@
+From 9f664eeb28ee7ba3cc16d1dfb99acea4744f33d5 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 24 Nov 2026 02:19:39 +0000
+Subject: [PATCH 3/3] power: supply: qcom_smbx: bound Z01R battery startup
+ grace
+
+Allow 30 seconds from boot for the fuel gauge to register. Report a
+missing provider that persists beyond this window. Keep charging
+disabled during retries and report any failed disable write.
+
+Signed-off-by: Codex <codex@openai.com>
+---
+ drivers/power/supply/qcom_smbx.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index d733da4ebf0a..4b86f0c40226 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -23,6 +23,7 @@
+ #include <linux/of_platform.h>
+ #include <linux/power_supply.h>
+ #include <linux/regmap.h>
++#include <linux/timekeeping.h>
+ #include <linux/types.h>
+ #include <linux/workqueue.h>
+ 
+@@ -93,6 +94,7 @@ enum smb_generation {
+ 
+ #define Z01R_JEITA_EN_CFG 0x90
+ #define Z01R_JEITA_HARDLIMIT_BIT BIT(4)
++#define Z01R_JEITA_STARTUP_GRACE_SEC 30
+ 
+ #define FLOAT_VOLTAGE_CFG				0x70
+ #define FLOAT_VOLTAGE_SETTING_MASK			GENMASK(7, 0)
+@@ -797,7 +799,8 @@ static void z01r_jeita_work(struct work_struct *work)
+ 		return;
+ 	batt = power_supply_get_by_name("qcom-battery");
+ 	if (!batt) {
+-		waiting_for_battery = old < 0;
++		waiting_for_battery = old < 0 &&
++			ktime_get_boottime_seconds() < Z01R_JEITA_STARTUP_GRACE_SEC;
+ 		goto retry;
+ 	}
+ 	rc = power_supply_get_property(batt, POWER_SUPPLY_PROP_TEMP, &temp);
+-- 
+2.43.0
+

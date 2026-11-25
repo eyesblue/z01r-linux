@@ -1,0 +1,46 @@
+{
+  "commit": "8061504e4e0e7a7e45630c8755eb46f07ed9d35d",
+  "patched_commit": "32a562aea251b6baf5dd8935fce26064f221e62b",
+  "base": "87d1a9fef48ac4d05d9cc1caca5ff81e74f87076",
+  "archive": "linux-z01r-8061504e4e0e.tar.gz",
+  "archive_sha256": "b7277fd7d21d890fc119ce7cb00c93b5acc8359263aa0444879122d2771204da",
+  "format": "git archive --prefix=linux-8061504e4e0e/ 8061504e4e0e7a7e45630c8755eb46f07ed9d35d | gzip -n",
+  "build_version": "61-usb-wifi-audit-r3",
+  "local_patches": [
+    "0001-iio-z01r-optical-wait-for-fresh-samples.patch",
+    "0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch",
+    "0003-regulator-qcom-usb-vbus-serialize-connector-recovery.patch",
+    "0004-power-supply-qcom-smbx-pin-charger-state.patch",
+    "0005-regulator-qcom-usb-vbus-keep-sink-monitoring.patch",
+    "0006-drm-msm-dpu-scope-firmware-ctl-reset.patch",
+    "0007-drm-panel-auo-h618dax01-restore-lpm.patch",
+    "0008-revert-qrtr-local-hello-retry.patch",
+    "0009-net-qrtr-announce-local-services-after-hello.patch",
+    "0010-asoc-tfa98xx-scope-irq-to-component.patch",
+    "0011-z01r-7.4-reviewed-drivers-and-bindings.patch",
+    "0012-drm-msm-dpu-recognize-z01r-firmware-handoff.patch",
+    "0013-drm-msm-mdss-retain-sdm845-mdp1-idle-vote.patch",
+    "0014-drm-msm-dsi-guard-register-reads-with-runtime-pm.patch",
+    "0015-drm-msm-mdss-unwind-resume-votes.patch",
+    "0016-drm-msm-dsi-cancel-error-work-on-shutdown.patch",
+    "0017-drm-msm-dsi-handle-phy-setup-failures.patch",
+    "0018-spmi-pmic-arb-account-for-IRQs-cleared-without-a-map.patch",
+    "0019-power-qcom-update-the-Z01R-workqueue-and-startup-dia.patch",
+    "0020-power-supply-qcom_smbx-bound-Z01R-battery-startup-gr.patch",
+    "0021-ASoC-wcd934x-complete-sidetone-and-SlimBus-ADC-route.patch",
+    "0022-ASoC-wcd934x-keep-unverified-TX11-capture-route-disa.patch",
+    "0023-z01r-load-factory-wlan-data-and-correct-gpu-and-ipa.patch",
+    "0024-usb-gadget-preserve-console-request-ownership.patch",
+    "0025-usb-gadget-cancel-pending-console-io.patch"
+  ],
+  "release": "7.4.0-rc1-next-20261102-z01r-codeberg-port2-audit+",
+  "archive_build_toolchain": "LLVM 18 on Ubuntu arm64",
+  "headphone_commits": [
+    "6e2d0604a92d8435d2aba8b19584d48c68f9fa28",
+    "9a0f6f680ee75db9683511a592233fa2ce0040ba"
+  ],
+  "reviewed_upstream": {
+    "qrtr": "743b5c86276b1c3241e6f0f395b55f98f0756ef0",
+    "smbx-charger-state-irq": "275c40e43b0d3671d79fa143e664eb4fc0bed96f"
+  }
+}

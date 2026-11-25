@@ -1,0 +1,40 @@
+From e5125b303ada54c8ddb935b71dba5e348ce1fe43 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sun, 22 Nov 2026 04:43:12 +0000
+Subject: [PATCH 2/7] regulator: qcom-usb-vbus: keep monitoring sink after an
+ OTG fault
+
+The source latch prohibits OTG but does not prohibit charger input. Keep sampling connector moisture after an OTG fault and after a successful connector recovery, including when the source latch remains set.
+
+diff --git a/drivers/regulator/qcom_usb_vbus-regulator.c b/drivers/regulator/qcom_usb_vbus-regulator.c
+index ddd89a1b7e9b..5d53629c34af 100644
+--- a/drivers/regulator/qcom_usb_vbus-regulator.c
++++ b/drivers/regulator/qcom_usb_vbus-regulator.c
+@@ -366,9 +366,7 @@ static void pmi8998_thermal_poll(struct work_struct *work)
+ 	int ret;
+ 
+ 	mutex_lock(&s->lock);
+-	if (!s->armed || s->suspended ||
+-	    (s->faulted && !s->connector_recovery &&
+-	     !s->charger_resume_pending)) {
++	if (!s->armed || s->suspended) {
+ 		mutex_unlock(&s->lock);
+ 		return;
+ 	}
+@@ -420,10 +418,8 @@ static void pmi8998_thermal_poll(struct work_struct *work)
+ 	if (READ_ONCE(s->armed) && !READ_ONCE(s->suspended) &&
+ 	    (READ_ONCE(s->sink_suspend_pending) ||
+ 	     READ_ONCE(s->charger_resume_pending) ||
+-	     (s->moisture && (!READ_ONCE(s->faulted) ||
+-			     READ_ONCE(s->connector_recovery))) ||
+-	     (!s->moisture && READ_ONCE(s->sourcing) &&
+-	      !READ_ONCE(s->faulted))))
++	     s->moisture || (READ_ONCE(s->sourcing) &&
++			     !READ_ONCE(s->faulted))))
+ 		schedule_delayed_work(&s->thermal_poll, msecs_to_jiffies(1000));
+ }
+ 
+-- 
+2.43.0
+
+

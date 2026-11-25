@@ -1,0 +1,154 @@
+--- a/cmd/mkinitfs/main.go
++++ b/cmd/mkinitfs/main.go
+@@ -153,6 +153,14 @@
+ 		}
+ 	}
+ 
++	if !devinfo.CreateInitfsExtra && devinfo.Codename == "asus-z01r" {
++		if err := initramfsAr.ReindexModules(workDir, kernVer); err != nil {
++			log.Printf("failed to regenerate initramfs module indexes: %v", err)
++			retCode = 1
++			return
++		}
++	}
++
+ 	if err := initramfsAr.Write(filepath.Join(workDir, "initramfs"), os.FileMode(0644)); err != nil {
+ 		log.Println(err)
+ 		log.Println("failed to generate: ", "initramfs")
+--- a/pkgs/deviceinfo/deviceinfo.go
++++ b/pkgs/deviceinfo/deviceinfo.go
+@@ -16,6 +16,7 @@
+ )
+ 
+ type DeviceInfo struct {
++	Codename          string
+ 	InitfsCompression string
+ 	UbootBoardname    string
+ 	FormatVersion     string
+--- /dev/null
++++ b/internal/archive/module_index.go
+@@ -0,0 +1,124 @@
++package archive
++
++import (
++	"bufio"
++	"fmt"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"slices"
++	"strings"
++)
++
++var moduleIndexes = []string{
++	"modules.alias", "modules.alias.bin", "modules.builtin.alias.bin",
++	"modules.builtin.bin", "modules.dep", "modules.dep.bin", "modules.devname",
++	"modules.order", "modules.softdep", "modules.symbols", "modules.symbols.bin", "modules.weakdep",
++}
++
++// ReindexModules generates kmod indexes for the files selected into a merged
++// initramfs. Their temporary sources must remain available until Write returns.
++func (archive *Archive) ReindexModules(workDir, release string) error {
++	prefix := filepath.Join("usr/lib/modules", release) + "/"
++	selected := make(map[string]archiveItem)
++	for _, item := range archive.items.items {
++		name, ok := strings.CutPrefix(item.header.Name, prefix)
++		if ok && !item.header.Mode.IsDir() && item.header.Linkname == "" {
++			selected[name] = item
++		}
++	}
++	if len(selected) == 0 {
++		return nil
++	}
++
++	root := filepath.Join(workDir, "module-index")
++	staged := filepath.Join(root, prefix)
++	if err := os.MkdirAll(staged, 0755); err != nil {
++		return err
++	}
++	if err := os.Symlink("usr/lib", filepath.Join(root, "lib")); err != nil {
++		return err
++	}
++
++	modules := make(map[string]bool)
++	order := make(map[string]bool)
++	for name, item := range selected {
++		plain := name
++		for _, suffix := range []string{".gz", ".xz", ".zst"} {
++			plain = strings.TrimSuffix(plain, suffix)
++		}
++		if strings.HasSuffix(plain, ".ko") {
++			modules[name] = true
++			order[plain] = true
++		} else if name != "modules.builtin" && name != "modules.builtin.modinfo" {
++			continue
++		}
++		target := filepath.Join(staged, name)
++		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
++			return err
++		}
++		if err := os.Symlink(item.sourcePath, target); err != nil {
++			return err
++		}
++	}
++	deps, err := os.Open(selected["modules.dep"].sourcePath)
++	if err != nil {
++		return err
++	}
++	defer deps.Close()
++	seen := make(map[string]bool)
++	scan := bufio.NewScanner(deps)
++	for scan.Scan() {
++		name, list, ok := strings.Cut(scan.Text(), ":")
++		if !ok || !modules[name] {
++			continue
++		}
++		seen[name] = true
++		for _, dep := range strings.Fields(list) {
++			if !modules[dep] {
++				return fmt.Errorf("initramfs module %s is missing dependency %s", name, dep)
++			}
++		}
++	}
++	if err := scan.Err(); err != nil {
++		return err
++	}
++	if len(seen) != len(modules) {
++		return fmt.Errorf("initramfs has modules missing from the installed modules.dep")
++	}
++
++	rawOrder, err := os.ReadFile(selected["modules.order"].sourcePath)
++	if err != nil {
++		return err
++	}
++	var filtered []string
++	for _, name := range strings.Split(string(rawOrder), "\n") {
++		if order[name] || modules[name] {
++			filtered = append(filtered, name+"\n")
++		}
++	}
++	if err := os.WriteFile(filepath.Join(staged, "modules.order"), []byte(strings.Join(filtered, "")), 0644); err != nil {
++		return err
++	}
++	if output, err := exec.Command("depmod", "-b", root, release).CombinedOutput(); err != nil {
++		return fmt.Errorf("depmod: %w: %s", err, output)
++	}
++
++	archive.items.items = slices.DeleteFunc(archive.items.items, func(item archiveItem) bool {
++		name, ok := strings.CutPrefix(item.header.Name, prefix)
++		return ok && slices.Contains(moduleIndexes, name)
++	})
++	for _, name := range moduleIndexes {
++		source := filepath.Join(staged, name)
++		if _, err := os.Stat(source); err != nil {
++			if name == "modules.weakdep" && os.IsNotExist(err) {
++				continue
++			}
++			return err
++		}
++		if err := archive.AddItem(source, "/"+prefix+name); err != nil {
++			return err
++		}
++	}
++	return nil
++}

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Meta-packages can enable OpenRC services without installing any files, so
+# directory triggers cannot enforce the single-owner policy for every upgrade.
+# Run after all package scripts and triggers; do not restart live USB services.
+case "$1" in
+	post-commit)
+		[ ! -x /usr/libexec/z01r-usb-policy ] || exec /usr/libexec/z01r-usb-policy
+		;;
+esac

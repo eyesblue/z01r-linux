@@ -1,0 +1,38 @@
+maintainer="eyesblue <kinofeyesblue@gmail.com>"
+pkgname=firmware-asus-z01r
+pkgver=5
+pkgrel=1
+pkgdesc="ASUS ZenFone 5Z factory-partition firmware integration"
+url="https://nura.eco"
+arch="aarch64"
+license="MIT"
+depends="linux-firmware-ath10k linux-firmware-qcom msm-firmware-loader ath10k-bdencoder"
+subpackages="$pkgname-openrc"
+source="board-2.json firmware-5.bin.b64 z01r-board-data.initd 30-asus-z01r-gpu.files"
+options="!check !tracedeps pmb:cross-native" # Requires factory firmware on a physical device.
+
+build() {
+	base64 -d < "$srcdir/firmware-5.bin.b64" > "$srcdir/firmware-5.bin"
+}
+
+package() {
+	install -Dm644 "$srcdir/30-asus-z01r-gpu.files" "$pkgdir/usr/share/mkinitfs/files/30-asus-z01r-gpu.files"
+	install -Dm644 "$srcdir/board-2.json" "$pkgdir/usr/share/$pkgname/board-2.json"
+	install -Dm644 "$srcdir/firmware-5.bin" "$pkgdir/usr/share/$pkgname/firmware-5.bin"
+	install -Dm755 "$srcdir/z01r-board-data.initd" "$pkgdir/etc/init.d/z01r-board-data"
+}
+
+openrc() {
+	default_openrc
+	depends="$pkgname=$pkgver-r$pkgrel msm-firmware-loader-openrc openrc"
+	install_if="$pkgname=$pkgver-r$pkgrel openrc"
+	mkdir -p "$subpkgdir/etc/runlevels/sysinit"
+	ln -s /etc/init.d/z01r-board-data "$subpkgdir/etc/runlevels/sysinit/z01r-board-data"
+}
+
+sha512sums="
+2231b1799c18e0144cc64be233238072c85674c6ffe3d291e65f263df5982488a9a23be7ea721d33989e7b1c274c918ac7152e8ec2689c5ea9aed65c80bf9be1  board-2.json
+a5222d5bb3e29075172c6e380d27d488e93714ea3e580427a28e081789356b938ad24d4df2006eee652d9476e962b5ca5c69f43a5ca9adf37e263ae12c641c04  firmware-5.bin.b64
+57490c06d339d23546663387e364020ad294f3eae4aed4272ce74ad19922ef0f12f034783e88d0137c929b669d1a8a0092a2951f7703bf347b7254cf224c7bb5  z01r-board-data.initd
+ea80bc44a00229d8fb1d8663295c84e99a2d4d85cdfd91984d9ae611588b967657849ddadab74b6c430cc6b40445a8b292941f3f01b310e662aae1996e19c7af  30-asus-z01r-gpu.files
+"

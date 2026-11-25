@@ -1,0 +1,4 @@
+#!/bin/sh
+if [ -f /var/lib/z01r-server-recovery/original/complete ]; then
+	exec /usr/sbin/z01r-server-recovery-restore
+fi
