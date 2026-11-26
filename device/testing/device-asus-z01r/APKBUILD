@@ -14,16 +14,13 @@ depends="
 	bluez-openrc
 	ca-certificates
 	curl
-	dnsmasq
 	ethtool
 	iw
-	libimobiledevice-utils
+	cmd:idevicepair
 	networkmanager-bluetooth
-	networkmanager-cli
 	networkmanager-openrc
-	networkmanager-tui
-	networkmanager-wifi
 	nftables
+	postmarketos-base-ui-networkmanager
 	usbutils
 	usbmuxd
 	wpa_supplicant
