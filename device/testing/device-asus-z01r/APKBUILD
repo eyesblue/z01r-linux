@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=9
+pkgrel=10
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -12,6 +12,21 @@ depends="
 	bluez
 	bluez-btmgmt
 	bluez-openrc
+	ca-certificates
+	curl
+	dnsmasq
+	ethtool
+	iw
+	libimobiledevice-utils
+	networkmanager-bluetooth
+	networkmanager-cli
+	networkmanager-openrc
+	networkmanager-tui
+	networkmanager-wifi
+	nftables
+	usbutils
+	usbmuxd
+	wpa_supplicant
 	buffyboard
 	evtest
 	elogind-openrc
@@ -59,6 +74,7 @@ source="
 	90-z01r-power-key.conf
 	50-z01r-clock.sh
 	90-z01r-zram.conf
+	30-z01r-usb-gadget.conf
 	"
 options="!archcheck !check"
 install="$pkgname.post-install $pkgname.post-upgrade"
@@ -98,8 +114,9 @@ package() {
 	install -Dm755 "$srcdir/z01r-power-key.py" "$pkgdir/usr/libexec/z01r-power-key.py"
 	install -Dm755 "$srcdir/z01r-power-key.initd" "$pkgdir/etc/init.d/z01r-power-key"
 	install -Dm644 "$srcdir/90-z01r-power-key.conf" "$pkgdir/etc/elogind/logind.conf.d/90-z01r-power-key.conf"
+	install -Dm644 "$srcdir/30-z01r-usb-gadget.conf" "$pkgdir/etc/NetworkManager/conf.d/30-z01r-usb-gadget.conf"
 	mkdir -p "$pkgdir/etc/runlevels/default"
-	for service in bluetooth buffyboard rmtfs z01r-bluetooth-address z01r-modem \
+	for service in buffyboard networkmanager rmtfs z01r-modem \
 		z01r-wifi-wait z01r-power-key; do
 		ln -s "/etc/init.d/$service" \
 			"$pkgdir/etc/runlevels/default/$service"
@@ -137,4 +154,5 @@ b424874d67ad115b8a7c72e105710f41f75b2b6d3b3b18eca210d4330aaa32beeca998cca57fcac5
 50a84d36fe44af305adecd7b585e66e84bb28c5487de1d67be59b56db3131b95a42ef5bdd7b3c7520780d0a85ab99dabf939cd5183dc73cb105989a8399f3199  90-z01r-power-key.conf
 1bb182374c4e85d95422529f47980724e763cc8b58b66d56aae5bad56711dcd5e061e85e8e1b224c9a440c67fdd7390b6952160582640c75b1b223e2f41ade92  50-z01r-clock.sh
 9fab48670c63c5376cd6b6651410497ffefd488662985715f8ca1032afddf76e5fa7c22b63eceb3a16acf7262bc0f18440855710cc8091be5348006ef4586e45  90-z01r-zram.conf
+8df26386a7342af04e6dfcf288dae164a2a2eab66c34b7bed6ab70165bb890bc8515baaa118064f176f60ad6dc85fd19234417ddb816e994355ed3bc4bf9f6a5  30-z01r-usb-gadget.conf
 "
