@@ -16,11 +16,11 @@ arch="armhf armv7 aarch64"
 license="MIT"
 source="
 	https://gitlab.postmarketos.org/postmarketOS/msm-firmware-loader/-/archive/$pkgver/msm-firmware-loader-$pkgver.tar.gz
-	0001-fix-tmpfs-mounting.patch
 	hexagonrpcd-adsp-rootpd.service
 	hexagonrpcd-adsp-sensorspd.service
 	hexagonrpcd-sdsp.service
 	hexagonrpcd.confd
+	0001-fix-tmpfs-mounting.patch
 "
 install="$pkgname-openrc.post-install"
 options="!check"

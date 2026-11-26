@@ -45,8 +45,6 @@ source="
 	z01r-boot-success.initd
 	z01r-bluetooth-address.initd
 	z01r-persistent-time.initd
-	50-z01r-clock.sh
-	90-z01r-zram.conf
 	z01r-usb-gadget.initd
 	z01r-usb-console
 	z01r-usb-policy
@@ -59,6 +57,8 @@ source="
 	z01r-power-key.initd
 	z01r-power-key.py
 	90-z01r-power-key.conf
+	50-z01r-clock.sh
+	90-z01r-zram.conf
 	"
 options="!archcheck !check"
 install="$pkgname.post-install $pkgname.post-upgrade"
@@ -99,7 +99,7 @@ package() {
 	install -Dm755 "$srcdir/z01r-power-key.initd" "$pkgdir/etc/init.d/z01r-power-key"
 	install -Dm644 "$srcdir/90-z01r-power-key.conf" "$pkgdir/etc/elogind/logind.conf.d/90-z01r-power-key.conf"
 	mkdir -p "$pkgdir/etc/runlevels/default"
-	for service in z01r-boot-success bluetooth buffyboard rmtfs z01r-bluetooth-address z01r-modem \
+	for service in bluetooth buffyboard rmtfs z01r-bluetooth-address z01r-modem \
 		z01r-wifi-wait z01r-power-key; do
 		ln -s "/etc/init.d/$service" \
 			"$pkgdir/etc/runlevels/default/$service"
