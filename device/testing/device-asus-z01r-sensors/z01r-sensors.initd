@@ -19,8 +19,8 @@ wait_for_accelerometer() {
 	# The proxy discovers SSC sensors as it starts. FastRPC and a running
 	# file daemon do not mean the DSP has finished loading sensor data.
 	for attempt in 1 2 3 4 5; do
-		if samples=$(LC_ALL=C timeout -k 1 5 /usr/bin/ssccli \
-				--sensor accelerometer --timeout 1 2>/dev/null) &&
+		if { samples=$(LC_ALL=C timeout -k 1 5 /usr/bin/ssccli \
+				--sensor accelerometer --timeout 1); } 2>/dev/null &&
 		   printf '%s\n' "$samples" | grep -q '^Accelerometer sensor measurement:'; then
 			return 0
 		fi

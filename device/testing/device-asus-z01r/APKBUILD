@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=8
+pkgrel=9
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -32,6 +32,7 @@ depends="
 	tqftpserv
 	vulkan-tools
 	unudhcpd-openrc
+	wireless-regdb
 	"
 makedepends="devicepkg-dev"
 source="
@@ -44,6 +45,8 @@ source="
 	z01r-boot-success.initd
 	z01r-bluetooth-address.initd
 	z01r-persistent-time.initd
+	50-z01r-clock.sh
+	90-z01r-zram.conf
 	z01r-usb-gadget.initd
 	z01r-usb-console
 	z01r-usb-policy
@@ -75,6 +78,8 @@ package() {
 		"$pkgdir/etc/init.d/z01r-modem"
 	install -Dm755 "$srcdir/z01r-bluetooth-address.initd" \
 		"$pkgdir/etc/init.d/z01r-bluetooth-address"
+	install -Dm755 "$srcdir/50-z01r-clock.sh" "$pkgdir/usr/share/mkinitfs/hooks-cleanup/50-z01r-clock.sh"
+	install -Dm644 "$srcdir/90-z01r-zram.conf" "$pkgdir/etc/rc.conf.d/90-z01r-zram.conf"
 	install -Dm755 "$srcdir/z01r-persistent-time.initd" \
 		"$pkgdir/etc/init.d/z01r-persistent-time"
 	install -Dm755 "$srcdir/z01r-usb-gadget.initd" \
@@ -130,4 +135,6 @@ ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d76158
 1ad2c2ac6643e2bde0783094689ee44abe384557ace047a4356aa25ddc7d79bdc25702bec1629ce16f6f65143d505f0da2a6ad67cb7e5655a082dd1c809fb930  z01r-power-key.initd
 b424874d67ad115b8a7c72e105710f41f75b2b6d3b3b18eca210d4330aaa32beeca998cca57fcac57116c05b943eaaed0bdee5fb26b75521cbc1988e5b6074b2  z01r-power-key.py
 50a84d36fe44af305adecd7b585e66e84bb28c5487de1d67be59b56db3131b95a42ef5bdd7b3c7520780d0a85ab99dabf939cd5183dc73cb105989a8399f3199  90-z01r-power-key.conf
+1bb182374c4e85d95422529f47980724e763cc8b58b66d56aae5bad56711dcd5e061e85e8e1b224c9a440c67fdd7390b6952160582640c75b1b223e2f41ade92  50-z01r-clock.sh
+9fab48670c63c5376cd6b6651410497ffefd488662985715f8ca1032afddf76e5fa7c22b63eceb3a16acf7262bc0f18440855710cc8091be5348006ef4586e45  90-z01r-zram.conf
 "

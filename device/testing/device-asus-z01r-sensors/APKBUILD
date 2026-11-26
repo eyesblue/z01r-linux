@@ -1,7 +1,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r-sensors
 pkgver=1
-pkgrel=3
+pkgrel=4
 pkgdesc="ZenFone 5Z Snapdragon Sensor Core runtime"
 url="https://github.com/linux-msm/hexagonrpc"
 arch="aarch64"
@@ -19,7 +19,7 @@ package() {
 }
 
 sha512sums="
-0c1456e5be7bde385718e80ee860dd170c435ca75cafaacb857f9b1bdca580cc66fd240c1fff98eab7a94804f2e2cabf483fa37c24e3649767ab7b59538b63a0  z01r-sensors.initd
+637851a69434ae733db1e32b606eb9d45222e50cc6ede19dd9e42868fa52313c84bb5b6c19da9b032adb0172fcaa34a517192e5399ea1791d77d89e5c705d4aa  z01r-sensors.initd
 6972552ff1fd8b972017eba82dbaf8fdaa8ba233e72900e92ffe733823e7b4ea7f2efebf2fafb022ebc6d5186f4c4307509beca1f968d955ff29e3a40af3c538  z01r-sensors-prepare
 124e1f2ba6ece40993638db7c8fa8a9ce735b35005a5764a3bf2ec678c69473cbecc7c37fcffe5d4159d6a762ccca4eaf8148538d88dbb9a7897c62486d63e8b  z01r-optical-read
 "

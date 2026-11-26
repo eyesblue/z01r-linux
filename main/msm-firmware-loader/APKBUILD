@@ -1,7 +1,7 @@
 maintainer="Stefan Hansson <newbyte@postmarketos.org>"
 pkgname=msm-firmware-loader
 pkgver=1.9.0
-pkgrel=0
+pkgrel=2
 pkgdesc="Set of init services to automatically load firmware from device partitions"
 url="https://postmarketos.org/"
 subpackages="
@@ -16,6 +16,7 @@ arch="armhf armv7 aarch64"
 license="MIT"
 source="
 	https://gitlab.postmarketos.org/postmarketOS/msm-firmware-loader/-/archive/$pkgver/msm-firmware-loader-$pkgver.tar.gz
+	0001-fix-tmpfs-mounting.patch
 	hexagonrpcd-adsp-rootpd.service
 	hexagonrpcd-adsp-sensorspd.service
 	hexagonrpcd-sdsp.service
@@ -87,4 +88,5 @@ sha512sums="
 134762b172fbc2a28c1963f5594829661ffe0d49d354d85c376c7121d9d761a25b87dc5ffdba5bf021fc729bae0ce9cdc3a9af74ef415ee0860ffae391d260b2  hexagonrpcd-adsp-sensorspd.service
 71e9363b3d89c5493fdb5dae198c5fdabe707953bb3a0f1591d2001750479eaf167d4f657e2503cf1b1321df9123bcbe29f1762c0d7520416716a44488795de5  hexagonrpcd-sdsp.service
 82e772778b0489e185f7bf845d45434f0b3146eabcfc98fd493b643f26d4bb843f7ca09526f6189572b5d2116d0ebfd5020d95850f482b2803bc992a67037330  hexagonrpcd.confd
+d6a2878614bdd1a2dc06c2aea67ab087be7ea0819c35b85bf6468b7e01ace6bf42348e6ddae45e936e181a318867a7f16bd5725a7df20d3cb8bf04204ed1b177  0001-fix-tmpfs-mounting.patch
 "
