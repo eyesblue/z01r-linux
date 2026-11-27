@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=15
+pkgrel=16
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -160,6 +160,8 @@ systemd() {
 	default_systemd
 	depends="
 		$pkgname=$pkgver-r$pkgrel
+		bash
+		pipewire-pulse
 		device-asus-z01r-board-profile=1-r3
 		device-asus-z01r-sensors-systemd=1-r5
 		firmware-asus-z01r=5-r4
@@ -188,7 +190,7 @@ sha512sums="
 fcf40d4a366cd41253aa8879a14702b02f93d1ad4afea7114689f63c354a57efba6c5842fc5ea4b79ed6914ece414ba7edecf1fb3c55c11a727d43865bea263d  buffyboard.initd
 125d43bc8c7eacbb46fc2e013982b546e7893af2be4b3f645478318692531ab24fa1ddf10d0ffe79ac6f1204d2d84892ce307756c485c85e8b2cf9a9731659ad  ath10k.conf
 58a58e269bfc44b5802ccaec9ec9ad3006530eb019579741abbfe030503cf67b34a58933ab7ca478c0fa0b71672855c96e0ccdacce084247b7d562191d0c7ae5  deviceinfo
-bef21d8c387525a5676feb364e0f6b8eb3fafcf22f3ed5ab11ead714f02649c5fb618c0908c2161e1e9e1c5a8e2ddc111a79faf42b9aa29aaac090dc590b05b4  kernel-cmdline.conf
+963ccd9018217b3c255265eb459777e228eaec24fffcecf03fb35b9f4bfd02e74fdc8484b054e985cbb048cb06150cab3cedc328d1fcf17a4a91efc8803c580a  kernel-cmdline.conf
 e9f627b4796d3296e52503ed69a6f23b11c1b20c74d2fa96b1bfe7c46c07f22967baadef168450a7823834c468df623df4e058b66b74556163f503ace9d6bed3  modules-initfs
 443191d75b93a1a3825078ff12fbbcb5c977f1adf2b32bf2e4ad4c287a86fdcd290c2ad0c5bb2a57fc2f86e2b648871b3c584ecf5a667d039fa2b05c85046091  z01r-modem.initd
 60da4f8a754376ce66fa85526825eff2bdeeee1175186b0b740fbdefad56071cd87378c43b2d50ac54ae4ea13db4a9956b62f028924bba4a99c873323de45362  z01r-modem
