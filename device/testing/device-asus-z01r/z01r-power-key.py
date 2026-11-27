@@ -65,13 +65,18 @@ def keyboard(action):
     subprocess.run(command, check=True, timeout=15)
 
 
+def open_vt(path, flags):
+    # Getty may hang up the VT as it starts. Keep it outside our session.
+    return os.open(path, flags | os.O_NOCTTY)
+
+
 def foreground_vt():
     active = Path('/sys/class/tty/tty0/active')
     tty = active.read_text().strip()
     if not re.fullmatch(r'tty[0-9]+', tty):
         raise OSError('unsupported foreground VT')
     mode = bytearray(4)
-    with open('/dev/' + tty, 'rb', buffering=0) as dev:
+    with open('/dev/' + tty, 'rb', buffering=0, opener=open_vt) as dev:
         fcntl.ioctl(dev.fileno(), 0x4b3b, mode, True)  # KDGETMODE
     if active.read_text().strip() != tty:
         raise OSError('foreground VT changed during mode query')
@@ -224,7 +229,7 @@ class Display:
                     print('display policy cleanup: ' + str(exc), file=sys.stderr, flush=True)
 
     def vt(self, operation):
-        with open('/dev/tty0', 'rb', buffering=0) as tty:
+        with open('/dev/tty0', 'rb', buffering=0, opener=open_vt) as tty:
             return fcntl.ioctl(tty.fileno(), 0x541c, bytearray([operation]), True)
 
     def off(self):
