@@ -1,0 +1,6 @@
+disable qbootctl.service
+disable bluetooth.service
+enable z01r-board-data.service
+enable z01r-wifi-wait.service
+enable z01r-console-display.service
+enable z01r-persistent-time.service

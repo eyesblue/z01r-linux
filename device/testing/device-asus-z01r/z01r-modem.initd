@@ -9,57 +9,5 @@ depend() {
 }
 
 start() {
-	local remoteproc= candidate count=0
-	local wifi_driver=/sys/bus/platform/drivers/ath10k_snoc
-	local wifi_name=18800000.wifi
-	local wifi_device=/sys/bus/platform/devices/$wifi_name
-
-	ebegin "Starting ZenFone 5Z modem remoteproc"
-	while [ -z "$remoteproc" ] && [ "$count" -lt 20 ]; do
-		for candidate in /sys/class/remoteproc/remoteproc*; do
-			[ -r "$candidate/name" ] || continue
-			if [ "$(cat "$candidate/name")" = "4080000.remoteproc" ]; then
-				remoteproc="$candidate"
-				break
-			fi
-		done
-		[ -n "$remoteproc" ] && break
-		sleep 1
-		count=$((count + 1))
-	done
-	if [ -z "$remoteproc" ]; then
-		eend 1 "Modem remoteproc not found"
-		return 1
-	fi
-	if [ "$(cat "$remoteproc/state")" != "running" ]; then
-		echo start > "$remoteproc/state" || {
-			eend 1 "Modem remoteproc rejected start"
-			return 1
-		}
-	fi
-
-	count=0
-	while [ "$(cat "$remoteproc/state")" != "running" ] && [ "$count" -lt 20 ]; do
-		sleep 1
-		count=$((count + 1))
-	done
-	if [ "$(cat "$remoteproc/state")" != "running" ]; then
-		eend 1 "Modem remoteproc did not reach running"
-		return 1
-	fi
-
-	if [ -e "$wifi_driver/$wifi_name" ] &&
-	   ! printf '%s\n' "$wifi_name" > "$wifi_driver/unbind"; then
-		eend 1 "Failed to unbind Wi-Fi after modem startup"
-		return 1
-	fi
-	# Retry a bind that failed after a previous successful unbind.
-	if [ -e "$wifi_driver/bind" ] && [ -e "$wifi_device" ] &&
-	   [ ! -L "$wifi_device/driver" ] &&
-	   ! printf '%s\n' "$wifi_name" > "$wifi_driver/bind" &&
-	   [ ! -e "$wifi_driver/$wifi_name" ]; then
-		eend 1 "Failed to bind Wi-Fi after modem startup"
-		return 1
-	fi
-	eend 0
+	"/usr/libexec/z01r-modem"
 }

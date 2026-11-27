@@ -1,5 +1,5 @@
 #!/bin/sh
-# mkinitfs cleanup hooks run with /sysroot mounted, before OpenRC starts.
+# mkinitfs cleanup hooks run with /sysroot mounted, before PID 1 starts on the mounted root.
 root=/sysroot
 clock="$root/var/lib/z01r-persistent-time/last-time"
 [ -r "$clock" ] || exit 0
@@ -17,17 +17,10 @@ restore_clock() {
     done
     [ "$(cat /sys/class/rtc/rtc0/hctosys 2>/dev/null)" = 1 ] || return 1
     before=$(date +%s)
-    chroot "$root" /bin/sh -ec '
-        PATH=/usr/sbin:/usr/bin:/sbin:/bin
-        export PATH
-        ebegin() { :; }
-        eend() { return "$1"; }
-        . /etc/init.d/z01r-persistent-time
-        start
-    ' || return 1
+    chroot "$root" /usr/libexec/z01r-persistent-time start || return 1
     after=$(date +%s)
     [ "$after" -ge "$saved" ] && [ "$after" -ge "$before" ] || return 1
-    printf '<7>Z01R early clock before OpenRC: rtc_hctosys=1 saved=%s before=%s after=%s\n' \
+    printf '<7>Z01R early clock before init: rtc_hctosys=1 saved=%s before=%s after=%s\n' \
         "$saved" "$before" "$after" >/dev/kmsg
 }
 if ! restore_clock; then

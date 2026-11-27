@@ -2,44 +2,15 @@
 
 description="Restore and save system time when the PM8998 RTC is not writable"
 
-time_dir="/var/lib/z01r-persistent-time"
-time_file="$time_dir/last-time"
-minimum_time=1704067200
-
 depend() {
 	need localmount
 	before chronyd
 }
 
 start() {
-	local saved now
-
-	[ -r "$time_file" ] || return 0
-	saved="$(cat "$time_file" 2>/dev/null)"
-	case "$saved" in
-		''|*[!0-9]*) return 0 ;;
-	esac
-
-	now="$(date +%s)"
-	if [ "$saved" -ge "$minimum_time" ] && [ "$saved" -gt "$now" ]; then
-		ebegin "Restoring saved system time"
-		date -u -s "@$saved" >/dev/null
-		eend $?
-	fi
+	/usr/libexec/z01r-persistent-time start
 }
 
 stop() {
-	local now tmp
-
-	now="$(date +%s)"
-	[ "$now" -ge "$minimum_time" ] || return 0
-
-	ebegin "Saving system time"
-	install -d -m 0755 "$time_dir" || {
-		eend 1
-		return 1
-	}
-	tmp="$time_file.new"
-	printf '%s\n' "$now" > "$tmp" && chmod 0644 "$tmp" && mv "$tmp" "$time_file"
-	eend $?
+	/usr/libexec/z01r-persistent-time stop
 }

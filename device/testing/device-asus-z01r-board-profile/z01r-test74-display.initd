@@ -6,8 +6,5 @@ depend() {
  before z01r-wifi-wait networkmanager
 }
 start() {
- [ "$(cat /sys/class/graphics/fb0/name 2>/dev/null)" = msmdrmfb ] || return 0
- [ "$(cat /sys/class/graphics/fb0/blank)" = 0 ] || echo 0 > /sys/class/graphics/fb0/blank || return 1
- [ "$(cat /sys/class/backlight/backlight/brightness)" != 0 ] || echo 2048 > /sys/class/backlight/backlight/brightness || return 1
- chvt 1
+	"/usr/libexec/z01r-console-display"
 }

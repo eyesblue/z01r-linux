@@ -1,7 +1,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r-board-profile
 pkgver=1
-pkgrel=2
+pkgrel=3
 pkgdesc="Board-specific runtime configuration for ASUS ZenFone 5Z"
 url="https://codeberg.org/eyesblue/linux"
 arch="aarch64"
@@ -9,7 +9,7 @@ license="MIT AND BSD-3-Clause"
 depends="device-asus-z01r alsa-ucm-conf"
 options="!check"
 subpackages="$pkgname-xfce4:xfce4"
-source="ASUS-ZenFone5Z.conf HiFi.conf z01r-test74-display.initd
+source="ASUS-ZenFone5Z.conf HiFi.conf z01r-test74-display.initd z01r-console-display z01r-console-display.service
 	91-z01r-accelerometer-orientation.rules 75-z01r-tfa-mtp-protect.conf
 	z01r-xfce-touch-rotation.py z01r-xfce-touch-rotation.desktop"
 
@@ -19,6 +19,8 @@ package() {
 	mkdir -p "$pkgdir/usr/share/alsa/ucm2/conf.d/sdm845"
 	ln -s ../../ASUS/ZenFone5Z/ASUS-ZenFone5Z.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/sdm845/ASUS ZenFone 5Z.conf"
 	install -Dm755 "$srcdir/z01r-test74-display.initd" "$pkgdir/etc/init.d/z01r-test74-display"
+	install -Dm755 "$srcdir/z01r-console-display" -t "$pkgdir/usr/libexec"
+	install -Dm644 "$srcdir/z01r-console-display.service" -t "$pkgdir/usr/lib/systemd/system"
 	mkdir -p "$pkgdir/etc/runlevels/default"
 	ln -s /etc/init.d/z01r-test74-display "$pkgdir/etc/runlevels/default/z01r-test74-display"
 	install -Dm644 "$srcdir/91-z01r-accelerometer-orientation.rules" "$pkgdir/usr/lib/udev/rules.d/91-z01r-accelerometer-orientation.rules"
@@ -37,7 +39,9 @@ xfce4() {
 sha512sums="
 dc6f40a7cb2fe3a27896b161ea3297c217aa3b2b5068c07e3d3da5dd41cea4fbeb0edaa81b87aab2dced23c860450f7cf31312862764b23aff5f83e0df032d09  ASUS-ZenFone5Z.conf
 b73352fbdc5a06ff979dde79424b2db86185ce424c048c082cdd1f8789c09e3f1531ec6d32bf0c77eeb90a52b8cb3616e13333b6187750970445b997950daa6f  HiFi.conf
-aca83310bbc4e9344fcef65c60b61ac33504d9593c8a40b664760443d112c15e455cd539d40a0da5479670c1586ac0698aa15ec25098942513fed5eb19a1ae8c  z01r-test74-display.initd
+2e50d5c8abf980aabab04656726294c2b492607835350fd2851677d2bd7538a2da70a88e539bda9104447ffe64891c064a85e115bbcd230414bdde9e95a36b11  z01r-test74-display.initd
+5a94971ace809c18219e54e01ed95545461795ae167de826291e3f554010ee16e1b8c35708a45358d689df9831a098fa10e4f17abdf1714ef109b242277c422a  z01r-console-display
+fab91558775b9040e72b210bb32706c78551d40ec5d251a23806d14b6449605adf6ec96a60b66bf0ac2b4f31ab8d1b40cd961b9fa7c0eb97d763291f1bd01c0f  z01r-console-display.service
 c94e4f92f838949badad2e7199af8e3873ed0617adf220af0a1e76c26d491c48ae6e61aaa0be89908162e11745148539456a49eff725e05f8f4131f513a79d2a  91-z01r-accelerometer-orientation.rules
 e6095114b7ed1d190b29dae2a0eb1c1dfe4c26057c81a73fa1d0da555f56a7f9257b3fbb7635a4c25776d0fbd54ed35dff7d19f1a0f3c6ae54ef372dad096b27  75-z01r-tfa-mtp-protect.conf
 11a03e112427cf48844d727c9b7b5cf90f927289dae6c62f19f7cd025a0ea94b7d65ff8099da46e0f562b34c9170f3c4e4205fc7b232654ea96f16e8ac42a77a  z01r-xfce-touch-rotation.py

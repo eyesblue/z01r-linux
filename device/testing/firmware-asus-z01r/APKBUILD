@@ -1,14 +1,14 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=firmware-asus-z01r
 pkgver=5
-pkgrel=2
+pkgrel=3
 pkgdesc="ASUS ZenFone 5Z factory-partition firmware integration"
 url="https://nura.eco"
 arch="aarch64"
 license="MIT"
 depends="linux-firmware-ath10k linux-firmware-qcom msm-firmware-loader ath10k-bdencoder"
-subpackages="$pkgname-openrc"
-source="board-2.json firmware-5.bin.b64 z01r-board-data.initd 30-asus-z01r-gpu.files"
+subpackages="$pkgname-openrc $pkgname-systemd"
+source="board-2.json firmware-5.bin.b64 z01r-board-data.initd z01r-board-data z01r-board-data.service 30-asus-z01r-gpu.files"
 options="!check !tracedeps pmb:cross-native" # Requires factory firmware on a physical device.
 
 build() {
@@ -20,6 +20,13 @@ package() {
 	install -Dm644 "$srcdir/board-2.json" "$pkgdir/usr/share/$pkgname/board-2.json"
 	install -Dm644 "$srcdir/firmware-5.bin" "$pkgdir/usr/share/$pkgname/firmware-5.bin"
 	install -Dm755 "$srcdir/z01r-board-data.initd" "$pkgdir/etc/init.d/z01r-board-data"
+	install -Dm755 "$srcdir/z01r-board-data" "$pkgdir/usr/libexec/z01r-board-data"
+	install -Dm644 "$srcdir/z01r-board-data.service" -t "$pkgdir/usr/lib/systemd/system"
+}
+
+systemd() {
+	default_systemd
+	depends="msm-firmware-loader-systemd"
 }
 
 openrc() {
@@ -33,6 +40,8 @@ openrc() {
 sha512sums="
 2231b1799c18e0144cc64be233238072c85674c6ffe3d291e65f263df5982488a9a23be7ea721d33989e7b1c274c918ac7152e8ec2689c5ea9aed65c80bf9be1  board-2.json
 a5222d5bb3e29075172c6e380d27d488e93714ea3e580427a28e081789356b938ad24d4df2006eee652d9476e962b5ca5c69f43a5ca9adf37e263ae12c641c04  firmware-5.bin.b64
-880e9dcb1a4ad96ccd3e88e07d5ad0cf96ca47e851aeb261e4785d84607313d2ca1e7355c9e33dcacf9d28a20cf2d0502031eedb7f173aed4d00bf2627c963d0  z01r-board-data.initd
+e0db3c73a72d01e8c050d343e5945bdf20555565135440a9d38904dbfc2f7e0e24fb24665546eb0293df0744d3a53641de3de345c98e9cdae7d8ba83cd5bb85e  z01r-board-data.initd
+1db0f6c073742fbf5fc374acec92239c9745c5646ceee7ec58e702a1a8834a9348281894c2f49511c1729195e8f72251821b49afe9b567015d5fb2a15d39b30b  z01r-board-data
+135d3c676b5e270f8a1382d928a62f9091bc413ef9cb2e29a381cf8784c5b51a35d4cb1cdde9b32326c3b056dfd8e2cd149f0d9a0cc237b5ddbd55687319021e  z01r-board-data.service
 ea80bc44a00229d8fb1d8663295c84e99a2d4d85cdfd91984d9ae611588b967657849ddadab74b6c430cc6b40445a8b292941f3f01b310e662aae1996e19c7af  30-asus-z01r-gpu.files
 "
