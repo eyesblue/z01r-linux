@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=12
+pkgrel=13
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -67,6 +67,7 @@ source="
 	85-z01r-factory-mac.rules
 	20-factory-wifi-mac.conf
 	z01r-power-key.initd
+	z01r-power-key.service
 	z01r-power-key.py
 	90-z01r-power-key.conf
 	50-z01r-clock.sh
@@ -111,6 +112,8 @@ package() {
 	install -Dm755 "$srcdir/z01r-power-key.py" "$pkgdir/usr/libexec/z01r-power-key.py"
 	install -Dm755 "$srcdir/z01r-power-key.initd" "$pkgdir/etc/init.d/z01r-power-key"
 	install -Dm644 "$srcdir/90-z01r-power-key.conf" "$pkgdir/etc/elogind/logind.conf.d/90-z01r-power-key.conf"
+	install -Dm644 "$srcdir/90-z01r-power-key.conf" -t "$pkgdir/usr/lib/systemd/logind.conf.d"
+	install -Dm644 "$srcdir/z01r-power-key.service" -t "$pkgdir/usr/lib/systemd/system"
 	install -Dm644 "$srcdir/30-z01r-usb-gadget.conf" "$pkgdir/etc/NetworkManager/conf.d/30-z01r-usb-gadget.conf"
 	for helper in z01r-modem z01r-wifi-wait z01r-persistent-time; do
 		install -Dm755 "$srcdir/$helper" -t "$pkgdir/usr/libexec"
@@ -181,12 +184,13 @@ d34a58b0a26c7d6bfe31bf27d2dbc194a75dc031d360e8a22c63e1fa9bff3d6dc5f6d045ded056f2
 e5933804e94c2b84839036f5ac46f0f75755e29d3fc63c1ad0a87c8dc3ab9a443afaab1bf493f9544943046a1058ccd6359fe0463c0a6a6cbc1ec5648d1ec092  z01r-wifi-wait.initd
 9745084790783131c3161c099bc4e01fe48020a17fc428ef07bc6688ce59b98ca210e3443dc1fc4aea73488b7b9e4251f3a88f870a7ebc9725f2b878c3e3e276  z01r-wifi-wait
 bd81e0f973f3ea5bd3c029fdb4d77207e7f41412e5d71e1da30b5cb9232b6ef90d9cce53abb8d1251c34c5487ed6c8eff2b7a6dc92a530fb1c463b40257f63ca  z01r-wifi-wait.service
-167fa7eadac5dd05ebbc43c544bc3c70122b546c9e5a239ed271fffa05a4dd182401d8d96bbf88f9ef190a2e5fa1f33c9451f21c5ae133c7d42492fe98c350f7  75-z01r.preset
+48477fed26e4ac099be0ff709f8b75cf324aeb2a7a87206c87bf9d2304b12a70f01d21ed0eb7032c24113f8ebcde989b3233a9bc805877bde2fc63e6d1794899  75-z01r.preset
 ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d761581a9aed3b28d086988790479a49685b971383f1ac919c5d0f  z01r-wifi-factory-mac
 537a7fcd413ee9fd98bca1d03cdbf0c8ea8b19bb48666f76c11e131ca34b21fc4606f9a0206bfe3bf6c080491c502be160d049df6728af7f58f2f24c75bb435b  85-z01r-factory-mac.rules
 4bdae6b526fd2522cd8cc6ba4645d445de244f3c9dd14cd577feaa03ec8e3958612fa4b56a2b43b0a9be7224431f01b5a9e511cf1b2ecac458be371d688640de  20-factory-wifi-mac.conf
 1ad2c2ac6643e2bde0783094689ee44abe384557ace047a4356aa25ddc7d79bdc25702bec1629ce16f6f65143d505f0da2a6ad67cb7e5655a082dd1c809fb930  z01r-power-key.initd
-b424874d67ad115b8a7c72e105710f41f75b2b6d3b3b18eca210d4330aaa32beeca998cca57fcac57116c05b943eaaed0bdee5fb26b75521cbc1988e5b6074b2  z01r-power-key.py
+4ce4260523c0e83ae663b5c86bfd71c7cdfca2192e74fe6875935708f3c776792036957f61fd9e7bae4c8230f35203710b49dc8f812741ea5c8ba280803b6bf8  z01r-power-key.service
+f65677ee9cf5103cc23d0997414b6ea7b8d9b62345130b806014b88c433089350e5fcce69f1f888a57c9b96021b82066f480fbe690ca4e44678953ecf30bdc81  z01r-power-key.py
 50a84d36fe44af305adecd7b585e66e84bb28c5487de1d67be59b56db3131b95a42ef5bdd7b3c7520780d0a85ab99dabf939cd5183dc73cb105989a8399f3199  90-z01r-power-key.conf
 0180d7621e7dba773dfa05b9216ed3776ee1130e4caff204ea0d932de2ff24043d9ef0c63b8ffed2ba43383e95ac2d9f8ffaa619946baedc5b6dba6004afc2d8  50-z01r-clock.sh
 9fab48670c63c5376cd6b6651410497ffefd488662985715f8ca1032afddf76e5fa7c22b63eceb3a16acf7262bc0f18440855710cc8091be5348006ef4586e45  90-z01r-zram.conf

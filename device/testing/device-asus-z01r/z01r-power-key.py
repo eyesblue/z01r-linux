@@ -57,9 +57,12 @@ def set_brightness(value):
 
 
 def keyboard(action):
-    # Display handoff already ran at boot. Do not restart its dependencies.
-    subprocess.run(['/sbin/rc-service', '--nodeps', 'buffyboard', action],
-                   check=True, timeout=15)
+    # Display handoff already ran at boot. Only operate on the keyboard service.
+    if Path('/run/systemd/system').is_dir():
+        command = ['/usr/bin/systemctl', action, 'buffyboard.service']
+    else:
+        command = ['/sbin/rc-service', '--nodeps', 'buffyboard', action]
+    subprocess.run(command, check=True, timeout=15)
 
 
 def foreground_vt():
@@ -257,7 +260,7 @@ class Display:
                 self.saved = read_brightness() or self.saved
             self.set_keyboard(not off)
             # fbcon can blank the VT while the panel's WLED stays lit.
-            # Recheck after stopping BuffyBoard, which invokes OpenRC.
+            # Recheck after stopping BuffyBoard, which uses the service manager.
             if (blanked == int(self.current_vt[0][3:]) and not self.idle_backlight_off
                     and read_brightness() > 0 and int(BACKLIGHT_POWER.read_text()) == 0
                     and foreground_vt() == self.current_vt and self.vt(15) == blanked):
