@@ -1,0 +1,29 @@
+--- a/drivers/rpmsg/qcom_glink_native.c
++++ b/drivers/rpmsg/qcom_glink_native.c
+@@ -998,6 +998,7 @@
+ 					intent->offset,
+ 					channel->ept.priv,
+ 					RPMSG_ADDR_ANY);
++			pm_wakeup_hard_event(&channel->ept.rpdev->dev);
+ 		}
+ 		spin_unlock(&channel->recv_lock);
+ 
+@@ -1005,9 +1006,6 @@
+ 		channel->buf = NULL;
+ 
+ 		qcom_glink_rx_done(glink, channel, intent);
+-
+-		pm_wakeup_ws_event(channel->ept.rpdev->dev.power.wakeup, 0,
+-				   true);
+ 	}
+ 
+ advance_rx:
+@@ -1698,7 +1696,7 @@
+ 		 *
+ 		 * Userspace may wish to be woken up for incoming messages on a
+ 		 * specific channel, for example to handle incoming calls or SMS
+-		 * messages on the IPCRTR channel. This can be done be enabling
++		 * messages on the IPCRTR channel. This can be done by enabling
+ 		 * the wakeup source via sysfs.
+ 		 */
+ 		device_set_wakeup_capable(&rpdev->dev, true);

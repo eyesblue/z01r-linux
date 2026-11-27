@@ -3,7 +3,7 @@ maintainer="eyesblue <kinofeyesblue@gmail.com>"
 _flavor="asus-z01r"
 pkgname="linux-$_flavor"
 pkgver=7.4_rc1_git20261102_p61
-pkgrel=0
+pkgrel=5
 pkgdesc="SDM845 7.4 kernel with ASUS ZenFone 5Z support"
 arch="aarch64"
 _carch="arm64"
@@ -12,8 +12,8 @@ license="GPL-2.0-only"
 options="!check !strip !tracedeps pmb:cross-native"
 makedepends="bison clang elfutils-dev findutils flex linux-headers lld llvm openssl-dev pahole perl postmarketos-installkernel python3 zstd"
 _commit="8061504e4e0e"
-_build_version="61-usb-wifi-audit-r3"
-_localversion="-audit+"
+_build_version="61-usb-wifi-audit-r5-btf"
+_localversion="-audit-btf+"
 source="
 	linux-z01r-$_commit.tar.gz
 	config-asus-z01r.aarch64
@@ -43,6 +43,7 @@ source="
 	0023-z01r-load-factory-wlan-data-and-correct-gpu-and-ipa.patch
 	0024-usb-gadget-preserve-console-request-ownership.patch
 	0025-usb-gadget-cancel-pending-console-io.patch
+	0026-rpmsg-qcom-glink-replace-v1-with-author-v2.patch
 	"
 builddir="$srcdir/linux-$_commit"
 
@@ -77,8 +78,8 @@ package() {
 
 sha512sums="
 6983d67afc60e8aef29a97002c7affc22edefa1c040b48d0d9ca99ab563af631d536498fc79ffbc5b903c2e817f7f7a6a343863acd8b3a247a646bfd4301ae9b  linux-z01r-8061504e4e0e.tar.gz
-e817999aaa9f5d3bdd1e87f14188abd88ab5019149bfb532f5e45fa250c86d2ed45f7220a39c9cd94875ac37bf4ef9280eaa94683addd74c38ffd3dfb5cac69d  config-asus-z01r.aarch64
-baf9a418e8ad94485551efa82993866118ebebc75173ca91ac93477f88de67048b69b68f4963d98ba7e49867c07a2b7ed5018450dde4ac0b721fe97a1bf5f5b9  SOURCE.json
+c3827b556cacc25c65d23e324e3bd949f12999ce5965781240ea4b13601f77eff5aecd37d2671cf7f086c6ba310e4a86e8f32aec2d0bf772ddfb479318f2fa54  config-asus-z01r.aarch64
+a7d2487ab0acd7c44435af8f6e287ddf07f7fe6c43a921e7e76495d2babc8565cc503ef4eb4558bbfd45ad7768f7607bcafa0faa9012827114b47cc3d1a6c1be  SOURCE.json
 f32a92933845fa23a41b6e5823060bb2aed60c085e1ca3767a6f24b75c581c493961b029d626d8feb8c7915d61c93de716bfe2764d7066b66726d2ab82dce631  0001-iio-z01r-optical-wait-for-fresh-samples.patch
 96c4c653fe4e8ea45357c3770ccf7dad7512a379d91e1025997dc8c1b3f959f69125270541e6377ceec5f682d71dabf6040d5f05153cdc9ba63f3fe30318d943  0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch
 c1d69d1078822cc5892b859398aed76393cb94dea424d025841f6cb651233c4403dc54276680f008c9a59bb8c250d7c83fcce49880f52bbc63bf81b1f30a7648  0003-regulator-qcom-usb-vbus-serialize-connector-recovery.patch
@@ -104,4 +105,5 @@ e3399bf372bf090d7fa382c2d35c8eda9d49bdc7efb6b1257659e8ca56301dcb615713ae35a560fd
 31a84e15e77b0a0a66ad80b4bed59c41bf399f4986b88d9669637c9d73f7bb3d215bb744b6cf71907d673be9a87b8af8c9598163478b7ea3452ea21fab4aa6a8  0023-z01r-load-factory-wlan-data-and-correct-gpu-and-ipa.patch
 14aac845896c148b9d7cd0e975a2fd7815b901be6942248bcb97c299640fe8f43629ce245e3d59c89c8801ffd12c7ced5d51a3f2617cefeb3addec691e84f9c5  0024-usb-gadget-preserve-console-request-ownership.patch
 0a484f2083f945a89782c8476380fddcdc2600204418a2aca6f2908ca1c43e72625312b72eddc376f329798eba3a39afbb0d269b63e918131a584ff62e61d286  0025-usb-gadget-cancel-pending-console-io.patch
+8203ae0186a4ea20550c020c22685e2559c3895eee7e281ad77fdad8050c18dd5b0982de5b466a9896a5fce63eae688ba333cf14aa69c683e2abc11a0cd7706d  0026-rpmsg-qcom-glink-replace-v1-with-author-v2.patch
 "
