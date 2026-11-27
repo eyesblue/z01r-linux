@@ -13,21 +13,6 @@ depend() {
 	before iio-sensor-proxy
 }
 
-wait_for_accelerometer() {
-	local attempt samples
-
-	# The proxy discovers SSC sensors as it starts. FastRPC and a running
-	# file daemon do not mean the DSP has finished loading sensor data.
-	for attempt in 1 2 3 4 5; do
-		if { samples=$(LC_ALL=C timeout -k 1 5 /usr/bin/ssccli \
-				--sensor accelerometer --timeout 1); } 2>/dev/null &&
-		   printf '%s\n' "$samples" | grep -q '^Accelerometer sensor measurement:'; then
-			return 0
-		fi
-		[ "$attempt" -eq 5 ] || sleep 1
-	done
-	return 1
-}
 
 start() {
 	/usr/libexec/z01r-sensors-prepare || return
@@ -36,8 +21,7 @@ start() {
 		stop_post
 		return "$ret"
 	}
-	if ! wait_for_accelerometer; then
-		eerror "SSC accelerometer did not produce a sample"
+	if ! /usr/libexec/z01r-ssc-wait; then
 		default_stop && stop_post
 		return 1
 	fi

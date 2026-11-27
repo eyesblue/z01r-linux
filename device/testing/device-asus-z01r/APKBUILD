@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=13
+pkgrel=14
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -55,6 +55,9 @@ source="
 	z01r-persistent-time
 	z01r-persistent-time.service
 	z01r-usb-gadget.initd
+	z01r-usb-gadget
+	z01r-usb-gadget.service
+	90-z01r-acm.rules
 	z01r-usb-console
 	z01r-usb-policy
 	z01r-usb-commit-hook
@@ -115,7 +118,7 @@ package() {
 	install -Dm644 "$srcdir/90-z01r-power-key.conf" -t "$pkgdir/usr/lib/systemd/logind.conf.d"
 	install -Dm644 "$srcdir/z01r-power-key.service" -t "$pkgdir/usr/lib/systemd/system"
 	install -Dm644 "$srcdir/30-z01r-usb-gadget.conf" "$pkgdir/etc/NetworkManager/conf.d/30-z01r-usb-gadget.conf"
-	for helper in z01r-modem z01r-wifi-wait z01r-persistent-time; do
+	for helper in z01r-modem z01r-wifi-wait z01r-persistent-time z01r-usb-gadget; do
 		install -Dm755 "$srcdir/$helper" -t "$pkgdir/usr/libexec"
 		install -Dm644 "$srcdir/$helper.service" -t "$pkgdir/usr/lib/systemd/system"
 	done
@@ -155,11 +158,27 @@ openrc() {
 systemd() {
 	default_systemd
 	depends="
-		firmware-asus-z01r-systemd
-		postmarketos-ui-buffyboard-systemd
-		rmtfs-systemd
-		tqftpserv-systemd
+		$pkgname=$pkgver-r$pkgrel
+		device-asus-z01r-board-profile=1-r3
+		device-asus-z01r-sensors-systemd=1-r5
+		firmware-asus-z01r=5-r4
+		firmware-asus-z01r-systemd=5-r4
+		linux-asus-z01r=7.4_rc1_git20261102_p61-r4
+		msm-firmware-loader=1.9.0-r2
+		msm-firmware-loader-systemd=1.9.0-r2
+		postmarketos-initramfs-z01r=3.12.5.1-r3
+		postmarketos-mkinitfs=2.12.2-r1
+		postmarketos-ui-buffyboard-systemd=4-r0
+		buffyboard=3.6.0-r1
+		qbootctl=0.2.2-r1
+		rmtfs=1.3-r0
+		rmtfs-systemd=1.3-r0
+		tqftpserv=1.3-r0
+		tqftpserv-systemd=1.3-r0
+		wireless-regdb=2025.10.07-r0
+		z01r-server-recovery-systemd=2-r3
 	"
+	install -Dm644 "$srcdir/90-z01r-acm.rules" -t "$subpkgdir/usr/lib/udev/rules.d"
 }
 
 sha512sums="
@@ -176,7 +195,10 @@ d34a58b0a26c7d6bfe31bf27d2dbc194a75dc031d360e8a22c63e1fa9bff3d6dc5f6d045ded056f2
 6a1bf2a1c5357c2b18dde17c70504b44028ef7b1931566a4a16056d16d9fdc28256403e726a16a6c57c04b79ea4e197ad3bdb43db488a5b25c70285757e99178  z01r-persistent-time.initd
 42ed84b7c1026e91883005905c308ed882c0cfe516fb10823215d234786801262662d1f78c52b591ded9e53c24605ca42775fb132d9e17264e83b516d2aeb7f1  z01r-persistent-time
 2b3c8d300194aa7ded337ad1421c1e6d7583489a083166b5ee7c741fe331f48d9f4655a12068c5d8ad9a7ccafd301bd6d23d3f22969d870a8a757cec1a40b8d9  z01r-persistent-time.service
-9f0f22b3c80cf9e738a59eed19bb8170d2b1c9a49965d1f6350e3e5ad34333c2ed988ffabcf3a4ea93c70d9de42bbd6d269c0901abab6c46e677268d0d19234d  z01r-usb-gadget.initd
+65ea8b6d0c9629665e9ba517dbaca60763152a3a0aa8c78215ad46a3a1d002e3f54fc9838dd80be5e9408512db4d17827d42d499cb23187479d5e2d4b0e99586  z01r-usb-gadget.initd
+185630d8538b06ee1c7aa2da472b025876f4fff5e52f9a57124df21ac585cfa060954b14203f336c8b07db78570cb5efdbe749583fda7df82db11b1653cba935  z01r-usb-gadget
+52ae7e2a587a91f0de10ee3c9af78ffbfc70742462eb36a4356231741b0db16ef946cc0f9ff79f4deefb8859ea6961f89020c085eadadf22c7170621de40b602  z01r-usb-gadget.service
+8996a6166759e951a74220a5580f70cc0d2b01a78882ccc0019d54e263224c31580ca836b3e13295f90ed0aeed21b18fd2cf7af515971286c381df1b4f854654  90-z01r-acm.rules
 7b6747e61e13ef681cf38b2225c72a384c0d578f6a482bd9d9ef8596da2f120795a05898ce9d1a9366210ca38228a5b572f2cc9f19fab872cb06e1b722d9f65c  z01r-usb-console
 93e3ade949eaf3fa6c231351c414f5016b7f28b3e652a31136c2b7be462599ab2975e70ec15733b5c24b01727ea90fa5134205d99105c5eef6164bc0188cbe88  z01r-usb-policy
 73c79130f6a072ea7761fa2c123a33a34eef99187049d0eb12805c364c467ac373bbe95fff2cd4525ccfcb40add295100015665e933db366b5896551a59adcc0  z01r-usb-commit-hook
@@ -184,7 +206,7 @@ d34a58b0a26c7d6bfe31bf27d2dbc194a75dc031d360e8a22c63e1fa9bff3d6dc5f6d045ded056f2
 e5933804e94c2b84839036f5ac46f0f75755e29d3fc63c1ad0a87c8dc3ab9a443afaab1bf493f9544943046a1058ccd6359fe0463c0a6a6cbc1ec5648d1ec092  z01r-wifi-wait.initd
 9745084790783131c3161c099bc4e01fe48020a17fc428ef07bc6688ce59b98ca210e3443dc1fc4aea73488b7b9e4251f3a88f870a7ebc9725f2b878c3e3e276  z01r-wifi-wait
 bd81e0f973f3ea5bd3c029fdb4d77207e7f41412e5d71e1da30b5cb9232b6ef90d9cce53abb8d1251c34c5487ed6c8eff2b7a6dc92a530fb1c463b40257f63ca  z01r-wifi-wait.service
-48477fed26e4ac099be0ff709f8b75cf324aeb2a7a87206c87bf9d2304b12a70f01d21ed0eb7032c24113f8ebcde989b3233a9bc805877bde2fc63e6d1794899  75-z01r.preset
+8c6c05c3ae29194e413aa82aef8921120be792b19572875bffe1d2ce8398dc0a1bba4ec77b35f0bd6eb824729eac717dfc96c61558ad346284cd4b3517399831  75-z01r.preset
 ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d761581a9aed3b28d086988790479a49685b971383f1ac919c5d0f  z01r-wifi-factory-mac
 537a7fcd413ee9fd98bca1d03cdbf0c8ea8b19bb48666f76c11e131ca34b21fc4606f9a0206bfe3bf6c080491c502be160d049df6728af7f58f2f24c75bb435b  85-z01r-factory-mac.rules
 4bdae6b526fd2522cd8cc6ba4645d445de244f3c9dd14cd577feaa03ec8e3958612fa4b56a2b43b0a9be7224431f01b5a9e511cf1b2ecac458be371d688640de  20-factory-wifi-mac.conf

@@ -1,25 +1,45 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r-sensors
 pkgver=1
-pkgrel=4
+pkgrel=5
 pkgdesc="ZenFone 5Z Snapdragon Sensor Core runtime"
 url="https://github.com/linux-msm/hexagonrpc"
 arch="aarch64"
 license="MIT"
 options="!archcheck !check"
-depends="hexagonrpcd libssc msm-firmware-loader-openrc cmd:findmnt iio-sensor-proxy iio-sensor-proxy-openrc"
-source="z01r-sensors.initd z01r-sensors-prepare z01r-optical-read"
+depends="hexagonrpcd libssc msm-firmware-loader cmd:findmnt iio-sensor-proxy"
+subpackages="$pkgname-openrc $pkgname-systemd"
+source="z01r-sensors.initd z01r-sensors-prepare z01r-optical-read z01r-ssc-wait
+	90-z01r-sdsp.conf 90-z01r-iio.conf"
 
 package() {
 	install -Dm755 "$srcdir/z01r-sensors.initd" "$pkgdir/etc/init.d/z01r-sensors"
 	install -Dm755 "$srcdir/z01r-sensors-prepare" "$pkgdir/usr/libexec/z01r-sensors-prepare"
 	install -Dm755 "$srcdir/z01r-optical-read" "$pkgdir/usr/bin/z01r-optical-read"
-	mkdir -p "$pkgdir/etc/runlevels/default"
-	ln -s /etc/init.d/z01r-sensors "$pkgdir/etc/runlevels/default/z01r-sensors"
+	install -Dm755 "$srcdir/z01r-ssc-wait" -t "$pkgdir/usr/libexec"
+	install -Dm644 "$srcdir/90-z01r-sdsp.conf" \
+		"$pkgdir/usr/lib/systemd/system/hexagonrpcd-sdsp.service.d/90-z01r.conf"
+	install -Dm644 "$srcdir/90-z01r-iio.conf" \
+		"$pkgdir/usr/lib/systemd/system/iio-sensor-proxy.service.d/90-z01r.conf"
+}
+
+openrc() {
+	default_openrc
+	depends="msm-firmware-loader-openrc iio-sensor-proxy-openrc"
+	mkdir -p "$subpkgdir/etc/runlevels/default"
+	ln -s /etc/init.d/z01r-sensors "$subpkgdir/etc/runlevels/default/z01r-sensors"
+}
+
+systemd() {
+	default_systemd
+	depends="$pkgname=$pkgver-r$pkgrel msm-firmware-loader-systemd hexagonrpcd-systemd iio-sensor-proxy-systemd"
 }
 
 sha512sums="
-637851a69434ae733db1e32b606eb9d45222e50cc6ede19dd9e42868fa52313c84bb5b6c19da9b032adb0172fcaa34a517192e5399ea1791d77d89e5c705d4aa  z01r-sensors.initd
+dbdef7b2399947b7f5e95626afaf7b81b059ad5a66a95b1ec27464e48f16fddb54a7abcc0418749b5ee6bf6a80748e459ddb955f6afd4caac3fab96db322b239  z01r-sensors.initd
 6972552ff1fd8b972017eba82dbaf8fdaa8ba233e72900e92ffe733823e7b4ea7f2efebf2fafb022ebc6d5186f4c4307509beca1f968d955ff29e3a40af3c538  z01r-sensors-prepare
 124e1f2ba6ece40993638db7c8fa8a9ce735b35005a5764a3bf2ec678c69473cbecc7c37fcffe5d4159d6a762ccca4eaf8148538d88dbb9a7897c62486d63e8b  z01r-optical-read
+9fcf6c25c0cb545b5937cb1dffe3f8237382babee39aaf47d72c6173cfa433013d36c471616b3e3603e76d78290eee606daeac0583cb1b5b325c03e662074d28  z01r-ssc-wait
+2f2946cf2591452ac5aa1594f880193e1dd58a4dd50f570b5a83e196f8ad6db250dabf4acb8b807b3bbfc502387975b45e6677385eeb8270855a0c732bcda446  90-z01r-sdsp.conf
+ff97a2cda9993ca98c64df380c2fcc0cd5944937c94185fa66376e99a3bd422b27f3f00fa1c95c8a61a0dc58ebb0af4a8aaea1a516570e9093cd16390ce0b474  90-z01r-iio.conf
 "
