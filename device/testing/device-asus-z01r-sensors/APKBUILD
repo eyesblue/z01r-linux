@@ -32,7 +32,7 @@ openrc() {
 
 systemd() {
 	default_systemd
-	depends="$pkgname=$pkgver-r$pkgrel msm-firmware-loader-systemd hexagonrpcd-systemd iio-sensor-proxy-systemd"
+	depends="$pkgname=$pkgver-r$pkgrel msm-firmware-loader-systemd hexagonrpcd=0.4.0-r3 hexagonrpcd-systemd=0.4.0-r3 iio-sensor-proxy=3.9-r2 iio-sensor-proxy-systemd=3.9-r2 libssc=0.4.4-r0"
 }
 
 sha512sums="
@@ -40,6 +40,6 @@ dbdef7b2399947b7f5e95626afaf7b81b059ad5a66a95b1ec27464e48f16fddb54a7abcc0418749b
 6972552ff1fd8b972017eba82dbaf8fdaa8ba233e72900e92ffe733823e7b4ea7f2efebf2fafb022ebc6d5186f4c4307509beca1f968d955ff29e3a40af3c538  z01r-sensors-prepare
 124e1f2ba6ece40993638db7c8fa8a9ce735b35005a5764a3bf2ec678c69473cbecc7c37fcffe5d4159d6a762ccca4eaf8148538d88dbb9a7897c62486d63e8b  z01r-optical-read
 9fcf6c25c0cb545b5937cb1dffe3f8237382babee39aaf47d72c6173cfa433013d36c471616b3e3603e76d78290eee606daeac0583cb1b5b325c03e662074d28  z01r-ssc-wait
-2f2946cf2591452ac5aa1594f880193e1dd58a4dd50f570b5a83e196f8ad6db250dabf4acb8b807b3bbfc502387975b45e6677385eeb8270855a0c732bcda446  90-z01r-sdsp.conf
+ec11374a717a831b0ed0ea7bce1c7000edeb1b8aa02838a30870b6dfd694a8a798225e5c9b6e1216aad8c855a0a03caaa1c8562ebaab47bb9b6675a7ac0b6f94  90-z01r-sdsp.conf
 ff97a2cda9993ca98c64df380c2fcc0cd5944937c94185fa66376e99a3bd422b27f3f00fa1c95c8a61a0dc58ebb0af4a8aaea1a516570e9093cd16390ce0b474  90-z01r-iio.conf
 "
