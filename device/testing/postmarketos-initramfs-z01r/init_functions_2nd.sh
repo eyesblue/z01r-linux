@@ -117,14 +117,29 @@ unlock_root_partition() {
 
 # resize2fs, resize.f2fs, and xfs_growfs are too big
 resize_root_filesystem() {
-	local partition
+	local partition type root_device
+	local fsck_ok=yes
 
+	ext4_resize_device=""
 	find_root_partition partition
 	touch /etc/mtab # see https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=673323
-	check_filesystem "$partition"
+	check_filesystem "$partition" || fsck_ok=no
 	type="$(get_partition_type "$partition")"
 	case "$type" in
 		ext4)
+			if [ "$deviceinfo_codename" = "asus-z01r" ] &&
+				[ -n "$SUBPARTITION_LOOP" ] &&
+				[ "$SUBPARTITION_DEV" = "$(readlink -f /dev/disk/by-partlabel/userdata)" ]; then
+				root_device="$(readlink -f "$partition")"
+				if [ "$root_device" = "${SUBPARTITION_LOOP}p2" ]; then
+					if [ "$fsck_ok" = yes ]; then
+						ext4_resize_device="$root_device"
+					else
+						echo "WARNING: skipping ext4 resize after unsuccessful fsck ($partition)"
+					fi
+					return 0
+				fi
+			fi
 			echo "Resize 'ext4' root filesystem ($partition)"
 			modprobe ext4
 			resize2fs "$partition"
@@ -147,12 +162,25 @@ resize_root_filesystem() {
 }
 
 resize_filesystem_after_mount() {
-	mountpoint="$1"
+	local mountpoint="$1"
+	local type
 	type="$(get_mounted_filesystem_type "$mountpoint")"
 	case "$type" in
 		ext4)
-			# ext4 can do online resize on recent kernels, but we still do it offline
-			# for better compatibility with older kernels
+			[ -n "$ext4_resize_device" ] || return 0
+			# A clean ext4 can pass preen and still be refused by offline
+			# resize2fs if it was mounted after its last full check.
+			# Only grow the device we checked, once it is mounted read-write.
+			if ! awk -v target="$mountpoint" -v device="$ext4_resize_device" '
+				$2 == target && $1 == device && $4 ~ /(^|,)rw(,|$)/ { found = 1 }
+				END { exit !found }
+			' /proc/mounts; then
+				echo "WARNING: skipping ext4 resize: $ext4_resize_device is not mounted read-write at $mountpoint"
+				return 0
+			fi
+			echo "Resize 'ext4' root filesystem online ($ext4_resize_device)"
+			resize2fs "$ext4_resize_device" ||
+				echo "WARNING: ext4 root filesystem resize failed ($ext4_resize_device)"
 			;;
 		f2fs)
 			# f2fs does not support online resizing

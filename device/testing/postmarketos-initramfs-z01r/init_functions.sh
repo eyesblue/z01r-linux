@@ -559,6 +559,7 @@ check_filesystem() {
 	local partition=""
 	local status=""
 	local type=""
+	local ext_status=0
 
 	partition="$1"
 	type="$(get_partition_type "$partition")"
@@ -567,8 +568,8 @@ check_filesystem() {
 	case "$type" in
 		ext*)
 			echo "Auto-repair and check 'ext' filesystem ($partition)"
-			e2fsck -p "$partition"
-			if [ $? -ge 4 ]; then
+			e2fsck -p "$partition" || ext_status=$?
+			if [ "$ext_status" -ge 4 ]; then
 				status="fail"
 			fi
 			;;
@@ -605,6 +606,9 @@ check_filesystem() {
 	fi
 
 	splash_set_message "Loading"
+	# Even after the recovery prompt, only resize ext after an fsck that
+	# succeeded or repaired errors without requiring a reboot (0 or 1).
+	[ "$ext_status" -lt 2 ]
 }
 
 # $1: path
