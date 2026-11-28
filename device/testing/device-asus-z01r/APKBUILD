@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=19
+pkgrel=20
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -45,6 +45,7 @@ source="
 	ath10k.conf
 	deviceinfo
 	kernel-cmdline.conf
+	90-z01r-console-boot.conf
 	modules-initfs
 	z01r-modem.initd
 	z01r-modem
@@ -159,6 +160,7 @@ openrc() {
 
 systemd() {
 	default_systemd
+	install -Dm644 "$srcdir/90-z01r-console-boot.conf" -t "$subpkgdir/usr/lib/kernel-cmdline.d"
 	depends="
 		$pkgname=$pkgver-r$pkgrel
 		bash
@@ -194,6 +196,7 @@ fcf40d4a366cd41253aa8879a14702b02f93d1ad4afea7114689f63c354a57efba6c5842fc5ea4b7
 125d43bc8c7eacbb46fc2e013982b546e7893af2be4b3f645478318692531ab24fa1ddf10d0ffe79ac6f1204d2d84892ce307756c485c85e8b2cf9a9731659ad  ath10k.conf
 58a58e269bfc44b5802ccaec9ec9ad3006530eb019579741abbfe030503cf67b34a58933ab7ca478c0fa0b71672855c96e0ccdacce084247b7d562191d0c7ae5  deviceinfo
 963ccd9018217b3c255265eb459777e228eaec24fffcecf03fb35b9f4bfd02e74fdc8484b054e985cbb048cb06150cab3cedc328d1fcf17a4a91efc8803c580a  kernel-cmdline.conf
+8856eaf43ba4c13df36b6b2ca9df3a0e38b07f7775c342721ef5ba9c9ce11e3ab8afc0302f3e74a765b71421e6c74ea52347e42c050c40f0e3ca649a5e1ce697  90-z01r-console-boot.conf
 e9f627b4796d3296e52503ed69a6f23b11c1b20c74d2fa96b1bfe7c46c07f22967baadef168450a7823834c468df623df4e058b66b74556163f503ace9d6bed3  modules-initfs
 443191d75b93a1a3825078ff12fbbcb5c977f1adf2b32bf2e4ad4c287a86fdcd290c2ad0c5bb2a57fc2f86e2b648871b3c584ecf5a667d039fa2b05c85046091  z01r-modem.initd
 60da4f8a754376ce66fa85526825eff2bdeeee1175186b0b740fbdefad56071cd87378c43b2d50ac54ae4ea13db4a9956b62f028924bba4a99c873323de45362  z01r-modem
