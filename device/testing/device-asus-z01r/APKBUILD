@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=21
+pkgrel=22
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -59,6 +59,7 @@ source="
 	z01r-usb-gadget
 	z01r-usb-gadget.service
 	20-z01r-getty.conf
+	20-z01r-acm.conf
 	90-z01r-acm.rules
 	90-z01r-usb-dhcp.conf
 	z01r-usb-console
@@ -186,6 +187,8 @@ systemd() {
 	"
 	install -Dm644 "$srcdir/20-z01r-getty.conf" \
 		-t "$subpkgdir/usr/lib/systemd/system/getty@tty1.service.d"
+	install -Dm644 "$srcdir/20-z01r-acm.conf" \
+		-t "$subpkgdir/usr/lib/systemd/system/serial-getty@ttyGS0.service.d"
 	install -Dm644 "$srcdir/90-z01r-acm.rules" -t "$subpkgdir/usr/lib/udev/rules.d"
 	install -Dm644 "$srcdir/90-z01r-usb-dhcp.conf" \
 		"$subpkgdir/usr/lib/systemd/system/unudhcpd@usb0.service.d/90-z01r.conf"
@@ -210,6 +213,7 @@ d34a58b0a26c7d6bfe31bf27d2dbc194a75dc031d360e8a22c63e1fa9bff3d6dc5f6d045ded056f2
 185630d8538b06ee1c7aa2da472b025876f4fff5e52f9a57124df21ac585cfa060954b14203f336c8b07db78570cb5efdbe749583fda7df82db11b1653cba935  z01r-usb-gadget
 52ae7e2a587a91f0de10ee3c9af78ffbfc70742462eb36a4356231741b0db16ef946cc0f9ff79f4deefb8859ea6961f89020c085eadadf22c7170621de40b602  z01r-usb-gadget.service
 775bb60b6c199d1c7f32ee30833d70ce41b5868eb25ed0db3ee06337d015824f68be49cf9eac253fb9a3999372a2f13a5a168390d476bd6790d08da296d6ad9d  20-z01r-getty.conf
+d7700b9683671860c7140cccd32eadde8cd382b17b1f81ca408053f1c45fc598a9f7d0574fa4b5ed3565bc262b6cbd24d4f281d88fdcd36a2642e629934b81c6  20-z01r-acm.conf
 8996a6166759e951a74220a5580f70cc0d2b01a78882ccc0019d54e263224c31580ca836b3e13295f90ed0aeed21b18fd2cf7af515971286c381df1b4f854654  90-z01r-acm.rules
 709a83952752e00dcd50d437e303a41e70a907ccb3c4b1a31eaada7353f1194b1b397fd12ad34b67dac77cca0ea68363351cec672332584b9d8857e9be42bb04  90-z01r-usb-dhcp.conf
 7b6747e61e13ef681cf38b2225c72a384c0d578f6a482bd9d9ef8596da2f120795a05898ce9d1a9366210ca38228a5b572f2cc9f19fab872cb06e1b722d9f65c  z01r-usb-console
