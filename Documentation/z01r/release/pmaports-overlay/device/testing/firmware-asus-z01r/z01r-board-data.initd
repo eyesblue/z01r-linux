@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: MIT
+
+description="Prepare ASUS Z01R Wi-Fi board data, firmware metadata and MAC address"
+
+depend() {
+	need msm-firmware-loader
+	before udev
+}
+
+start() {
+	"/usr/libexec/z01r-board-data"
+}

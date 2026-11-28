@@ -1,0 +1,160 @@
+From 9408becede9c015e1128b50deff2d23875f27b8a Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 24 Nov 2026 05:31:52 +0000
+Subject: [PATCH 1/2] z01r: fix factory WLAN setup and boot-time GPU and IPA
+ diagnostics
+
+
+Select Z01R-specific WLAN metadata and accept a validated factory MAC
+from the board's runtime firmware directory. The A630 GMU already
+manages its power domains, so skip the legacy regulator lookups.
+Match the IPA v3.5.1 command TRE count to its effective ring size.
+
+---
+ .../boot/dts/qcom/sdm845-asus-zs620kl.dts     |  1 +
+ drivers/gpu/drm/msm/adreno/adreno_gpu.c       |  2 ++
+ drivers/gpu/drm/msm/msm_gpu.c                 | 22 ++++++------
+ drivers/gpu/drm/msm/msm_gpu.h                 |  1 +
+ drivers/net/ipa/data/ipa_data-v3.5.1.c        |  2 +-
+ drivers/net/wireless/ath/ath10k/core.c        | 34 ++++++++++++++++++-
+ 6 files changed, 50 insertions(+), 12 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+index 4af6859e236d31c91b72bcba91a5d49519c541ef..85e7716516ec054a52277435fa00ffb1a7e09ba2 100644
+--- a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
++++ b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+@@ -6524,6 +6524,7 @@ wifi@18800000 {
+ 			vdd-1.3-rfa-supply = <0x57>;
+ 			vdd-3.3-ch0-supply = <0x58>;
+ 			vdd-3.3-ch1-supply = <0x105>;
++			firmware-name = "asus-zs620kl";
+ 			qcom,ath10k-calibration-variant = "ASUS_Z01R";
+ 			qcom,snoc-host-cap-skip-quirk;
+ 		};
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.c b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
+index dadfe4c6943841b0f3b39d10931f5ae7afa4905a..8c356eaaaa4a68d130b57a41f7ea7f2da4310dbf 100644
+--- a/drivers/gpu/drm/msm/adreno/adreno_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
+@@ -1237,6 +1237,8 @@ int adreno_gpu_init(struct drm_device *drm, struct platform_device *pdev,
+ 	adreno_gpu_config.ioname = "kgsl_3d0_reg_memory";
+ 
+ 	adreno_gpu_config.nr_rings = nr_rings;
++	adreno_gpu_config.legacy_pwrrail =
++		config->info->family < ADRENO_6XX_GEN1;
+ 
+ 	ret = adreno_get_pwrlevels(dev, gpu);
+ 	if (ret)
+diff --git a/drivers/gpu/drm/msm/msm_gpu.c b/drivers/gpu/drm/msm/msm_gpu.c
+index 0c2c356362518808d2ca3d54d3b5ae58c2498f28..b9d89be64ff0d9ad0b203c6f88a383b655c95a7c 100644
+--- a/drivers/gpu/drm/msm/msm_gpu.c
++++ b/drivers/gpu/drm/msm/msm_gpu.c
+@@ -955,16 +955,18 @@ int msm_gpu_init(struct drm_device *drm, struct platform_device *pdev,
+ 	if (IS_ERR(gpu->ebi1_clk))
+ 		gpu->ebi1_clk = NULL;
+ 
+-	/* Acquire regulators: */
+-	gpu->gpu_reg = devm_regulator_get(&pdev->dev, "vdd");
+-	DBG("gpu_reg: %p", gpu->gpu_reg);
+-	if (IS_ERR(gpu->gpu_reg))
+-		gpu->gpu_reg = NULL;
+-
+-	gpu->gpu_cx = devm_regulator_get(&pdev->dev, "vddcx");
+-	DBG("gpu_cx: %p", gpu->gpu_cx);
+-	if (IS_ERR(gpu->gpu_cx))
+-		gpu->gpu_cx = NULL;
++	/* A6xx and later manage power through the GMU or its wrapper. */
++	if (config->legacy_pwrrail) {
++		gpu->gpu_reg = devm_regulator_get(&pdev->dev, "vdd");
++		DBG("gpu_reg: %p", gpu->gpu_reg);
++		if (IS_ERR(gpu->gpu_reg))
++			gpu->gpu_reg = NULL;
++
++		gpu->gpu_cx = devm_regulator_get(&pdev->dev, "vddcx");
++		DBG("gpu_cx: %p", gpu->gpu_cx);
++		if (IS_ERR(gpu->gpu_cx))
++			gpu->gpu_cx = NULL;
++	}
+ 
+ 	platform_set_drvdata(pdev, &gpu->adreno_smmu);
+ 
+diff --git a/drivers/gpu/drm/msm/msm_gpu.h b/drivers/gpu/drm/msm/msm_gpu.h
+index d27d54bdb7a71b1f821f01e267e30bdf305a6c66..e49e947826ae7dbe4e3f74af6bd202dc237a722b 100644
+--- a/drivers/gpu/drm/msm/msm_gpu.h
++++ b/drivers/gpu/drm/msm/msm_gpu.h
+@@ -30,6 +30,7 @@ struct msm_perfcntr_stream;
+ struct msm_gpu_config {
+ 	const char *ioname;
+ 	unsigned int nr_rings;
++	bool legacy_pwrrail;
+ };
+ 
+ /* So far, with hardware that I've seen to date, we can have:
+diff --git a/drivers/net/ipa/data/ipa_data-v3.5.1.c b/drivers/net/ipa/data/ipa_data-v3.5.1.c
+index 315e617a8eebecd3a00d1eeed4b978db2f2ba251..310660eeaa7b19668e4daba2b8223572181c8f57 100644
+--- a/drivers/net/ipa/data/ipa_data-v3.5.1.c
++++ b/drivers/net/ipa/data/ipa_data-v3.5.1.c
+@@ -62,7 +62,7 @@ static const struct ipa_gsi_endpoint_data ipa_gsi_endpoint_data[] = {
+ 		.endpoint_id	= 5,
+ 		.toward_ipa	= true,
+ 		.channel = {
+-			.tre_count	= 512,
++			.tre_count	= 256,
+ 			.event_count	= 256,
+ 			.tlv_count	= 20,
+ 		},
+diff --git a/drivers/net/wireless/ath/ath10k/core.c b/drivers/net/wireless/ath/ath10k/core.c
+index b3eff042b2d1c78a752f40a4def5ad180e98db84..2f20e9edbb0f862fe689f27192a1811026e1def0 100644
+--- a/drivers/net/wireless/ath/ath10k/core.c
++++ b/drivers/net/wireless/ath/ath10k/core.c
+@@ -969,6 +969,38 @@ static const struct firmware *ath10k_fetch_fw_file(struct ath10k *ar,
+ 	return fw;
+ }
+ 
++static void ath10k_core_get_mac_address(struct ath10k *ar)
++{
++	const struct firmware *fw;
++	char *name;
++	int ret;
++
++	if (!device_get_mac_address(ar->dev, ar->mac_addr))
++		return;
++
++	if (ar->hif.bus != ATH10K_BUS_SNOC || !ar->board_name)
++		return;
++
++	/* Some SNOC boards keep the factory address outside DT and nvmem.
++	 * Only accept a device-specific file for this fallback.
++	 */
++	name = kasprintf(GFP_KERNEL, "%s/%s/mac-address.bin",
++			 ar->hw_params.fw.dir, ar->board_name);
++	if (!name)
++		return;
++
++	ret = request_firmware_direct(&fw, name, ar->dev);
++	if (!ret) {
++		if (fw->size == ETH_ALEN && is_valid_ether_addr(fw->data))
++			ether_addr_copy(ar->mac_addr, fw->data);
++		else
++			ath10k_warn(ar, "invalid MAC address in %s\n", name);
++		release_firmware(fw);
++	}
++
++	kfree(name);
++}
++
+ static int ath10k_push_board_ext_data(struct ath10k *ar, const void *data,
+ 				      size_t data_len)
+ {
+@@ -3452,7 +3484,7 @@ static int ath10k_core_probe_fw(struct ath10k *ar)
+ 		ath10k_debug_print_board_info(ar);
+ 	}
+ 
+-	device_get_mac_address(ar->dev, ar->mac_addr);
++	ath10k_core_get_mac_address(ar);
+ 
+ 	ret = ath10k_core_init_firmware_features(ar);
+ 	if (ret) {
+-- 
+2.43.0
+
+

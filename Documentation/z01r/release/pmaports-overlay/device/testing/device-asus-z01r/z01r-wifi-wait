@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+
+ebegin() { printf '%s\n' "$1"; }
+eend() {
+	local status="$1"
+	shift
+	if [ "$#" -gt 0 ]; then
+		if [ "$status" -eq 0 ]; then printf '%s\n' "$1"; else printf '%s\n' "$1" >&2; fi
+	fi
+	return "$status"
+}
+ewarn() { printf '%s\n' "$1" >&2; }
+
+start() {
+	local iface onboard remaining=150
+
+	ebegin "Waiting for the Z01R wireless interface"
+	onboard=$(readlink -f /sys/bus/platform/devices/18800000.wifi) || { eend 1; return 1; }
+	while [ "$remaining" -gt 0 ]; do
+		for iface in /sys/class/net/*; do
+			if [ -e "$iface/device" ] && [ "$(readlink -f "$iface/device")" = "$onboard" ]; then
+				/usr/libexec/z01r-wifi-factory-mac "${iface##*/}" || { eend 1 "Factory Wi-Fi MAC unavailable or invalid"; return 1; }
+				eend 0 "${iface##*/} is ready"
+				return 0
+			fi
+		done
+		sleep 1
+		remaining=$((remaining - 1))
+	done
+
+	eend 1 "wireless interface did not appear within 150 seconds"
+	return 1
+}
+
+start

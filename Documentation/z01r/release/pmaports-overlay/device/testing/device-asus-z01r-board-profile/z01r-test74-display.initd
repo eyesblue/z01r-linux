@@ -1,0 +1,10 @@
+#!/sbin/openrc-run
+description="Keep test74 panel visible across console handoff"
+depend() {
+ need buffyboard
+ after udev-settle
+ before z01r-wifi-wait networkmanager
+}
+start() {
+	"/usr/libexec/z01r-console-display"
+}

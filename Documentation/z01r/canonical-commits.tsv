@@ -1,0 +1,120 @@
+5e1eef01434e73e7647cabc48c56336998ab6838	Saswata Bhattacharya	arm64: qcom: integrate Z01R initial support from MR !150
+120264ed7444e32abe07427028d7c0b30d6edab0	Codex	arm64: dts: retain verified Z01R board configuration on 7.4
+95062ffcbb32c405a70e67bf78d469ca78a04e49	Codex	power: port verified Z01R charging and VBUS protection to 7.4
+f0199d65e7ebf0549524bbe11742d25b3e0ef803	Codex	phy: retain Z01R ADC and USB board workarounds
+9fcb50f0a97d95b47520834bbcfde019e3a15e9b	Codex	power: retain Z01R fuel-gauge fail-closed notification handling
+f5d38fd19a7ca310271e3a4bf4fa5394f9885bcd	Codex	input: retain Z01R touchscreen shutdown handling
+20f6ed671a7bf7f4858f0a530c423f776eb9463d	Codex	wifi: retain WCN3990 quiet-mode workaround
+1e8bf5af033bd70b59adf90cbad7034cefe7e5c5	Codex	usb: typec: retain Z01R VBUS fault recovery notifier
+61c7f69c3b8f5de99a96e67fa2d591b24e399b60	Codex	drm/msm/dsi: retain clock-parent error propagation
+4e2b2b6b190a8443dad6e05011dfc1a620104fa0	Codex	drm/msm/dsi: stop transfer setup when runtime PM acquisition fails
+181920d68916ad0cd7e64d73cf0008d9a4e01b98	Codex	arm64: dts: correct Z01R VBUS current constraint units
+01833826718afb5a46198e8374e24965467f8d5d	Codex	usb: dwc3: retain serialized freezable glue role notifications
+22d2389e3fb09971cd30b15385a6dbfe2c938feb	Codex	usb: roles: retain callback unregister exclusion and lock ordering
+9da9aa3fcc15f78ec74361cd2dcec9fa101e36d7	Codex	usb: typec: drain timers around TCPM worker destruction
+9b2f13177f8527b570c46c3fab1b17e4e43d16ca	Codex	ASoC: wcd934x: retain capture clocks and micbias initialization
+5adb793954a32b848b92c0ab5a3f331a5349a1c3	Codex	ASoC: qdsp6: retain stream pointer reset during preparation
+1581ad19cda79a6a9e7aa088603cdb3113753533	Codex	power: smbx: preserve Z01R battery-current fallback during 7.4 port
+db77aefc69610b3de3d218467a28bfa7149f0092	Codex	net: qrtr: retry server announcements while endpoint HELLO is pending
+888965d5d7156ec8c43ccf2b8619f2ea9bef08d8	Codex	regulator: qcom-usb-vbus: prepare safety dependencies before publication
+cbd0962b13b45f5dcd90e68812b7eafb8673afdc	Codex	usb: typec: qcom: record GEN1 VBUS error context for diagnosis
+2056fadd9c8d8276cded94146581d0dc6d431ab7	Codex	usb: typec: qcom: leave autonomous Try.SNK disabled on GEN1
+782d0df99d0a4fbcaf94195c7d4df3b4c7b86d8d	Codex	arm64: dts: qcom: asus-zs620kl: prefer sink through TCPM
+2ea2c22559a9034b7194a4f36baf4e36e2f6aae9	Codex	Revert "arm64: dts: qcom: asus-zs620kl: prefer sink through TCPM"
+3c5c3a876e15426b31181eedb8fa7d1b5c1fd654	Codex	Revert "usb: typec: qcom: leave autonomous Try.SNK disabled on GEN1"
+a8b8f36ca8292cea97e784decb8e29bb7522928f	Codex	usb: typec: qcom: classify GEN1 VBUS detection status as diagnostic
+8951ad6253764f3f29a0f8c01ff56220615bb415	Codex	drm/msm/dpu: skip video flush wait while encoder is disabled
+1ce61e0271020c7017783e3404cdffbb58f143c3	Codex	arm64: dts: qcom: enable Z01R WCD9340 audio without foreign speaker link
+28d63c4bf516d3d96a3af38b48bd34b3a7721efd	Codex	slimbus: qcom-ngd: retain QMI readiness across duplicate up notifications
+317324ecc8f7820727023304e419f8f9fe156ebc	Codex	arm64: dts: qcom: add Z01R headphone link and factory MBHC thresholds
+5502b053244bc1529f9daa8283e804088075d997	Codex	ASoC: wcd934x: quiesce port IRQs before stopping SLIM streams
+11141e08baeb8b760a3001d97de4b7b9dbcdaaa6	Codex	arm64: dts: qcom: enable Z01R amplifier I2C bus for identification
+4da9f1ffa106fe64ce33617d794ba19dfe4a078d	Codex	ASoC: tfa98xx: add opt-in MTP copy protection for hardware tests
+107da6b0f3a6dc94c9ec1098179ac689243e0ebd	Codex	arm64: dts: qcom: describe verified Z01R TFA9874 codecs
+70125739872233af8fba3c34c83c7c2f7986bcbe	Codex	ASoC: tfa98xx: publish initialized state and join firmware callbacks on remove
+95f49ec62d5997954145893b7ae7b7b0d941e5d7	Codex	arm64: dts: qcom: connect Z01R dual TFA9874 to quaternary MI2S
+27c9ba1a728303632d1670f18d7dd8ad0cd833c5	Codex	ASoC: tfa98xx: allow MTP readback while blocking programming commands
+cc00f875d73cc59e10c89bd8508b273dea51dab0	Codex	ASoC: tfa98xx: release workqueue if firmware request cannot be queued
+8d57f8205dbcb7db24cc1ffae1eb7a418cb36ac5	Codex	ASoC: tfa98xx: unregister before firmware devres release and reuse card controls
+d0070dba6090b0e46728177593e48a50dce9d674	Codex	arm64: dts: qcom: distinguish Z01R left and right amplifier widgets
+bcfc1931c0c4ef4f6dd6f433d6d4a0c9792bfbfb	Codex	drm: trace Z01R first panel initialization and raw DSI FIFO status
+0971819f856aa85fdfc800c5188bbfc6cd1a9185	Codex	drm/msm/dsi: test starting video after panel preparation
+fdd5932a991a3c5de4e10a7a4d93df3cb06dedaf	Codex	Revert "drm/msm/dsi: test starting video after panel preparation"
+e2b886307a982c0ef055a140950cf1fbe735f7fb	Codex	clk: qcom: latch gated pixel configuration with the RCG running
+f11326f9118ee863e54ee33033e10c0fb7b7270c	Codex	clk: qcom: retain pixel parent-selection temporary
+a46c984e7506ad05a6ff7644db9aa7f6a0a992fe	Codex	drm/msm/dsi: test quiescing inherited traffic before PHY reset
+2518a313ace737fc22e44ebe2d91f0d6426e98ce	Codex	drm/msm/dpu: test stopping inherited scanout before MMU attachment
+9cd06cd491fcd71bd02406916e6ec119e54433cc	Codex	drm/msm/dpu: retain firmware scanout quiesce without diagnostic probes
+6e2d0604a92d8435d2aba8b19584d48c68f9fa28	Codex	mfd: wcd934x: keep MBHC conversion results and status uncached
+9a0f6f680ee75db9683511a592233fa2ce0040ba	Codex	arm64: dts: qcom: use ASUS Z01R headset ADC thresholds
+b10639cfb1770642a8463791a3640398f6d032b5	Codex	dt-bindings: power: supply: allow DCIN and charge-state interrupts together
+6fa9d9c403cab73f5995703eece94288795e8328	Codex	arm64: dts: qcom: pmi8998: retain DCIN and add charger state IRQ
+86fa6274f5dd7b43d82328e7a9d4b48d152ab10f	Codex	drm/msm/dsi: unwind runtime PM on link setup failures
+466d448a6e5cbe449f29384d5cc5520ba7c5459e	Codex	arm64: qcom: validate Z01R board and document protection bindings
+d183f469c442651eae6b5db272e2369b9e7eca96	Codex	arm64: dts: qcom: Z01R: describe UFS VCCQ2 on always-on S4
+5569e47563f6a2c429e54a644264c0c452f2c631	Codex	power: supply: pmi8998_fg: quiesce unused firmware BSOC interrupt
+522fa2c9018214cb5a6fb3d4bc144b3b8aa05a7f	Codex	drm/msm/dpu: test resetting inherited CTLs before MMU attach
+b8ff4d5e4c454741f29e35dd1c03f6844d127504	Codex	drm/msm/dpu: retain inherited CTL reset without diagnostic logs
+314e04c18a8a96e37c6eaf743834df18bc975087	Codex	regulator: qcom-usb-vbus: fail closed and retry charger resume
+87d1a9fef48ac4d05d9cc1caca5ff81e74f87076	Codex	ASoC: restore ASUS ZenFone 5Z internal speaker playback
+8061504e4e0e7a7e45630c8755eb46f07ed9d35d	Codex	iio: add direct optical reads for ASUS ZenFone 5Z
+dedd999169ddbe30a278a44f7ad2b712ad71c235	Codex	power: supply: qcom_smbx: restore upstream charger IRQ check
+9a2f0d97b1fd5c773dfea97d5828f9bb3b68306b	Codex	iio: z01r-optical: wait for fresh optical samples
+274c4d49a6ab5e5ba36e00de1778afba2bbfe917	Codex	regulator: qcom-usb-vbus: serialize connector recovery
+879d1431dbdc923e88854f69cae267f3de125d95	Codex	power: supply: qcom_smbx: pin charger state across board callbacks
+e5125b303ada54c8ddb935b71dba5e348ce1fe43	Codex	regulator: qcom-usb-vbus: keep monitoring sink after an OTG fault
+11789e7316567dd63861c0fef6a5c2291c04cfd9	Codex	drm/msm/dpu: scope firmware CTL reset to the ZenFone 5Z
+ce8480028a9c75428821adfdeb6bca07eb9b39eb	Codex	drm/panel: auo-h618dax01: restore LPM after failed backlight transfer
+b878d2b0b8d35645734710f6bb551379b74d6364	Codex	Revert "net: qrtr: retry server announcements while endpoint HELLO is pending"
+a0a16b6113bb7d15e88302738fac13ef7bf1f031	Joonhoe Kim	net: qrtr: announce local services again once our HELLO is sent
+04cb7723bbdd5c7e2801baf1870142a2b5273b71	Codex	ASoC: tfa98xx: keep IRQ lifetime within the component lifetime
+fee49b5ac0a2541d7d663406e790c885455ac00c	Codex	usb: typec: qcom: avoid diagnostic reads in the GEN1 IRQ
+98f85f7a1fce9db22fed40116e94d49c68a5c5b6	Codex	wifi: ath10k: restore the WCN3990 quiet-mode debug check
+1ab3c3f7ffdcc49a7180614e13ccbda083bc1f94	Codex	phy: qcom: qusb2: keep Z01R pin setup local to probe
+9c59a0d8d233903d305d23058d3ab8b10868fe96	Codex	slimbus: qcom-ngd: drain restart work before releasing the child
+0592879763b8f488945503a207e02ba743d3bd10	Codex	ASoC: wcd934x: update only the faulting SlimBus IRQ bit
+8b5d1fb244a7650a3f8955d998ff9694b1798e56	Codex	slimbus: qcom-ngd: keep bus available while removing clients
+62680eb9b5547c9af81aae9587b6ebab27399edb	Codex	mfd: wcd934x: power off after removing the codec children
+3ba30e39e90f04cbba5f56ce90870e4d6982f3bb	Codex	ASoC: wcd934x: tie the interface regmap to the codec
+e75062bdf654e29e064b56b7cb21de1796b761d4	Codex	slimbus: qcom-ngd: quiesce callbacks before removing the controller
+4a1a27eb7fe4c7dcefb3fa9e8a1ec790e39cb22d	Codex	ASoC: dapm: Clear route caches when detaching a context
+209640a2cd06055b939ecbd65e12dbdf27d1a56a	Codex	mfd: wcd934x: Release the regmap and IRQ chip on bus down
+24ae8ed6f49da0321e90b77e271693607330d099	Codex	mfd: wcd934x: Manage codec supplies across SlimBus probe failures
+d8d24a4abd81339e5f884b6b33eedf2b5f83ab0c	Codex	ASoC: qcom: sdm845: Reset headset and SlimBus setup on card bind
+fe53135f3e73bda8977f45cdfd6ec6fda75e6fcf	Codex	slimbus: qcom-ngd: Unregister only a registered bus
+a7b5d19ae7d017463fe1671855168ce7dad150c6	Codex	dt-bindings: input: Fix the Qualcomm SPMI haptics example
+a8a7fef620508d70619018c12893dac9d66df555	Codex	dt-bindings: Describe Z01R audio and optical devices
+c4ec119c58a704cc2c7832f591381f0cf14c7612	Codex	arm64: dts: qcom: z01r: Drop stale disabled DisplayPort endpoint link
+fdf9dbff46000c36fa57e385f57bd92206529f4b	Codex	dt-bindings: media: Restore the SDM845 BU64748 binding
+53c1ccd6397f442358a2793b80a3d4582f24a991	Codex	dmaengine: qcom: bam_dma: synchronize outstanding callbacks
+0c4bff36bd4e9ea6e3002dadeaccd82ef144455d	Codex	slimbus: qcom-ngd: release DMA buffers after stopping callbacks
+4b56177aa04856d566e6eca467def6febf41e44a	Codex	slimbus: qcom-ngd: serialize DSP down with DMA teardown
+916d47c5213112427b5078f5df2dd4dff077faac	Codex	z01r: balance DSI runtime PM and propagate codec setup errors
+2e308aa9ebcb7499053a18a86c915fe7c3a0ae31	Codex	mfd: wcd934x: use ordered SlimBus register writes for bring-up
+b75de1ba9087fea404f7a8519a288ea1835170da	Codex	drm/msm/dpu: instrument Z01R firmware handoff for RAM testing
+68f2e02fd2ae4a4c78caf1aad45c9a3852a92bef	Codex	Revert "drm/msm/dpu: instrument Z01R firmware handoff for RAM testing"
+29ce2046ff6fda5a94d535add0b6f841bf4e7cc1	Codex	drm/msm/dpu: recognize Z01R handoff with the OEM root compatible
+5bd6bae567337be980b47d49dbbd3f523915613a	Codex	drm/msm/dsi: drain queued error work before host power off
+b9fa2fcaac606ed25d854beda41d7ba07b97800f	Codex	drm/msm/dsi: instrument register writes during shutdown for RAM testing
+192be97303d5b491a68646724fdb4a9172c66384	Codex	Revert "drm/msm/dsi: instrument register writes during shutdown for RAM testing"
+e9eb103b323047e0feb1922b93d1fce28cbef274	Codex	drm/msm/dsi: quiesce IRQ before resetting the host on disable
+ca710fb316c17fb31a38f3ba431f397ee397e4e0	Codex	clk: qcom: keep SDM845 MDSS GDSC on for runtime isolation test
+806753a4d3a4622747413b4f8f4fef7d63d9e5cc	Codex	Revert "clk: qcom: keep SDM845 MDSS GDSC on for runtime isolation test"
+747d6ac8b40dd12486dffb9ca734c4fc03c43129	Codex	drm/msm/mdss: retain the SDM845 mdp1-mem idle vote for RAM testing
+59939aa7f8e8f9b2cdf5733fd99e92224875ed07	Codex	Revert "drm/msm/dsi: quiesce IRQ before resetting the host on disable"
+a5c6bcc790bcbb1f3fb72121f0300d40602797c2	Codex	Revert "drm/msm/dsi: drain queued error work before host power off"
+4735fb751207e648dde1e129d8f0632c6412e0c6	Codex	drm/msm/dsi: guard register reads with runtime PM
+dbac9ac904a6341fedc040cb8a0e9d2b45fb4fce	Codex	drm/msm/mdss: release interconnect paths and unwind resume votes
+aad057c3396da531eaadbf803f95615c7df33e32	Codex	drm/msm/dpu: reset pending firmware CTLs with timing disabled
+71911027deb67449c705f326686cc640577ffce6	Codex	drm/msm/dpu: retain the verified Z01R firmware timing check
+1690b1921c2b9c3786a735e54ca6d8cd7b2e94b0	Codex	drm/msm/dsi: cancel error work before shutting down the host
+282140152097c32687600fe1dbb64979cd8491ac	Codex	drm/msm/dsi: stop the bridge sequence on PHY setup failure
+c35002bcd17b3de7ee8d69b3f0bd7c36c4e97e40	Codex	spmi: pmic-arb: account for IRQs cleared without a mapping
+d1f9828c0a92378906eb528262392ab17dcad99e	Codex	power: qcom: update the Z01R workqueue and startup diagnostics
+9f664eeb28ee7ba3cc16d1dfb99acea4744f33d5	Codex	power: supply: qcom_smbx: bound Z01R battery startup grace
+6df8d6d8b347b3de4305134f7a8fdc168adc0595	Codex	ASoC: wcd934x: complete sidetone and SlimBus ADC routes
+8de40eaed3115fa9884aea0b77bdf64425f2bf08	Codex	ASoC: wcd934x: keep unverified TX11 capture route disabled
+9408becede9c015e1128b50deff2d23875f27b8a	Codex	z01r: fix factory WLAN setup and boot-time GPU and IPA diagnostics
+8942b7589ffa6336aca86b4686eef8e3fe0836ae	Codex	usb: gadget: preserve console request ownership through disconnect
+32a562aea251b6baf5dd8935fce26064f221e62b	Codex	usb: gadget: cancel pending I/O when disabling the serial console
+a2aa00a384b9ffa714c0c851d62efba1bff4129b	Codex	rpmsg: qcom: glink: replace downstream RX wakeup with author v2

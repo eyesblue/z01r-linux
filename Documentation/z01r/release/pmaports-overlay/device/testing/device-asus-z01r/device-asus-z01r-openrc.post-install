@@ -1,0 +1,70 @@
+#!/bin/sh
+
+conf=/etc/conf.d/chronyd
+
+if grep -q '^FAST_STARTUP=' "$conf" 2>/dev/null; then
+	sed -i 's/^FAST_STARTUP=.*/FAST_STARTUP=yes/' "$conf"
+else
+	printf '\n# Track chronyd in the foreground after large RTC corrections.\nFAST_STARTUP=yes\n' \
+		>> "$conf"
+fi
+
+# PM8998 denies AP writes to its RTC registers.  Do not let OpenRC replace a
+# restored/network-synchronised clock with the raw 1970-based hardware value,
+# or attempt a denied RTC write during shutdown.  z01r-persistent-time handles
+# the offline fallback and chronyd remains the network time authority.
+hwclock_conf=/etc/conf.d/hwclock
+for setting in clock_hctosys clock_systohc; do
+	if grep -q "^${setting}=" "$hwclock_conf" 2>/dev/null; then
+		sed -i "s/^${setting}=.*/${setting}=NO/" "$hwclock_conf"
+	else
+		printf '%s=NO\n' "$setting" >> "$hwclock_conf"
+	fi
+done
+
+# Old elogind builds need an /etc primary config to honour the device policy.
+# Stage the policy; never reload elogind or start a second power-key owner here.
+logind_conf=/etc/elogind/logind.conf
+if ! grep -qx 'HandlePowerKey=ignore' "$logind_conf" 2>/dev/null ||
+   ! grep -qx 'HandlePowerKeyLongPress=ignore' "$logind_conf" 2>/dev/null; then
+	mkdir -p /etc/elogind
+	printf '\n[Login]\nHandlePowerKey=ignore\nHandlePowerKeyLongPress=ignore\n' >> "$logind_conf"
+fi
+
+# Replace the old daemon-style wrapper; qbootctl is a one-shot command.
+if [ -L /etc/runlevels/default/qbootctl ] && \
+	[ "$(readlink /etc/runlevels/default/qbootctl)" = /etc/init.d/qbootctl ]; then
+	rm /etc/runlevels/default/qbootctl
+fi
+
+# Apply the device USB ownership policy without restarting live services.
+/usr/libexec/z01r-usb-policy || exit $?
+
+# Migrate only the known deployed factory-MAC policy. Preserve unknown local edits.
+wifi_service=/etc/init.d/z01r-wifi-wait
+wifi_shipped=/usr/share/z01r-wifi-wait/z01r-wifi-wait.initd
+if ! cmp -s "$wifi_service" "$wifi_shipped"; then
+	case "$(sha256sum "$wifi_service" | cut -d ' ' -f1)" in
+		4332151f61249e0192fc2eeccb2f71cd57c76db7aa3e883da66d0c8f9f8b69e2|db2042e6a3cefa7e08baa80330714ee895c42108911720428af0b8ba3b1a55e0)
+			mkdir -p /var/lib/z01r-wifi-wait
+			[ -e /var/lib/z01r-wifi-wait/pre-package12.initd ] || cp -p "$wifi_service" /var/lib/z01r-wifi-wait/pre-package12.initd
+			install -m755 "$wifi_shipped" "$wifi_service"
+			;;
+		*) echo "z01r-wifi: merge $wifi_shipped into $wifi_service" >&2; exit 1;;
+	esac
+fi
+if cmp -s "$wifi_service.apk-new" "$wifi_shipped"; then rm "$wifi_service.apk-new"; fi
+rule=/etc/udev/rules.d/85-z01r-factory-mac.rules
+rule_shipped=/usr/share/z01r-wifi-wait/85-z01r-factory-mac.rules
+if ! cmp -s "$rule" "$rule_shipped"; then
+	case "$(sha256sum "$rule" | cut -d ' ' -f1)" in
+		b5cc01e1fb24811557c4ef861c76c488fe4974ab6eea7d27f619e6897a245783|dd5b87666e94242e66dcd03e8910b2a2bc02475c8ce5b18f1fb06a3bf3b00458) install -m644 "$rule_shipped" "$rule";;
+		*) echo "z01r-wifi: merge $rule_shipped into $rule" >&2; exit 1;;
+	esac
+fi
+if cmp -s "$rule.apk-new" "$rule_shipped"; then rm "$rule.apk-new"; fi
+# Retire only our byte-identical unowned development helper after migration.
+legacy=/usr/local/sbin/z01r-wifi-factory-mac
+if [ -f "$legacy" ] && [ "$(sha256sum "$legacy" | cut -d ' ' -f1)" = 07a3960710ee1e9f4356c07ba260fb8b88639c56838475fa167c481003b20a04 ]; then
+	rm "$legacy"
+fi

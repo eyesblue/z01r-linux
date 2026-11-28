@@ -1,0 +1,11 @@
+#!/sbin/openrc-run
+description="Apply Z01R server recovery policy after the normal sysctl service"
+depend() {
+	need localmount sysctl
+	before z01r-watchdog-guard
+}
+start() {
+	sysctl -q -p /etc/sysctl.d/90-z01r-server-recovery.conf || return 1
+	[ "$(sysctl -n kernel.panic)" = 10 ] &&
+		[ "$(sysctl -n kernel.panic_on_oops)" = 1 ]
+}

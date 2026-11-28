@@ -1,0 +1,124 @@
+From 04cb7723bbdd5c7e2801baf1870142a2b5273b71 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sun, 22 Nov 2026 04:45:30 +0000
+Subject: [PATCH 7/7] ASoC: tfa98xx: keep IRQ lifetime within the component
+ lifetime
+
+I2C may probe before a card binds the component, and the card can unbind while I2C remains bound. Start the Linux IRQ after the ASoC workqueue is live, and disable it before draining and destroying that queue.
+
+diff --git a/sound/soc/codecs/tfa98xx-downstream/tfa98xx.c b/sound/soc/codecs/tfa98xx-downstream/tfa98xx.c
+index 64aeecc38d5c..cb0a1a2595a3 100644
+--- a/sound/soc/codecs/tfa98xx-downstream/tfa98xx.c
++++ b/sound/soc/codecs/tfa98xx-downstream/tfa98xx.c
+@@ -1759,6 +1759,8 @@ static int tfa98xx_probe(struct snd_soc_component *codec)
+ 		tfa98xx->tfa98xx_wq = NULL;
+ 		return ret;
+ 	}
++	if (tfa98xx->irq > 0)
++		enable_irq(tfa98xx->irq);
+ 	tfa98xx_add_widgets(tfa98xx);
+ 
+ 	dev_dbg(codec->dev, "tfa98xx codec registered (%s)", tfa98xx->fw.name);
+@@ -1773,14 +1775,15 @@ static void tfa98xx_remove(struct snd_soc_component *codec)
+ 	WRITE_ONCE(tfa98xx->removing, true);
+ 	wait_for_completion(&tfa98xx->fw_done);
+ 
+-	tfa98xx_interrupt_enable(tfa98xx, false);
++	if (tfa98xx->irq > 0)
++		disable_irq(tfa98xx->irq);
+ 	cancel_delayed_work_sync(&tfa98xx->interrupt_work);
+ 	cancel_delayed_work_sync(&tfa98xx->monitor_work);
+ 	cancel_delayed_work_sync(&tfa98xx->init_work);
+ 	cancel_delayed_work_sync(&tfa98xx->nmodeupdate_work);
+-
+-	if (tfa98xx->tfa98xx_wq)
+-		destroy_workqueue(tfa98xx->tfa98xx_wq);
++	tfa98xx_interrupt_enable(tfa98xx, false);
++	destroy_workqueue(tfa98xx->tfa98xx_wq);
++	tfa98xx->tfa98xx_wq = NULL;
+ }
+ 
+ static const struct snd_soc_component_driver soc_codec_dev_tfa98xx = {
+@@ -1866,7 +1869,6 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
+ 	struct snd_soc_dai_driver *dai;
+ 	struct tfa98xx *tfa98xx;
+ 	unsigned int reg;
+-	int irq_flags;
+ 	int ret;
+ 
+ 	dev_info(&i2c->dev, "addr=0x%x\n", i2c->addr);
+@@ -2014,33 +2016,28 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
+ 	if (ret)
+ 		return ret;
+ 
+-	ret = snd_soc_register_component(&i2c->dev, &soc_codec_dev_tfa98xx,
+-					      dai, ARRAY_SIZE(tfa98xx_dai));
+-	if (ret < 0) {
+-		dev_err(&i2c->dev, "Failed to register TFA98xx: %d\n", ret);
+-		return ret;
+-	}
+-
+ 	if (tfa98xx->irq_gpio &&
+ 	    !(tfa98xx->flags & TFA98XX_FLAG_SKIP_INTERRUPTS)) {
+-		/* register irq handler */
+-		irq_flags = IRQF_TRIGGER_FALLING | IRQF_ONESHOT;
+-		ret = devm_request_threaded_irq(&i2c->dev,
+-						gpiod_to_irq(tfa98xx->irq_gpio),
+-						NULL, tfa98xx_irq, irq_flags,
+-						"tfa98xx", tfa98xx);
+-		if (ret != 0) {
+-			dev_err(&i2c->dev, "Failed to request IRQ %d: %d\n",
+-				gpiod_to_irq(tfa98xx->irq_gpio), ret);
+-			snd_soc_unregister_component(&i2c->dev);
+-			return ret;
+-		}
++		tfa98xx->irq = gpiod_to_irq(tfa98xx->irq_gpio);
++		if (tfa98xx->irq < 0)
++			return tfa98xx->irq;
++
++		/* ASoC owns the workqueue, so keep IRQs off until its probe. */
++		ret = devm_request_threaded_irq(&i2c->dev, tfa98xx->irq,
++						NULL, tfa98xx_irq,
++						IRQF_TRIGGER_FALLING | IRQF_ONESHOT |
++						IRQF_NO_AUTOEN, "tfa98xx", tfa98xx);
++		if (ret)
++			return dev_err_probe(&i2c->dev, ret, "Failed to request interrupt\n");
+ 	} else {
+-		dev_dbg(&i2c->dev, "Skipping IRQ registration\n");
+-		/* disable feature support if gpio was invalid */
+ 		tfa98xx->flags |= TFA98XX_FLAG_SKIP_INTERRUPTS;
+ 	}
+ 
++	ret = snd_soc_register_component(&i2c->dev, &soc_codec_dev_tfa98xx,
++					 dai, ARRAY_SIZE(tfa98xx_dai));
++	if (ret)
++		return dev_err_probe(&i2c->dev, ret, "Failed to register component\n");
++
+ 	dev_info(&i2c->dev, "Probe completed successfully\n");
+ 
+ 	return 0;
+@@ -2052,9 +2049,6 @@ static void tfa98xx_i2c_remove(struct i2c_client *i2c)
+ {
+ 	struct tfa98xx *tfa98xx = i2c_get_clientdata(i2c);
+ 
+-	if (tfa98xx->irq_gpio &&
+-	    !(tfa98xx->flags & TFA98XX_FLAG_SKIP_INTERRUPTS))
+-		disable_irq(gpiod_to_irq(tfa98xx->irq_gpio));
+ 	/* Firmware creates devres after publication: quiesce before devres frees. */
+ 	WRITE_ONCE(tfa98xx->removing, true);
+ 	wait_for_completion(&tfa98xx->fw_done);
+diff --git a/sound/soc/codecs/tfa98xx-downstream/tfa98xx.h b/sound/soc/codecs/tfa98xx-downstream/tfa98xx.h
+index baa42f85a53b..503b66c65838 100644
+--- a/sound/soc/codecs/tfa98xx-downstream/tfa98xx.h
++++ b/sound/soc/codecs/tfa98xx-downstream/tfa98xx.h
+@@ -91,6 +91,7 @@ struct tfa98xx {
+ 
+ 	struct gpio_desc *reset_gpio;
+ 	struct gpio_desc *irq_gpio;
++	int irq;
+ 	struct list_head list;
+ 	struct tfa_device *tfa;
+ 	int vstep;
+-- 
+2.43.0
+

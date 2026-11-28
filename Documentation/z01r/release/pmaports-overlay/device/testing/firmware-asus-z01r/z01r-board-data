@@ -1,0 +1,107 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+
+ebegin() { printf '%s\n' "$1"; }
+eend() {
+	local status="$1"
+	shift
+	if [ "$#" -gt 0 ]; then
+		if [ "$status" -eq 0 ]; then printf '%s\n' "$1"; else printf '%s\n' "$1" >&2; fi
+	fi
+	return "$status"
+}
+ewarn() { printf '%s\n' "$1" >&2; }
+
+read_factory_mac() (
+	local uevent partition= directory hex remainder byte address=
+
+	# This service runs before udev creates the partition-label symlinks.
+	for uevent in /sys/class/block/*/uevent; do
+		grep -qx 'PARTNAME=factory' "$uevent" || continue
+		[ -z "$partition" ] || exit 1
+		partition=$(sed -n 's/^DEVNAME=//p' "$uevent") || exit 1
+		[ -n "$partition" ] || exit 1
+	done
+	[ -n "$partition" ] && [ -b "/dev/$partition" ] || exit 1
+
+	directory=$(mktemp -d /run/z01r-wifi-mac.XXXXXX) || exit 1
+	trap 'rmdir "$directory"' EXIT
+	mount -t ext4 -o ro,noload,nosuid,nodev,noexec \
+		"/dev/$partition" "$directory" || exit 1
+	trap 'umount "$directory" && rmdir "$directory"' EXIT
+	trap 'exit 1' HUP INT TERM
+
+	[ -f "$directory/wlan_mac.bin" ] || exit 1
+	[ "$(wc -c < "$directory/wlan_mac.bin")" -le 256 ] || exit 1
+	hex=$(sed -n 's/^Intf0MacAddress=\([0-9A-Fa-f]*\)\r\{0,1\}$/\1/p' \
+		"$directory/wlan_mac.bin") || exit 1
+	[ "${#hex}" -eq 12 ] || exit 1
+	case "$hex" in *[!0-9a-fA-F]*|000000000000) exit 1;; esac
+	# Reject multicast and locally administered addresses.
+	case "${hex#?}" in [048cC]*) ;; *) exit 1;; esac
+
+	while [ -n "$hex" ]; do
+		remainder=${hex#??}
+		byte=${hex%"$remainder"}
+		address="$address$(printf '\\0%03o' "$((0x$byte))")"
+		hex=$remainder
+	done
+	printf '%b' "$address"
+)
+
+start() {
+	ebegin "Preparing ASUS Z01R board data"
+	local target=/run/msm-firmware-loader/target
+	local peripheral_firmware="$target/qcom/sdm845/asus-zs620kl"
+	local output="$target/ath10k/WCN3990/hw1.0"
+	local platform="$output/asus-zs620kl"
+	local temp fw_hash
+	local paired_wlanmdsp_sha256=d1b6fe7ce5a23f8f5b3b5f65e24018bba7f0c87f290d84f66b9170d08c95ff02
+	# The generic loader derives a single prefix from the first firmware-name.
+	# The Wi-Fi node names its own metadata, so establish the peripheral prefix.
+	if [ ! -d "$peripheral_firmware" ] &&
+	   { ! mkdir -p "${peripheral_firmware%/*}" ||
+	     ! ln -s "$target" "$peripheral_firmware"; }; then
+		eend 1 "Unable to link the ASUS peripheral firmware directory"
+		return 1
+	fi
+	# Never substitute a generic board or modify the original firmware partition.
+	[ -r "$target/bdwlan.bin" ] || { eend 1 "Factory bdwlan.bin missing"; return 1; }
+	[ "$(stat -L -c %s "$target/bdwlan.bin")" = 19152 ] || {
+		eend 1 "Unexpected factory board-data size"; return 1;
+	}
+	temp=$(mktemp -d /run/z01r-board-data.XXXXXX) || return 1
+	if ! ath10k-bdencoder -c /usr/share/firmware-asus-z01r/board-2.json \
+		-o "$temp/board-2.bin" >"$temp/encoder.log" || ! mkdir -p "$platform" || \
+		! mv "$temp/board-2.bin" "$output/board-2.bin"; then
+		[ ! -f "$temp/encoder.log" ] || cat "$temp/encoder.log" >&2
+		rm -rf "$temp"
+		eend 1
+		return 1
+	fi
+	rm -f "$temp/encoder.log"
+	# The original WLAN.HL.2.0-01829 blob reports one survey event per
+	# channel. Only pair its verified build with the corresponding metadata.
+	fw_hash=$(sha256sum "$target/wlanmdsp.mbn" 2>/dev/null) || fw_hash=
+	if [ "${fw_hash%% *}" = "$paired_wlanmdsp_sha256" ]; then
+		if ! cp /usr/share/firmware-asus-z01r/firmware-5.bin "$temp/firmware-5.bin" ||
+		   ! mv "$temp/firmware-5.bin" "$platform/firmware-5.bin"; then
+			ewarn "Unable to stage matching Wi-Fi firmware metadata"
+			rm -f "$temp/firmware-5.bin" "$platform/firmware-5.bin"
+		fi
+	else
+		rm -f "$platform/firmware-5.bin"
+	fi
+
+	# Stage only the six validated factory bytes in the runtime firmware
+	# directory. The existing Wi-Fi service remains a fallback on older kernels.
+	if ! (umask 077; read_factory_mac > "$temp/mac-address.bin") ||
+	   ! mv "$temp/mac-address.bin" "$platform/mac-address.bin"; then
+		ewarn "Unable to stage factory Wi-Fi MAC for driver probe"
+		rm -f "$temp/mac-address.bin" "$platform/mac-address.bin"
+	fi
+	rmdir "$temp"
+	eend 0
+}
+
+start

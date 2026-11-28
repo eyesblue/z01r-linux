@@ -1,0 +1,38 @@
+# Reference: <https://nura.eco/deviceinfo>
+# Please use double quotes only. You can source this file in shell
+# scripts.
+
+deviceinfo_format_version="0"
+deviceinfo_name="ASUS ZenFone 5Z"
+deviceinfo_manufacturer="ASUS"
+deviceinfo_codename="asus-z01r"
+deviceinfo_usb_idVendor="0x18d1"
+deviceinfo_usb_idProduct="0x4ee7"
+deviceinfo_usb_network_function="ecm.usb0"
+deviceinfo_year="2018"
+deviceinfo_dtb="qcom/sdm845-asus-zs620kl"
+deviceinfo_append_dtb="true"
+deviceinfo_arch="aarch64"
+
+# Device related
+deviceinfo_chassis="handset"
+deviceinfo_drm="true"
+deviceinfo_getty="ttyMSM0;115200"
+deviceinfo_zram_swap_algo="lzo-rle"
+
+# Bootloader related
+deviceinfo_flash_method="fastboot"
+# Standard fastboot targets are boot and userdata.
+# boot-deploy appends the running Android A/B slot suffix itself.
+deviceinfo_flash_kernel_on_update="true"
+# userdata exceeds the bootloader transfer buffer; use Android sparse images.
+deviceinfo_flash_sparse="true"
+deviceinfo_generate_bootimg="true"
+deviceinfo_flash_pagesize="4096"
+deviceinfo_flash_offset_base="0x00000000"
+deviceinfo_flash_offset_kernel="0x00008000"
+deviceinfo_flash_offset_ramdisk="0x01000000"
+deviceinfo_flash_offset_second="0x00000000"
+deviceinfo_flash_offset_tags="0x00000100"
+deviceinfo_rootfs_image_sector_size="4096"
+deviceinfo_dtb_second="false"

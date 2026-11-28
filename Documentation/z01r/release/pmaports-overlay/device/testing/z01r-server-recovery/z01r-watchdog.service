@@ -1,0 +1,12 @@
+[Unit]
+Description=ASUS Z01R guarded Qualcomm hardware watchdog
+After=systemd-sysctl.service
+ConditionPathExists=/dev/watchdog0
+
+[Service]
+Type=exec
+ExecStartPre=/usr/libexec/z01r-watchdog-device
+ExecStart=/bin/busybox watchdog -F -t 5 -T 30 /dev/watchdog0
+
+[Install]
+WantedBy=multi-user.target

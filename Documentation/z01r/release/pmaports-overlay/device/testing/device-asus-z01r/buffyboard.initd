@@ -1,0 +1,11 @@
+#!/sbin/openrc-run
+
+description="Framebuffer on-screen keyboard for the console UI"
+command="/usr/bin/buffyboard"
+command_background="yes"
+pidfile="/run/buffyboard.pid"
+
+depend() {
+	need dev localmount
+	after modules
+}

@@ -1,0 +1,23 @@
+#!/bin/sh
+
+eerror() { printf "%s\n" "$1" >&2; }
+
+start() {
+	local node=/sys/class/watchdog/watchdog0
+	local major minor actual
+	[ -c /dev/watchdog0 ] && [ -r "$node/dev" ] || {
+		eerror "Hardware watchdog0 is unavailable"; return 1;
+	}
+	tr '\000' '\n' < "$node/device/of_node/compatible" |
+		grep -qx 'qcom,kpss-wdt' || {
+		eerror "watchdog0 is not Qualcomm KPSS hardware"; return 1;
+	}
+	[ -L "$node/device/driver" ] || return 1
+	set -- $(stat -c '%t %T' /dev/watchdog0)
+	[ "$#" = 2 ] || return 1
+	major=$1; minor=$2
+	actual=$(printf '%d:%d' "0x$major" "0x$minor") || return 1
+	[ "$actual" = "$(cat "$node/dev")" ] || return 1
+}
+
+start

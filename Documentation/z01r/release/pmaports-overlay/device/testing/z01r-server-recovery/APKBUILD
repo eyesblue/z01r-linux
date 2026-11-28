@@ -1,0 +1,50 @@
+maintainer="eyesblue <kinofeyesblue@gmail.com>"
+pkgname=z01r-server-recovery
+pkgver=2
+pkgrel=3
+pkgdesc="ASUS Z01R OpenRC server recovery policy"
+url="https://nura.eco"
+arch="noarch"
+license="MIT"
+depends="busybox busybox-openrc openrc sleep-inhibitor sleep-inhibitor-openrc"
+options="!check !archcheck"
+subpackages="$pkgname-systemd"
+install="$pkgname.post-install $pkgname.post-upgrade $pkgname.pre-deinstall"
+source="
+	watchdog.conf
+	90-z01r-server-recovery.conf
+	z01r-watchdog-guard.initd
+	z01r-watchdog-device
+	z01r-watchdog.service
+	z01r-server-policy.initd
+	setup.sh
+	restore.sh
+	"
+package() {
+	install -Dm644 "$srcdir/watchdog.conf" "$pkgdir/usr/share/z01r-server-recovery/watchdog.conf"
+	install -Dm644 "$srcdir/90-z01r-server-recovery.conf" "$pkgdir/usr/share/z01r-server-recovery/90-z01r-server-recovery.conf"
+	install -Dm755 "$srcdir/z01r-watchdog-guard.initd" "$pkgdir/etc/init.d/z01r-watchdog-guard"
+	install -Dm755 "$srcdir/z01r-server-policy.initd" "$pkgdir/etc/init.d/z01r-server-policy"
+	install -Dm755 "$srcdir/setup.sh" "$pkgdir/usr/sbin/z01r-server-recovery-setup"
+	install -Dm755 "$srcdir/restore.sh" "$pkgdir/usr/sbin/z01r-server-recovery-restore"
+	install -Dm755 "$srcdir/z01r-watchdog-device" -t "$pkgdir/usr/libexec"
+}
+
+systemd() {
+	pkgdesc="ASUS Z01R systemd recovery policy and hardware watchdog"
+	depends="systemd busybox"
+	install -Dm755 "$srcdir/z01r-watchdog-device" -t "$subpkgdir/usr/libexec"
+	install -Dm644 "$srcdir/z01r-watchdog.service" -t "$subpkgdir/usr/lib/systemd/system"
+	install -Dm644 "$srcdir/90-z01r-server-recovery.conf" -t "$subpkgdir/usr/lib/sysctl.d"
+}
+
+sha512sums="
+084e43f6e87771a9943b7b0c29a29eadf4abb66d19c712566132aa21dbffb10bef69b5c81f2c42d2ccd02f05465144672ca2fc01a6eed349a25d9d9cdd41fa95  watchdog.conf
+ee2621196200afcab092f2539a95ae3616a4ff08bad2b3702f644042d4baaf0b546d546719a94cf88e4522b563d5216eca634c02390177fa70daf558ca6e8b2d  90-z01r-server-recovery.conf
+8615923a5645f0994c9f96d5afcc37c4b7f0d7f255f94ac1933f4f89f16fa187b9fc644474f9376df43ef87f1bf3931cce3ed4c7f1c45248229543b0f897ad68  z01r-watchdog-guard.initd
+cad2d3e5a20870f68913eb1bcc9088d5ede7acbc16a037f0053f0e0da0d73098165a817edf38894201d9cea1673f136b3f27868b3b6831d65e96d39159e2c434  z01r-watchdog-device
+930e1324f1becf652234579c0953cadfd3d1c5cc85478b90f3d61156be4759342ab928fdcf3d5c7a1b65ba3b9c01f4c4d5a0074aaa393e4ec74a60ee43d25fd4  z01r-watchdog.service
+ae9a05b2b5fd5ba1c7d526ee6176de147ed866d9d15483f336fed042bf8941b84806ab1b20d4074de97fcf9a978625181af99afa752182dc6913b60d1736b1e5  z01r-server-policy.initd
+b3f93ae0d270d01ffe66e2135ac5446805a3b06026904cabe2d994817464763c7afff78349a199460962086d94317e3f0f7547e804b7b1af1d7ae2ae3590cfbc  setup.sh
+20998b09b4982b5a13a7670c7aab27e3c74b06bb968109d7c0d6307b04b5a41bc8d792c35f07a10c2f93e2946467f45dca1897feeee5b95b2e8f46e2960b4acd  restore.sh
+"

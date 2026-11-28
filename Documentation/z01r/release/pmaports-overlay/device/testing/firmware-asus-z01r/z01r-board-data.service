@@ -1,0 +1,14 @@
+[Unit]
+Description=Prepare ASUS Z01R factory Wi-Fi board data
+DefaultDependencies=no
+Requires=msm-firmware-loader.service
+After=msm-firmware-loader.service
+Before=systemd-udevd.service systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/z01r-board-data
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

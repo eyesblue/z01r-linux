@@ -1,0 +1,26 @@
+#!/bin/sh
+# Print the optical sensor values exposed by the IIO driver.
+set -eu
+
+found=0
+for device in /sys/bus/iio/devices/iio:device*; do
+	[ -r "$device/name" ] || continue
+	name=$(cat "$device/name")
+	case "$name" in
+		cm36656|tcs3400) ;;
+		*) continue ;;
+	esac
+
+	printf '%s\n' "$name"
+	for channel in "$device"/*_raw; do
+		[ -r "$channel" ] || continue
+		value=$(cat "$channel")
+		printf '  %s=%s\n' "${channel##*/}" "$value"
+		found=1
+	done
+done
+
+if [ "$found" -eq 0 ]; then
+	echo "No ZenFone 5Z optical IIO channels are available on this boot." >&2
+	exit 1
+fi

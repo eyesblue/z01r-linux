@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+
+description="Start ZenFone 5Z modem remoteproc before Wi-Fi"
+
+depend() {
+	need dev localmount rmtfs tqftpserv z01r-board-data
+	after modules
+	before networkmanager
+}
+
+start() {
+	"/usr/libexec/z01r-modem"
+}

@@ -1,0 +1,16 @@
+/usr/lib/firmware/qcom/a630_sqe.fw.zst
+/usr/lib/firmware/qcom/a630_gmu.bin.zst
+# Factory ZAP stays on the device; include it only when rebuilding there.
+/run/msm-firmware-loader/mnt/vendor_a/firmware/a630_zap.mdt:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.mbn!optional
+/run/msm-firmware-loader/mnt/vendor_a/firmware/a630_zap.b00:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.b00!optional
+/run/msm-firmware-loader/mnt/vendor_a/firmware/a630_zap.b01:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.b01!optional
+/run/msm-firmware-loader/mnt/vendor_a/firmware/a630_zap.b02:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.b02!optional
+/run/msm-firmware-loader/mnt/vendor_b/firmware/a630_zap.mdt:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.mbn!optional
+/run/msm-firmware-loader/mnt/vendor_b/firmware/a630_zap.b00:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.b00!optional
+/run/msm-firmware-loader/mnt/vendor_b/firmware/a630_zap.b01:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.b01!optional
+/run/msm-firmware-loader/mnt/vendor_b/firmware/a630_zap.b02:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.b02!optional
+# Private pmbootstrap build input. pmbootstrap excludes the chroot home directory from the image.
+/home/.z01r-mkinitfs-zap/a630_zap.mdt:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.mbn!optional
+/home/.z01r-mkinitfs-zap/a630_zap.b00:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.b00!optional
+/home/.z01r-mkinitfs-zap/a630_zap.b01:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.b01!optional
+/home/.z01r-mkinitfs-zap/a630_zap.b02:/usr/lib/firmware/qcom/sdm845/asus-zs620kl/a630_zap.b02!optional

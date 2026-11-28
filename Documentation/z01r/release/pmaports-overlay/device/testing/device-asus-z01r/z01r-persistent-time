@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+
+time_dir="/var/lib/z01r-persistent-time"
+time_file="$time_dir/last-time"
+minimum_time=1704067200
+
+start() {
+	local saved now
+
+	[ -r "$time_file" ] || return 0
+	saved="$(cat "$time_file" 2>/dev/null)"
+	case "$saved" in
+		''|*[!0-9]*) return 0 ;;
+	esac
+
+	now="$(date +%s)"
+	if [ "$saved" -ge "$minimum_time" ] && [ "$saved" -gt "$now" ]; then
+		date -u -s "@$saved" >/dev/null
+	fi
+}
+
+stop() {
+	local now tmp
+
+	now="$(date +%s)"
+	[ "$now" -ge "$minimum_time" ] || return 0
+
+	install -d -m 0755 "$time_dir" || return 1
+	tmp="$time_file.new"
+	printf '%s\n' "$now" > "$tmp" && chmod 0644 "$tmp" && mv "$tmp" "$time_file"
+}
+
+case "$1" in
+	start) start ;;
+	stop) stop ;;
+	*) exit 2 ;;
+esac

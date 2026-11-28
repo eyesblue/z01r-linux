@@ -1,0 +1,4 @@
+# The gadget must exist before DHCP binds its socket to usb0.
+rc_need="z01r-usb-gadget"
+UNUDHCPD_SERVER="172.16.42.1"
+UNUDHCPD_CLIENT="172.16.42.2"

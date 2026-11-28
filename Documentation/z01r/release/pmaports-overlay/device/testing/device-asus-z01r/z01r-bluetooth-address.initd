@@ -1,0 +1,58 @@
+#!/sbin/openrc-run
+
+description="Configure ZenFone 5Z Bluetooth address from persist"
+
+persist_device="/dev/disk/by-partlabel/persist"
+nv_file="bluetooth/.bt_nv.bin"
+
+depend() {
+	need bluetooth
+	after localmount tqftpserv
+}
+
+start() {
+	local hci index target= config info onboard controller persist_mount header hex btaddr result=1 size
+	onboard=$(readlink -f /sys/bus/platform/devices/898000.serial) || return 0
+
+	# Do not assume an HCI index survives public-address configuration. Find an
+	# eligible controller from sysfs, configure it once, then make no further
+	# index-specific calls.
+	for hci in /sys/class/bluetooth/hci[0-9]*; do
+		[ -e "$hci/device" ] || continue
+		controller=$(readlink -f "$hci/device") || continue
+		case "$controller" in "$onboard"/*) ;; *) continue ;; esac
+		index="${hci##*hci}"
+		config="$(btmgmt -i "$index" config 2>/dev/null)" || continue
+		info="$(btmgmt -i "$index" info 2>/dev/null)" || continue
+		echo "$config" | grep -qi 'unconfigured' || continue
+		echo "$config" | grep -qi 'public-address' || continue
+		echo "$info" | grep -qiE '^[[:space:]]*current settings:.*powered' && continue
+		target="$index"
+		break
+	done
+	[ -n "$target" ] || return 0
+	unset config info
+
+	[ -b "$persist_device" ] || return 0
+	persist_mount=$(mktemp -d /run/z01r-persist.XXXXXX) || return 1
+	if ! mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$persist_device" "$persist_mount"; then
+		rmdir "$persist_mount"
+		return 1
+	fi
+
+	# The factory record is exactly 01 00 06 followed by the six address bytes.
+	# Keep every byte in shell variables only; never log it or write it to disk.
+	size="$(wc -c 2>/dev/null < "$persist_mount/$nv_file")" || size=0
+	if [ "$size" -eq 9 ]; then
+		header="$(od -An -N3 -tx1 "$persist_mount/$nv_file" | tr -d '[:space:]')"
+		hex="$(od -An -j3 -N6 -tx1 "$persist_mount/$nv_file" | tr -d '[:space:]')"
+		case "$header:$hex" in
+			010006:[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
+				btaddr="$(printf '%s' "$hex" | sed 's/\(..\)/\1:/g; s/:$//')"
+				btmgmt -i "$target" public-addr "$btaddr" >/dev/null 2>&1 && result=0
+				;;
+		esac
+	fi
+	umount "$persist_mount" && rmdir "$persist_mount" || return 1
+	return "$result"
+}

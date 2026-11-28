@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the ASUS Z01R modem remote processor
+Requires=z01r-board-data.service rmtfs.service tqftpserv.service
+Wants=systemd-udev-settle.service
+After=z01r-board-data.service rmtfs.service tqftpserv.service systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/z01r-modem
+RemainAfterExit=yes

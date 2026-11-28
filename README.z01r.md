@@ -1,49 +1,12 @@
-# ASUS ZenFone 5Z (Z01R) on Nura Linux
+# ASUS ZenFone 5Z (ZS620KL / Z01R) · Linux 7.4 and Nura
 
-This kernel integration targets the **ASUS ZenFone 5Z (ZS620KL / Z01R)**,
-an ARM64 Qualcomm Snapdragon 845 device. The tested device tree is
-`qcom/sdm845-asus-zs620kl.dtb`.
+此分支維護 Snapdragon 845 ASUS ZenFone 5Z 的 Linux 7.4 移植。新版核心是 **p61-r5**，以 **Nura Console systemd 14-r20** 在測試 SD 冷開並在同一裝置的內部 A 槽乾淨安裝與驗證。核心仍是 `7.4.0-rc1-next-20261102` 的 SDM845 開發快照。
 
-The source starts from [sdm845/linux, sdm845-next](https://codeberg.org/sdm845/linux)
-at commit `5f71fe8ec51e7592c0c90858416eadf855e7c835`. The initial Z01R support
-comes from [MR !150](https://gitlab.com/sdm845-mainline/linux/-/merge_requests/150).
-The first source test tag is `z01r-v0.1.0-test1`, at
-`2294bde65d23961aa08950eb7a6563b3576ee378`. Its source tree is identical to
-the locally tested p61-r3 kernel tree
-`1e923648b94b475791eaf23439747c67972551a6`.
+- [新版發布說明與建置資料](Documentation/z01r/RELEASE.md)
+- [從 !150 首次黑屏到 7.4：問題、成因、修正與證據](Documentation/z01r/PORTING.md)
+- [引用補丁、採用狀態與本地修改](Documentation/z01r/PATCHES.md)
+- **[給 AI 與新維護者的交接：從零復原，包括 UTM 已刪除的情境](Documentation/z01r/AI-HANDOFF.md)**
+- [完整提交索引與實驗／回退順序](Documentation/z01r/canonical-commits.tsv) · [test1 公開歷史對照](Documentation/z01r/test1-commit-map.tsv)
+- [Linux 上游 README](README)
 
-## Test status
-
-- One Z01R booted Nura from A to LightDM. Onboard Wi-Fi used the factory MAC,
-  and Adreno 630 rendered using Turnip.
-- After a controlled RTC s2idle cycle of about 44 seconds, USB ECM, USB SSH
-  from a Mac, and charging recovered without replugging.
-- Long idle USB reconnect, Mac sleep and wake, physical OTG role switching,
-  and the full audio and display regression remain to be repeated on p61-r3.
-  The WCD934x TX11 capture route remains unqualified. RTC calendar time can
-  appear as 1970 at early boot before userspace clock recovery.
-- A clean Nura rootfs, a complete public APK repository, and device firmware
-  redistribution are still being qualified. There is no public flashable
-  image accompanying this source tag.
-
-## Build the kernel
-
-Use an ARM64 Linux build environment with LLVM/Clang 18, GNU make, bc,
-bison, flex, OpenSSL and ELF development headers, pahole, and zstd.
-The tagged tree includes the SDM845 configuration fragment. The following
-builds a development kernel using that fragment. The deployed Nura image
-used an additional release configuration and matching signing inputs.
-
-```sh
-git switch --detach z01r-v0.1.0-test1
-make O=../z01r-out ARCH=arm64 LLVM=-18 LOCALVERSION=-audit+ defconfig sdm845.config
-make -j"$(nproc)" O=../z01r-out ARCH=arm64 LLVM=-18 LOCALVERSION=-audit+ Image.gz modules qcom/sdm845-asus-zs620kl.dtb
-```
-
-The output includes `arch/arm64/boot/Image.gz` and
-`arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dtb` under `../z01r-out`.
-Use the same build and module signing key for the kernel and the modules
-staged in the Nura initramfs. Local signing keys and build metadata can
-change binary hashes. Building a bootable Nura installation additionally
-requires compatible Z01R packages, initramfs and the device's own firmware
-inputs. Follow the [upstream kernel README](README) for general build details.
+保留兩條已知 WCD934x TX11 警告。此發布的實機測試範圍是 Console、顯示、內建喇叭／麥克風、Wi-Fi、USB ECM／ACM 與正常關機。SIM、通話、行動數據與通用桌面安裝沒有納入驗收。手機專屬原廠韌體、使用者設定、備份、映像和私鑰留在維護者的私有復原資料。

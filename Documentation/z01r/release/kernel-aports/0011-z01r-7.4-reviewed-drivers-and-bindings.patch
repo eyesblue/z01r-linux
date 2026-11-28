@@ -1,0 +1,1420 @@
+diff --git a/Documentation/devicetree/bindings/iio/light/ams,tcs3400.yaml b/Documentation/devicetree/bindings/iio/light/ams,tcs3400.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e750532bb8e50c4617084a098486e989450623f0
+--- /dev/null
++++ b/Documentation/devicetree/bindings/iio/light/ams,tcs3400.yaml
+@@ -0,0 +1,48 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/iio/light/ams,tcs3400.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: ams TCS3400 color light sensor
++
++maintainers:
++  - eyesblue <kinofeyesblue@gmail.com>
++
++properties:
++  compatible:
++    const: ams,tcs3400
++
++  reg:
++    maxItems: 1
++
++  interrupts:
++    maxItems: 1
++
++  vio-supply:
++    description: I/O power supply for the TCS3400.
++
++  vdd-supply:
++    description: Main power supply for the TCS3400.
++
++required:
++  - compatible
++  - reg
++  - vio-supply
++  - vdd-supply
++
++additionalProperties: false
++
++examples:
++  - |
++    i2c {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        light-sensor@39 {
++            compatible = "ams,tcs3400";
++            reg = <0x39>;
++            vio-supply = <&vio_reg>;
++            vdd-supply = <&vdd_reg>;
++        };
++    };
+diff --git a/Documentation/devicetree/bindings/iio/light/capella,cm36656.yaml b/Documentation/devicetree/bindings/iio/light/capella,cm36656.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f746de3927b9b305f260e32090195aea6c95a13
+--- /dev/null
++++ b/Documentation/devicetree/bindings/iio/light/capella,cm36656.yaml
+@@ -0,0 +1,48 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/iio/light/capella,cm36656.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Capella CM36656 color light and proximity sensor
++
++maintainers:
++  - eyesblue <kinofeyesblue@gmail.com>
++
++properties:
++  compatible:
++    const: capella,cm36656
++
++  reg:
++    maxItems: 1
++
++  interrupts:
++    maxItems: 1
++
++  vio-supply:
++    description: I/O power supply for the CM36656.
++
++  vdd-supply:
++    description: Main power supply for the CM36656.
++
++required:
++  - compatible
++  - reg
++  - vio-supply
++  - vdd-supply
++
++additionalProperties: false
++
++examples:
++  - |
++    i2c {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        light-sensor@60 {
++            compatible = "capella,cm36656";
++            reg = <0x60>;
++            vio-supply = <&vio_reg>;
++            vdd-supply = <&vdd_reg>;
++        };
++    };
+diff --git a/Documentation/devicetree/bindings/input/qcom,pmi8998-haptics.yaml b/Documentation/devicetree/bindings/input/qcom,pmi8998-haptics.yaml
+index 5ab08df30c465cea981e55d29742a98704697c88..08693a23d253d1e2d382b5a19da752eb5aa83977 100644
+--- a/Documentation/devicetree/bindings/input/qcom,pmi8998-haptics.yaml
++++ b/Documentation/devicetree/bindings/input/qcom,pmi8998-haptics.yaml
+@@ -98,11 +98,10 @@ additionalProperties: false
+ 
+ examples:
+   - |
+-    #include <dt-bindings/spmi/spmi.h>
+     #include <dt-bindings/interrupt-controller/irq.h>
+-    #include <dt-bindings/input/qcom,spmi-haptics.h>
++    #include <dt-bindings/input/qcom,pmi8998-haptics.h>
+ 
+-    pmic@3 {
++    pmic {
+       #address-cells = <1>;
+       #size-cells = <0>;
+ 
+@@ -116,6 +115,7 @@ examples:
+ 
+         qcom,wave-shape = <HAP_WAVE_SINE>;
+         qcom,play-mode = <HAP_PLAY_BUFFER>;
++        qcom,wave-play-rate-us = <5000>;
+         qcom,brake-pattern = <0x3 0x3 0x2 0x1>;
+       };
+     };
+diff --git a/Documentation/devicetree/bindings/media/i2c/rohm,bu64748.yaml b/Documentation/devicetree/bindings/media/i2c/rohm,bu64748.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..977bc1fc970606aab5f5ee20eec4740e51682b86
+--- /dev/null
++++ b/Documentation/devicetree/bindings/media/i2c/rohm,bu64748.yaml
+@@ -0,0 +1,57 @@
++# SPDX-License-Identifier: (GPL-2.0 OR BSD-2-Clause)
++# Copyright 2025 Joel Selvaraj <foss@joelselvaraj.com>
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/media/i2c/rohm,bu64748.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: ROHM BU64748 Voice Coil Motor (VCM) Lens
++
++maintainers:
++  - Joel Selvaraj <foss@joelselvaraj.com>
++
++description:
++  The BU64748 is a 12-bit digital-to-analog (DAC) converter.
++  VCM current is controlled with linear mode driver. The DAC is controlled
++  via 2-wire (I2C-compatible) serial interface. This chip is intended for
++  driving voice coil lenses in camera modules.
++
++properties:
++  compatible:
++    enum:
++      - rohm,bu64748
++
++  reg:
++    maxItems: 1
++
++  vcc-supply:
++    description:
++      VCM power supply.
++
++  vio-supply:
++    description:
++      I/O power supply of the CCI i2c interface.
++
++required:
++  - compatible
++  - reg
++  - vcc-supply
++
++additionalProperties: false
++
++examples:
++  - |
++
++    i2c {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        camera-lens@c {
++            compatible = "rohm,bu64748";
++            reg = <0x0c>;
++
++            vcc-supply = <&cam_actuator_reg>;
++            vio-supply = <&cam_iovdd>;
++        };
++    };
++...
+diff --git a/Documentation/devicetree/bindings/sound/qcom,q6voice-dais.yaml b/Documentation/devicetree/bindings/sound/qcom,q6voice-dais.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d663d8e5003bf6644ff6f77582e511ad80ac83be
+--- /dev/null
++++ b/Documentation/devicetree/bindings/sound/qcom,q6voice-dais.yaml
+@@ -0,0 +1,66 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/sound/qcom,q6voice-dais.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Qualcomm QDSP6 voice audio interfaces
++
++maintainers:
++  - eyesblue <kinofeyesblue@gmail.com>
++
++description:
++  Voice stream interfaces exposed by the Qualcomm QDSP6 under the APR
++  Multimode Voice Manager service.
++
++properties:
++  compatible:
++    const: qcom,q6voice-dais
++
++  '#sound-dai-cells':
++    const: 1
++    description: Voice DAI ID as defined in dt-bindings/sound/qcom,q6voice.h.
++
++  '#address-cells':
++    const: 1
++
++  '#size-cells':
++    const: 0
++
++  qcom,cvd-v2.3:
++    type: boolean
++    description: The DSP implements the version 2.3 voice command interface.
++
++patternProperties:
++  '^dai@[01]$':
++    type: object
++    additionalProperties: false
++
++    properties:
++      reg:
++        items:
++          - enum: [0, 1]
++
++    required:
++      - reg
++
++required:
++  - compatible
++  - '#sound-dai-cells'
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/sound/qcom,q6voice.h>
++
++    dais {
++        compatible = "qcom,q6voice-dais";
++        #address-cells = <1>;
++        #size-cells = <0>;
++        #sound-dai-cells = <1>;
++
++        dai@1 {
++            reg = <VOICEMMODE1>;
++        };
++    };
+diff --git a/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml b/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
+index e2e3fc99e6d9a03081ad019ad66415f2a2342ae8..180da3609813b41330d2c7363f87f487d17f4868 100644
+--- a/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
++++ b/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
+@@ -16,6 +16,10 @@ description:
+ properties:
+   compatible:
+     oneOf:
++      - items:
++          - const: asus,zs620kl-sndcard
++          - const: qcom,db845c-sndcard
++          - const: qcom,sdm845-sndcard
+       - items:
+           - enum:
+               - lenovo,yoga-c630-sndcard
+diff --git a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+index 456b80d241585409adff4dc5152b0fa85d8e30f2..4af6859e236d31c91b72bcba91a5d49519c541ef 100644
+--- a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
++++ b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+@@ -5376,7 +5376,6 @@ port@1 {
+ 						reg = <0x01>;
+ 
+ 						endpoint {
+-							remote-endpoint = <0xe8>;
+ 							phandle = <0xc8>;
+ 						};
+ 					};
+diff --git a/drivers/dma/qcom/bam_dma.c b/drivers/dma/qcom/bam_dma.c
+index f67a93a37d48cc23dcef04fb434d2613a1f22a77..3cfb5281bc434888bef353fd83c98b14e0450e09 100644
+--- a/drivers/dma/qcom/bam_dma.c
++++ b/drivers/dma/qcom/bam_dma.c
+@@ -784,6 +784,11 @@ static int bam_dma_terminate_all(struct dma_chan *chan)
+ 	return 0;
+ }
+ 
++static void bam_dma_synchronize(struct dma_chan *chan)
++{
++	vchan_synchronize(&to_bam_chan(chan)->vc);
++}
++
+ /**
+  * bam_pause - Pause DMA channel
+  * @chan: dma channel
+@@ -1359,6 +1364,7 @@ static int bam_dma_probe(struct platform_device *pdev)
+ 	bdev->common.device_pause = bam_pause;
+ 	bdev->common.device_resume = bam_resume;
+ 	bdev->common.device_terminate_all = bam_dma_terminate_all;
++	bdev->common.device_synchronize = bam_dma_synchronize;
+ 	bdev->common.device_issue_pending = bam_issue_pending;
+ 	bdev->common.device_tx_status = bam_tx_status;
+ 	bdev->common.dev = bdev->dev;
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index 9c99379dc17064d5a3d7d944f2771604a86ea216..1c8ed12c8f2fb41a1deb9f8b27d03babff57fd2f 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -2531,7 +2531,7 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
+ 	if (ret) {
+ 		pr_err("%s:Failed to enable vregs.ret=%d\n",
+ 			__func__, ret);
+-		goto unlock_ret;
++		goto fail_disable_sfpb;
+ 	}
+ 
+ 	ret = pm_runtime_resume_and_get(&msm_host->pdev->dev);
+@@ -2569,6 +2569,8 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
+ fail_disable_reg:
+ 	regulator_bulk_disable(msm_host->cfg_hnd->cfg->num_regulators,
+ 			       msm_host->supplies);
++fail_disable_sfpb:
++	msm_dsi_sfpb_config(msm_host, false);
+ unlock_ret:
+ 	mutex_unlock(&msm_host->dev_mutex);
+ 	return ret;
+@@ -2578,8 +2580,6 @@ int msm_dsi_host_power_off(struct mipi_dsi_host *host)
+ {
+ 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
+ 	const struct msm_dsi_cfg_handler *cfg_hnd = msm_host->cfg_hnd;
+-	int ret;
+-
+ 
+ 	mutex_lock(&msm_host->dev_mutex);
+ 	if (!msm_host->power_on) {
+@@ -2587,11 +2587,7 @@ int msm_dsi_host_power_off(struct mipi_dsi_host *host)
+ 		goto unlock_ret;
+ 	}
+ 
+-	/* Ensure clocks are enabled before register access */
+-	ret = pm_runtime_get_sync(&msm_host->pdev->dev);
+-	if (ret < 0)
+-		pm_runtime_put_noidle(&msm_host->pdev->dev);
+-
++	/* power_on holds the runtime PM reference through this sequence. */
+ 	dsi_ctrl_disable(msm_host);
+ 
+ 	pinctrl_pm_select_sleep_state(&msm_host->pdev->dev);
+diff --git a/drivers/mfd/wcd934x.c b/drivers/mfd/wcd934x.c
+index 0dac8134510c348f33f04e3fb02a275b95f8910a..cc02657d1acc9d4098ba36f3cab72911d332dde3 100644
+--- a/drivers/mfd/wcd934x.c
++++ b/drivers/mfd/wcd934x.c
+@@ -32,6 +32,10 @@
+ 		},						\
+ 	}
+ 
++static const char * const wcd934x_supply_names[] = {
++	"vdd-buck", "vdd-buck-sido", "vdd-tx", "vdd-rx", "vdd-io",
++};
++
+ static const struct mfd_cell wcd934x_devices[] = {
+ 	{
+ 		.name = "wcd934x-codec",
+@@ -119,7 +123,6 @@ static const struct regmap_config wcd934x_regmap_config = {
+ 	.val_bits = 8,
+ 	.cache_type = REGCACHE_MAPLE,
+ 	.max_register = 0xffff,
+-	.can_multi_write = true,
+ 	.ranges = wcd934x_ranges,
+ 	.num_ranges = ARRAY_SIZE(wcd934x_ranges),
+ 	.volatile_reg = wcd934x_is_volatile_register,
+@@ -127,6 +130,18 @@ static const struct regmap_config wcd934x_regmap_config = {
+ 
+ static int wcd934x_bring_up(struct wcd934x_ddata *ddata)
+ {
++	static const struct reg_sequence vout_seq[] = {
++		{ WCD934X_CODEC_RPM_RST_CTL, 0x01 },
++		{ WCD934X_SIDO_NEW_VOUT_A_STARTUP, 0x19 },
++		{ WCD934X_SIDO_NEW_VOUT_D_STARTUP, 0x15 },
++	};
++	static const struct reg_sequence init_seq[] = {
++		{ WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x5 },
++		{ WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x7 },
++		{ WCD934X_CODEC_RPM_RST_CTL, 0x3 },
++		{ WCD934X_CODEC_RPM_RST_CTL, 0x7 },
++		{ WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x3 },
++	};
+ 	struct regmap *regmap = ddata->regmap;
+ 	u16 id_minor, id_major;
+ 	int ret;
+@@ -144,60 +159,79 @@ static int wcd934x_bring_up(struct wcd934x_ddata *ddata)
+ 	dev_info(ddata->dev, "WCD934x chip id major 0x%x, minor 0x%x\n",
+ 		 id_major, id_minor);
+ 
+-	regmap_write(regmap, WCD934X_CODEC_RPM_RST_CTL, 0x01);
+-	regmap_write(regmap, WCD934X_SIDO_NEW_VOUT_A_STARTUP, 0x19);
+-	regmap_write(regmap, WCD934X_SIDO_NEW_VOUT_D_STARTUP, 0x15);
+-	/* Add 1msec delay for VOUT to settle */
++	/* The SlimBus regmap writes each register in order. */
++	ret = regmap_multi_reg_write(regmap, vout_seq, ARRAY_SIZE(vout_seq));
++	if (ret)
++		return ret;
++
++	/* Let both VOUT rails settle before powering the codec. */
+ 	usleep_range(1000, 1100);
+-	regmap_write(regmap, WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x5);
+-	regmap_write(regmap, WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x7);
+-	regmap_write(regmap, WCD934X_CODEC_RPM_RST_CTL, 0x3);
+-	regmap_write(regmap, WCD934X_CODEC_RPM_RST_CTL, 0x7);
+-	regmap_write(regmap, WCD934X_CODEC_RPM_PWR_CDC_DIG_HM_CTL, 0x3);
+ 
+-	return 0;
++	return regmap_multi_reg_write(regmap, init_seq, ARRAY_SIZE(init_seq));
+ }
+ 
+ static int wcd934x_slim_status_up(struct slim_device *sdev)
+ {
+ 	struct device *dev = &sdev->dev;
+-	struct wcd934x_ddata *ddata;
++	struct wcd934x_ddata *ddata = dev_get_drvdata(dev);
++	struct regmap *regmap;
+ 	int ret;
+ 
+-	ddata = dev_get_drvdata(dev);
+-
+-	ddata->regmap = regmap_init_slimbus(sdev, &wcd934x_regmap_config);
+-	if (IS_ERR(ddata->regmap)) {
+-		dev_err(dev, "Error allocating slim regmap\n");
+-		return PTR_ERR(ddata->regmap);
+-	}
++	regmap = regmap_init_slimbus(sdev, &wcd934x_regmap_config);
++	if (IS_ERR(regmap))
++		return dev_err_probe(dev, PTR_ERR(regmap),
++				     "Failed to allocate SlimBus regmap\n");
++	ddata->regmap = regmap;
+ 
+ 	ret = wcd934x_bring_up(ddata);
+ 	if (ret) {
+ 		dev_err(dev, "Failed to bring up WCD934X: err = %d\n", ret);
+-		return ret;
++		goto err_regmap_exit;
+ 	}
+ 
+-	ret = devm_regmap_add_irq_chip(dev, ddata->regmap, ddata->irq,
+-				       IRQF_TRIGGER_HIGH, 0,
+-				       &wcd934x_regmap_irq_chip,
+-				       &ddata->irq_data);
++	ret = regmap_add_irq_chip(regmap, ddata->irq, IRQF_TRIGGER_HIGH, 0,
++				  &wcd934x_regmap_irq_chip, &ddata->irq_data);
+ 	if (ret) {
+ 		dev_err(dev, "Failed to add IRQ chip: err = %d\n", ret);
+-		return ret;
++		goto err_regmap_exit;
+ 	}
+ 
+ 	ret = mfd_add_devices(dev, PLATFORM_DEVID_AUTO, wcd934x_devices,
+ 			      ARRAY_SIZE(wcd934x_devices), NULL, 0, NULL);
+ 	if (ret) {
+-		dev_err(dev, "Failed to add child devices: err = %d\n",
+-			ret);
+-		return ret;
++		dev_err(dev, "Failed to add child devices: err = %d\n", ret);
++		goto err_del_irq_chip;
+ 	}
+ 
++	return 0;
++
++err_del_irq_chip:
++	regmap_del_irq_chip(ddata->irq, ddata->irq_data);
++	ddata->irq_data = NULL;
++err_regmap_exit:
++	regmap_exit(regmap);
++	ddata->regmap = NULL;
++
+ 	return ret;
+ }
+ 
++static void wcd934x_slim_status_down(struct slim_device *sdev)
++{
++	struct wcd934x_ddata *ddata = dev_get_drvdata(&sdev->dev);
++
++	mfd_remove_devices(&sdev->dev);
++
++	if (ddata->irq_data) {
++		regmap_del_irq_chip(ddata->irq, ddata->irq_data);
++		ddata->irq_data = NULL;
++	}
++
++	if (ddata->regmap) {
++		regmap_exit(ddata->regmap);
++		ddata->regmap = NULL;
++	}
++}
++
+ static int wcd934x_slim_status(struct slim_device *sdev,
+ 			       enum slim_device_status status)
+ {
+@@ -205,7 +239,7 @@ static int wcd934x_slim_status(struct slim_device *sdev,
+ 	case SLIM_DEVICE_STATUS_UP:
+ 		return wcd934x_slim_status_up(sdev);
+ 	case SLIM_DEVICE_STATUS_DOWN:
+-		mfd_remove_devices(&sdev->dev);
++		wcd934x_slim_status_down(sdev);
+ 		break;
+ 	default:
+ 		return -EINVAL;
+@@ -241,17 +275,8 @@ static int wcd934x_slim_probe(struct slim_device *sdev)
+ 		return dev_err_probe(dev, PTR_ERR(ddata->extclk),
+ 				     "Failed to get extclk");
+ 
+-	ddata->supplies[0].supply = "vdd-buck";
+-	ddata->supplies[1].supply = "vdd-buck-sido";
+-	ddata->supplies[2].supply = "vdd-tx";
+-	ddata->supplies[3].supply = "vdd-rx";
+-	ddata->supplies[4].supply = "vdd-io";
+-
+-	ret = regulator_bulk_get(dev, WCD934X_MAX_SUPPLY, ddata->supplies);
+-	if (ret)
+-		return dev_err_probe(dev, ret, "Failed to get supplies\n");
+-
+-	ret = regulator_bulk_enable(WCD934X_MAX_SUPPLY, ddata->supplies);
++	ret = devm_regulator_bulk_get_enable(dev, ARRAY_SIZE(wcd934x_supply_names),
++					     wcd934x_supply_names);
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Failed to enable supplies\n");
+ 
+@@ -262,11 +287,9 @@ static int wcd934x_slim_probe(struct slim_device *sdev)
+ 	 */
+ 	usleep_range(600, 650);
+ 	reset_gpio = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_LOW);
+-	if (IS_ERR(reset_gpio)) {
+-		ret = dev_err_probe(dev, PTR_ERR(reset_gpio),
+-				    "Failed to get reset gpio\n");
+-		goto err_disable_regulators;
+-	}
++	if (IS_ERR(reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(reset_gpio),
++				     "Failed to get reset GPIO\n");
+ 	msleep(20);
+ 	gpiod_set_value(reset_gpio, 1);
+ 	msleep(20);
+@@ -275,18 +298,11 @@ static int wcd934x_slim_probe(struct slim_device *sdev)
+ 	dev_set_drvdata(dev, ddata);
+ 
+ 	return 0;
+-
+-err_disable_regulators:
+-	regulator_bulk_disable(WCD934X_MAX_SUPPLY, ddata->supplies);
+-	return ret;
+ }
+ 
+ static void wcd934x_slim_remove(struct slim_device *sdev)
+ {
+-	struct wcd934x_ddata *ddata = dev_get_drvdata(&sdev->dev);
+-
+-	regulator_bulk_disable(WCD934X_MAX_SUPPLY, ddata->supplies);
+-	mfd_remove_devices(&sdev->dev);
++	wcd934x_slim_status_down(sdev);
+ }
+ 
+ static const struct slim_device_id wcd934x_slim_id[] = {
+diff --git a/drivers/net/wireless/ath/ath10k/thermal.c b/drivers/net/wireless/ath/ath10k/thermal.c
+index 8504aa0a22378cdb2be3ff608b2f26951d087fbe..5987df3257fcac50f9deaf4b62c8e9279f398873 100644
+--- a/drivers/net/wireless/ath/ath10k/thermal.c
++++ b/drivers/net/wireless/ath/ath10k/thermal.c
+@@ -130,18 +130,22 @@ void ath10k_thermal_set_throttling(struct ath10k *ar)
+ 
+ 	lockdep_assert_held(&ar->conf_mutex);
+ 
+-	if (QCA_REV_WCN3990(ar)) {
+-		ath10k_info(ar,
+-			    "skip quiet mode for WCN3990 (known crash trigger)\n");
+-		return;
+-	}
+-
+ 	if (!test_bit(WMI_SERVICE_THERM_THROT, ar->wmi.svc_map))
+ 		return;
+ 
+ 	if (!ar->wmi.ops->gen_pdev_set_quiet_mode)
+ 		return;
+ 
++	/* WCN3990 firmware crashes on quiet mode despite advertising support.
++	 * See also commit 53884577fbcef ("ath10k: skip sending quiet mode
++	 * cmd for WCN3990").
++	 */
++	if (QCA_REV_WCN3990(ar)) {
++		ath10k_dbg(ar, ATH10K_DBG_BOOT,
++			   "skip quiet mode for WCN3990 (known crash trigger)\n");
++		return;
++	}
++
+ 	if (ar->state != ATH10K_STATE_ON)
+ 		return;
+ 
+diff --git a/drivers/phy/qualcomm/phy-qcom-qusb2.c b/drivers/phy/qualcomm/phy-qcom-qusb2.c
+index 174037d29c6a863afc95f9af08e740e204b498f1..2a7d6990df9a0e29a7c8e00d0adca4282feeb3a4 100644
+--- a/drivers/phy/qualcomm/phy-qcom-qusb2.c
++++ b/drivers/phy/qualcomm/phy-qcom-qusb2.c
+@@ -512,8 +512,6 @@ struct qusb2_phy {
+ 
+ 	const struct qusb2_phy_cfg *cfg;
+ 	bool has_se_clk_scheme;
+-	struct gpio_desc *z01r_oe;
+-	struct pinctrl *z01r_pinctrl;
+ 	bool phy_initialized;
+ 	enum phy_mode mode;
+ };
+@@ -1108,27 +1106,29 @@ static int qusb2_phy_probe(struct platform_device *pdev)
+ 	/* ER3: GPIO52 idle low, GPIO31 output high before USB attach. */
+ 	if (of_device_is_compatible(dev->of_node, "asus,z01r-qusb2-phy")) {
+ 		struct pinctrl_state *suspend;
++		struct pinctrl *pinctrl;
++		struct gpio_desc *oe;
+ 
+-		qphy->z01r_pinctrl = devm_pinctrl_get(dev);
+-		if (IS_ERR(qphy->z01r_pinctrl))
+-			return dev_err_probe(dev, PTR_ERR(qphy->z01r_pinctrl),
++		pinctrl = devm_pinctrl_get(dev);
++		if (IS_ERR(pinctrl))
++			return dev_err_probe(dev, PTR_ERR(pinctrl),
+ 					     "failed to get Z01R USB pinctrl\n");
+ 
+-		suspend = pinctrl_lookup_state(qphy->z01r_pinctrl,
++		suspend = pinctrl_lookup_state(pinctrl,
+ 					       "atest_usb13_suspend");
+ 		if (IS_ERR(suspend))
+ 			return dev_err_probe(dev, PTR_ERR(suspend),
+ 					     "missing Z01R USB suspend state\n");
+ 
+-		ret = pinctrl_select_state(qphy->z01r_pinctrl, suspend);
++		ret = pinctrl_select_state(pinctrl, suspend);
+ 		if (ret)
+ 			return dev_err_probe(dev, ret,
+ 					     "failed to select Z01R USB suspend state\n");
+ 
+-		qphy->z01r_oe = devm_gpiod_get(dev, "asus,usb-oe",
++		oe = devm_gpiod_get(dev, "asus,usb-oe",
+ 					       GPIOD_OUT_HIGH);
+-		if (IS_ERR(qphy->z01r_oe))
+-			return dev_err_probe(dev, PTR_ERR(qphy->z01r_oe),
++		if (IS_ERR(oe))
++			return dev_err_probe(dev, PTR_ERR(oe),
+ 					     "failed to get Z01R USB OE GPIO\n");
+ 	}
+ 
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index 22ed26161dc0ce03969853115af3b903940afe4d..0060d588fd616aac60460b4ecfacadeed03da3b0 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -1116,6 +1116,8 @@ int qcom_smbx_z01r_sleep(struct device_node *node, bool sleep)
+ 		 * a fresh battery sample and FCC/FV programming have completed.
+ 		 * A failed battery sample leaves charging disabled via JEITA.
+ 		 */
++		/* A prior resume attempt may have rearmed the periodic job. */
++		cancel_delayed_work_sync(&chip->jeita_work);
+ 		WRITE_ONCE(chip->pm_sleeping, false);
+ 		z01r_jeita_work(&chip->jeita_work.work);
+ 		mod_delayed_work(system_wq, &chip->status_change_work, msecs_to_jiffies(1000));
+diff --git a/drivers/slimbus/qcom-ngd-ctrl.c b/drivers/slimbus/qcom-ngd-ctrl.c
+index b321e91839d7fe6863e0319f5d5b37d6e9cae246..01704a65cf5fcd1172d56745455bbaf504754d6c 100644
+--- a/drivers/slimbus/qcom-ngd-ctrl.c
++++ b/drivers/slimbus/qcom-ngd-ctrl.c
+@@ -167,12 +167,15 @@ struct qcom_slim_ngd_ctrl {
+ 	struct workqueue_struct *mwq;
+ 	struct completion qmi_up;
+ 	spinlock_t tx_buf_lock;
++	spinlock_t rx_lock;
++	bool rx_running;
+ 	struct mutex tx_lock;
+ 	struct mutex ssr_lock;
+ 	struct notifier_block nb;
+ 	void *notifier;
+ 	struct pdr_handle *pdr;
+ 	enum qcom_slim_ngd_state state;
++	bool registered;
+ 	dma_addr_t rx_phys_base;
+ 	dma_addr_t tx_phys_base;
+ 	void *rx_base;
+@@ -537,7 +540,8 @@ static u32 *qcom_slim_ngd_tx_msg_get(struct qcom_slim_ngd_ctrl *ctrl, int len,
+ 
+ 	spin_lock_irqsave(&ctrl->tx_buf_lock, flags);
+ 
+-	if ((ctrl->tx_tail + 1) % QCOM_SLIM_NGD_DESC_NUM == ctrl->tx_head) {
++	if (!ctrl->tx_base ||
++	    (ctrl->tx_tail + 1) % QCOM_SLIM_NGD_DESC_NUM == ctrl->tx_head) {
+ 		spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
+ 		return NULL;
+ 	}
+@@ -626,56 +630,109 @@ static void qcom_slim_ngd_rx(struct qcom_slim_ngd_ctrl *ctrl, u8 *buf)
+ 	}
+ }
+ 
+-static void qcom_slim_ngd_rx_msgq_cb(void *args)
++static void qcom_slim_ngd_rx_msgq_cb(void *args);
++
++static int qcom_slim_ngd_queue_rx(struct qcom_slim_ngd_dma_desc *desc)
+ {
+-	struct qcom_slim_ngd_dma_desc *desc = args;
+ 	struct qcom_slim_ngd_ctrl *ctrl = desc->ctrl;
+ 
+-	qcom_slim_ngd_rx(ctrl, (u8 *)desc->base);
+-	/* Add descriptor back to the queue */
+ 	desc->desc = dmaengine_prep_slave_single(ctrl->dma_rx_channel,
+-					desc->phys, SLIM_MSGQ_BUF_LEN,
+-					DMA_DEV_TO_MEM,
+-					DMA_PREP_INTERRUPT);
+-	if (!desc->desc) {
+-		dev_err(ctrl->dev, "Unable to prepare rx channel\n");
+-		return;
+-	}
++						desc->phys, SLIM_MSGQ_BUF_LEN,
++						DMA_DEV_TO_MEM,
++						DMA_PREP_INTERRUPT);
++	if (!desc->desc)
++		return -EINVAL;
+ 
+ 	desc->desc->callback = qcom_slim_ngd_rx_msgq_cb;
+ 	desc->desc->callback_param = desc;
+ 	desc->desc->cookie = dmaengine_submit(desc->desc);
+-	dma_async_issue_pending(ctrl->dma_rx_channel);
++
++	return dma_submit_error(desc->desc->cookie);
++}
++
++static void qcom_slim_ngd_rx_msgq_cb(void *args)
++{
++	struct qcom_slim_ngd_dma_desc *desc = args;
++	struct qcom_slim_ngd_ctrl *ctrl = desc->ctrl;
++	int ret;
++
++	qcom_slim_ngd_rx(ctrl, (u8 *)desc->base);
++
++	guard(spinlock_irqsave)(&ctrl->rx_lock);
++	if (!ctrl->rx_running)
++		return;
++
++	ret = qcom_slim_ngd_queue_rx(desc);
++	if (!ret)
++		dma_async_issue_pending(ctrl->dma_rx_channel);
++	else
++		dev_err_ratelimited(ctrl->dev, "Unable to queue RX descriptor: %d\n", ret);
+ }
+ 
+ static int qcom_slim_ngd_post_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ {
+ 	struct qcom_slim_ngd_dma_desc *desc;
+-	int i;
++	int i, ret;
+ 
+ 	for (i = 0; i < QCOM_SLIM_NGD_DESC_NUM; i++) {
+ 		desc = &ctrl->rx_desc[i];
+ 		desc->phys = ctrl->rx_phys_base + i * SLIM_MSGQ_BUF_LEN;
+ 		desc->ctrl = ctrl;
+ 		desc->base = ctrl->rx_base + i * SLIM_MSGQ_BUF_LEN;
+-		desc->desc = dmaengine_prep_slave_single(ctrl->dma_rx_channel,
+-						desc->phys, SLIM_MSGQ_BUF_LEN,
+-						DMA_DEV_TO_MEM,
+-						DMA_PREP_INTERRUPT);
+-		if (!desc->desc) {
+-			dev_err(ctrl->dev, "Unable to prepare rx channel\n");
+-			return -EINVAL;
+-		}
+-
+-		desc->desc->callback = qcom_slim_ngd_rx_msgq_cb;
+-		desc->desc->callback_param = desc;
+-		desc->desc->cookie = dmaengine_submit(desc->desc);
++		ret = qcom_slim_ngd_queue_rx(desc);
++		if (ret)
++			return ret;
+ 	}
++
++	guard(spinlock_irqsave)(&ctrl->rx_lock);
++	ctrl->rx_running = true;
+ 	dma_async_issue_pending(ctrl->dma_rx_channel);
+ 
+ 	return 0;
+ }
+ 
++static void qcom_slim_ngd_exit_rx_dma(struct qcom_slim_ngd_ctrl *ctrl)
++{
++	if (!ctrl->dma_rx_channel)
++		return;
++
++	/* A completion must not requeue after termination starts. */
++	scoped_guard(spinlock_irqsave, &ctrl->rx_lock)
++		ctrl->rx_running = false;
++
++	dmaengine_terminate_sync(ctrl->dma_rx_channel);
++	dma_release_channel(ctrl->dma_rx_channel);
++	ctrl->dma_rx_channel = NULL;
++
++	if (ctrl->rx_base) {
++		dma_free_coherent(ctrl->dev, QCOM_SLIM_NGD_DESC_NUM * SLIM_MSGQ_BUF_LEN,
++				  ctrl->rx_base, ctrl->rx_phys_base);
++		ctrl->rx_base = NULL;
++	}
++}
++
++static void qcom_slim_ngd_exit_tx_dma(struct qcom_slim_ngd_ctrl *ctrl)
++{
++	if (!ctrl->dma_tx_channel)
++		return;
++
++	dmaengine_terminate_sync(ctrl->dma_tx_channel);
++	dma_release_channel(ctrl->dma_tx_channel);
++	ctrl->dma_tx_channel = NULL;
++
++	if (ctrl->tx_base) {
++		dma_free_coherent(ctrl->dev, (QCOM_SLIM_NGD_DESC_NUM + 1) * SLIM_MSGQ_BUF_LEN,
++				  ctrl->tx_base, ctrl->tx_phys_base);
++		ctrl->tx_base = NULL;
++	}
++}
++
++static void qcom_slim_ngd_exit_dma(struct qcom_slim_ngd_ctrl *ctrl)
++{
++	qcom_slim_ngd_exit_rx_dma(ctrl);
++	qcom_slim_ngd_exit_tx_dma(ctrl);
++}
++
+ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ {
+ 	struct device *dev = ctrl->dev;
+@@ -683,32 +740,24 @@ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ 
+ 	ctrl->dma_rx_channel = dma_request_chan(dev, "rx");
+ 	if (IS_ERR(ctrl->dma_rx_channel)) {
+-		dev_err(dev, "Failed to request RX dma channel");
+ 		ret = PTR_ERR(ctrl->dma_rx_channel);
+ 		ctrl->dma_rx_channel = NULL;
+ 		return ret;
+ 	}
+ 
+ 	size = QCOM_SLIM_NGD_DESC_NUM * SLIM_MSGQ_BUF_LEN;
+-	ctrl->rx_base = dma_alloc_coherent(dev, size, &ctrl->rx_phys_base,
+-					   GFP_KERNEL);
++	ctrl->rx_base = dma_alloc_coherent(dev, size, &ctrl->rx_phys_base, GFP_KERNEL);
+ 	if (!ctrl->rx_base) {
+ 		ret = -ENOMEM;
+-		goto rel_rx;
++		goto err_exit_rx;
+ 	}
+ 
+ 	ret = qcom_slim_ngd_post_rx_msgq(ctrl);
+-	if (ret) {
+-		dev_err(dev, "post_rx_msgq() failed 0x%x\n", ret);
+-		goto rx_post_err;
+-	}
+-
+-	return 0;
++	if (!ret)
++		return 0;
+ 
+-rx_post_err:
+-	dma_free_coherent(dev, size, ctrl->rx_base, ctrl->rx_phys_base);
+-rel_rx:
+-	dma_release_channel(ctrl->dma_rx_channel);
++err_exit_rx:
++	qcom_slim_ngd_exit_rx_dma(ctrl);
+ 	return ret;
+ }
+ 
+@@ -716,23 +765,20 @@ static int qcom_slim_ngd_init_tx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ {
+ 	struct device *dev = ctrl->dev;
+ 	unsigned long flags;
+-	int ret = 0;
+-	int size;
++	int ret, size;
+ 
+ 	ctrl->dma_tx_channel = dma_request_chan(dev, "tx");
+ 	if (IS_ERR(ctrl->dma_tx_channel)) {
+-		dev_err(dev, "Failed to request TX dma channel");
+ 		ret = PTR_ERR(ctrl->dma_tx_channel);
+ 		ctrl->dma_tx_channel = NULL;
+ 		return ret;
+ 	}
+ 
+-	size = ((QCOM_SLIM_NGD_DESC_NUM + 1) * SLIM_MSGQ_BUF_LEN);
+-	ctrl->tx_base = dma_alloc_coherent(dev, size, &ctrl->tx_phys_base,
+-					   GFP_KERNEL);
++	size = (QCOM_SLIM_NGD_DESC_NUM + 1) * SLIM_MSGQ_BUF_LEN;
++	ctrl->tx_base = dma_alloc_coherent(dev, size, &ctrl->tx_phys_base, GFP_KERNEL);
+ 	if (!ctrl->tx_base) {
+-		ret = -EINVAL;
+-		goto rel_tx;
++		qcom_slim_ngd_exit_tx_dma(ctrl);
++		return -ENOMEM;
+ 	}
+ 
+ 	spin_lock_irqsave(&ctrl->tx_buf_lock, flags);
+@@ -741,24 +787,23 @@ static int qcom_slim_ngd_init_tx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ 	spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
+ 
+ 	return 0;
+-rel_tx:
+-	dma_release_channel(ctrl->dma_tx_channel);
+-	return ret;
+ }
+ 
+ static int qcom_slim_ngd_init_dma(struct qcom_slim_ngd_ctrl *ctrl)
+ {
+-	int ret = 0;
++	int ret;
+ 
+-	ret = qcom_slim_ngd_init_rx_msgq(ctrl);
+-	if (ret) {
+-		dev_err(ctrl->dev, "rx dma init failed\n");
+-		return ret;
+-	}
++	if (ctrl->dma_tx_channel && ctrl->dma_rx_channel)
++		return 0;
+ 
++	/* RX may receive a capability message requiring a TX response. */
+ 	ret = qcom_slim_ngd_init_tx_msgq(ctrl);
+ 	if (ret)
+-		dev_err(ctrl->dev, "tx dma init failed\n");
++		return ret;
++
++	ret = qcom_slim_ngd_init_rx_msgq(ctrl);
++	if (ret)
++		qcom_slim_ngd_exit_tx_dma(ctrl);
+ 
+ 	return ret;
+ }
+@@ -1206,30 +1251,19 @@ static int qcom_slim_ngd_get_laddr(struct slim_controller *ctrl,
+ 	return ret;
+ }
+ 
+-static int qcom_slim_ngd_exit_dma(struct qcom_slim_ngd_ctrl *ctrl)
+-{
+-	if (ctrl->dma_rx_channel) {
+-		dmaengine_terminate_sync(ctrl->dma_rx_channel);
+-		dma_release_channel(ctrl->dma_rx_channel);
+-	}
+-
+-	if (ctrl->dma_tx_channel) {
+-		dmaengine_terminate_sync(ctrl->dma_tx_channel);
+-		dma_release_channel(ctrl->dma_tx_channel);
+-	}
+-
+-	ctrl->dma_tx_channel = ctrl->dma_rx_channel = NULL;
+-
+-	return 0;
+-}
+-
+-static void qcom_slim_ngd_setup(struct qcom_slim_ngd_ctrl *ctrl)
++static int qcom_slim_ngd_setup(struct qcom_slim_ngd_ctrl *ctrl)
+ {
+ 	u32 cfg = readl_relaxed(ctrl->ngd->base);
++	int ret;
+ 
+ 	if (ctrl->state == QCOM_SLIM_NGD_CTRL_DOWN ||
+-		ctrl->state == QCOM_SLIM_NGD_CTRL_ASLEEP)
+-		qcom_slim_ngd_init_dma(ctrl);
++	    ctrl->state == QCOM_SLIM_NGD_CTRL_ASLEEP) {
++		ret = qcom_slim_ngd_init_dma(ctrl);
++		if (ret) {
++			dev_err(ctrl->dev, "Cannot initialize message DMA: %d\n", ret);
++			return ret;
++		}
++	}
+ 
+ 	/* By default enable message queues */
+ 	cfg |= NGD_CFG_RX_MSGQ_EN;
+@@ -1240,6 +1274,8 @@ static void qcom_slim_ngd_setup(struct qcom_slim_ngd_ctrl *ctrl)
+ 		cfg |= NGD_CFG_ENABLE;
+ 
+ 	writel_relaxed(cfg, ctrl->ngd->base);
++
++	return 0;
+ }
+ 
+ static int qcom_slim_ngd_power_up(struct qcom_slim_ngd_ctrl *ctrl)
+@@ -1280,8 +1316,7 @@ static int qcom_slim_ngd_power_up(struct qcom_slim_ngd_ctrl *ctrl)
+ 			dev_info(ctrl->dev, "Subsys restart: ADSP active framer\n");
+ 			return 0;
+ 		}
+-		qcom_slim_ngd_setup(ctrl);
+-		return 0;
++		return qcom_slim_ngd_setup(ctrl);
+ 	}
+ 
+ 	/*
+@@ -1295,7 +1330,9 @@ static int qcom_slim_ngd_power_up(struct qcom_slim_ngd_ctrl *ctrl)
+ 
+ 	writel_relaxed(rx_msgq|SLIM_RX_MSGQ_TIMEOUT_VAL,
+ 				ngd->base + NGD_RX_MSGQ_CFG);
+-	qcom_slim_ngd_setup(ctrl);
++	ret = qcom_slim_ngd_setup(ctrl);
++	if (ret)
++		return ret;
+ 
+ 	time_left = wait_for_completion_timeout(&ctrl->reconf, HZ);
+ 	if (!time_left) {
+@@ -1429,10 +1466,14 @@ static int qcom_slim_ngd_enable(struct qcom_slim_ngd_ctrl *ctrl, bool enable)
+ 			return ret;
+ 		}
+ 
++		ctrl->registered = true;
+ 		dev_info(ctrl->dev, "SLIM controller Registered\n");
+ 	} else {
++		if (ctrl->registered) {
++			slim_unregister_controller(&ctrl->ctrl);
++			ctrl->registered = false;
++		}
+ 		qcom_slim_qmi_exit(ctrl);
+-		slim_unregister_controller(&ctrl->ctrl);
+ 	}
+ 
+ 	return 0;
+@@ -1518,11 +1559,11 @@ MODULE_DEVICE_TABLE(of, qcom_slim_ngd_dt_match);
+ 
+ static void qcom_slim_ngd_down(struct qcom_slim_ngd_ctrl *ctrl)
+ {
+-	mutex_lock(&ctrl->ssr_lock);
+-	device_for_each_child(ctrl->ctrl.dev, NULL,
+-			      qcom_slim_ngd_update_device_status);
++	if (ctrl->registered)
++		device_for_each_child(ctrl->ctrl.dev, NULL,
++				      qcom_slim_ngd_update_device_status);
+ 	qcom_slim_ngd_enable(ctrl, false);
+-	mutex_unlock(&ctrl->ssr_lock);
++	qcom_slim_ngd_exit_dma(ctrl);
+ }
+ 
+ static void qcom_slim_ngd_up_worker(struct work_struct *work)
+@@ -1551,12 +1592,14 @@ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
+ 	switch (action) {
+ 	case QCOM_SSR_BEFORE_SHUTDOWN:
+ 	case SERVREG_SERVICE_STATE_DOWN:
++		mutex_lock(&ctrl->ssr_lock);
+ 		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN) {
+ 			pm_runtime_get_noresume(ctrl->ctrl.dev);
++			pm_runtime_barrier(ctrl->ctrl.dev);
+ 			ctrl->state = QCOM_SLIM_NGD_CTRL_DOWN;
+ 			qcom_slim_ngd_down(ctrl);
+-			qcom_slim_ngd_exit_dma(ctrl);
+ 		}
++		mutex_unlock(&ctrl->ssr_lock);
+ 		break;
+ 	case QCOM_SSR_AFTER_POWERUP:
+ 	case SERVREG_SERVICE_STATE_UP:
+@@ -1600,23 +1643,22 @@ static int of_qcom_slim_ngd_register(struct device *parent,
+ 		if (of_property_read_u32(node, "reg", &id))
+ 			continue;
+ 
+-		ngd = kzalloc_obj(*ngd);
++		ngd = devm_kzalloc(parent, sizeof(*ngd), GFP_KERNEL);
+ 		if (!ngd)
+ 			return -ENOMEM;
+ 
+ 		ngd->pdev = platform_device_alloc(QCOM_SLIM_NGD_DRV_NAME, id);
+-		if (!ngd->pdev) {
+-			kfree(ngd);
++		if (!ngd->pdev)
+ 			return -ENOMEM;
+-		}
+ 		ngd->id = id;
++		ngd->base = ctrl->base + ngd->id * data->offset +
++					(ngd->id - 1) * data->size;
+ 		ngd->pdev->dev.parent = parent;
+ 
+ 		ret = device_set_driver_override(&ngd->pdev->dev,
+ 						 QCOM_SLIM_NGD_DRV_NAME);
+ 		if (ret) {
+ 			platform_device_put(ngd->pdev);
+-			kfree(ngd);
+ 			return ret;
+ 		}
+ 		platform_device_set_fwnode(ngd->pdev, of_fwnode_handle(node));
+@@ -1624,12 +1666,10 @@ static int of_qcom_slim_ngd_register(struct device *parent,
+ 
+ 		ret = platform_device_add(ngd->pdev);
+ 		if (ret) {
++			ctrl->ngd = NULL;
+ 			platform_device_put(ngd->pdev);
+-			kfree(ngd);
+ 			return ret;
+ 		}
+-		ngd->base = ctrl->base + ngd->id * data->offset +
+-					(ngd->id - 1) * data->size;
+ 
+ 		return 0;
+ 	}
+@@ -1641,7 +1681,7 @@ static void qcom_slim_ngd_unregister(struct qcom_slim_ngd_ctrl *ctrl)
+ {
+ 	struct qcom_slim_ngd *ngd = ctrl->ngd;
+ 
+-	platform_device_del(ngd->pdev);
++	platform_device_unregister(ngd->pdev);
+ }
+ 
+ static int qcom_slim_ngd_probe(struct platform_device *pdev)
+@@ -1713,6 +1753,7 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
+ 	mutex_init(&ctrl->tx_lock);
+ 	mutex_init(&ctrl->ssr_lock);
+ 	spin_lock_init(&ctrl->tx_buf_lock);
++	spin_lock_init(&ctrl->rx_lock);
+ 	init_completion(&ctrl->reconf);
+ 	init_completion(&ctrl->qmi.qmi_comp);
+ 	init_completion(&ctrl->qmi_up);
+@@ -1752,7 +1793,10 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
+ 	return 0;
+ 
+ err_unregister_ngd:
++	pdr_handle_release(ctrl->pdr);
++	cancel_work_sync(&ctrl->ngd_up_work);
+ 	qcom_slim_ngd_unregister(ctrl);
++	goto err_destroy_mwq;
+ err_pdr_release:
+ 	pdr_handle_release(ctrl->pdr);
+ err_destroy_mwq:
+@@ -1765,8 +1809,10 @@ static void qcom_slim_ngd_ctrl_remove(struct platform_device *pdev)
+ {
+ 	struct qcom_slim_ngd_ctrl *ctrl = platform_get_drvdata(pdev);
+ 
++	devm_free_irq(&pdev->dev, platform_get_irq(pdev, 0), ctrl);
+ 	pdr_handle_release(ctrl->pdr);
+ 	qcom_unregister_ssr_notifier(ctrl->notifier, &ctrl->nb);
++	cancel_work_sync(&ctrl->ngd_up_work);
+ 
+ 	qcom_slim_ngd_unregister(ctrl);
+ 
+@@ -1776,15 +1822,20 @@ static void qcom_slim_ngd_ctrl_remove(struct platform_device *pdev)
+ static void qcom_slim_ngd_remove(struct platform_device *pdev)
+ {
+ 	struct qcom_slim_ngd_ctrl *ctrl = platform_get_drvdata(pdev);
++	int ret;
+ 
++	/* Codec removal may still need register access over the bus. */
++	ret = pm_runtime_resume_and_get(&pdev->dev);
++	qcom_slim_ngd_enable(ctrl, false);
+ 	pm_runtime_dont_use_autosuspend(&pdev->dev);
+ 	pm_runtime_disable(&pdev->dev);
+-	qcom_slim_ngd_enable(ctrl, false);
++	if (ret >= 0)
++		pm_runtime_put_noidle(&pdev->dev);
++	/* RX completions can queue master work that still uses TX. */
++	qcom_slim_ngd_exit_rx_dma(ctrl);
++	cancel_work_sync(&ctrl->m_work);
+ 	qcom_slim_ngd_exit_dma(ctrl);
+ 	qcom_slim_ngd_qmi_svc_event_deinit(&ctrl->qmi);
+-
+-	kfree(ctrl->ngd);
+-	ctrl->ngd = NULL;
+ }
+ 
+ static int __maybe_unused qcom_slim_ngd_runtime_idle(struct device *dev)
+diff --git a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c
+index 31f5a8abf70a196d1ff18d6850cf0ee7929dbb41..8441fdbaac2f4fbc539e4ebb533081f13793c49e 100644
+--- a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c
++++ b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c
+@@ -470,17 +470,10 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
+ 		 * Like downstream, keep it diagnostic; source faults use the
+ 		 * regulator notifier. Always pass CC/VBUS changes to TCPM below.
+ 		 */
+-		if (status4 & TYPEC_VBUS_ERROR) {
+-			unsigned int status5 = 0, ctrl = 0;
+-			int err5, errctrl;
+-
+-			err5 = regmap_read(port->regmap, port->base + 0x0f, &status5);
+-			errctrl = regmap_read(port->regmap,
+-					      port->base + TYPEC_SW_CTRL_REG, &ctrl);
++		if (status4 & TYPEC_VBUS_ERROR)
+ 			dev_dbg_ratelimited(port->dev,
+-				"GEN1 VBUS detection status: status4=%#x status5=%#x/%d ctrl=%#x/%d sourcing=%d\n",
+-				status4, status5, err5, ctrl, errctrl, port->vbus_enabled);
+-		}
++					    "GEN1 VBUS detection status: %#x\n",
++					    status4);
+ 
+ 		vbus = !!(status4 & TYPEC_VBUS_STATUS);
+ 
+diff --git a/drivers/usb/typec/tcpm/tcpm.c b/drivers/usb/typec/tcpm/tcpm.c
+index c611f7e5646778d5104390d1e8e78f0c5d4ee7c4..92e58bfb7c6fbfcbe8ba7a2314e2935dd6f384d7 100644
+--- a/drivers/usb/typec/tcpm/tcpm.c
++++ b/drivers/usb/typec/tcpm/tcpm.c
+@@ -9000,12 +9000,12 @@ void tcpm_unregister_port(struct tcpm_port *port)
+ 	int i;
+ 
+ 	port->registered = false;
+-	/* Drain timer callbacks before destroying their target worker. */
++	/* Drain running timer callbacks before releasing their worker. */
+ 	tcpm_cancel_timers(port);
+ 	kthread_destroy_worker(port->wq);
+-	/* Flushed work may have armed a timer again. */
+-	tcpm_cancel_timers(port);
+ 	port->wq = NULL;
++	/* Work flushed during destruction can arm a timer again. */
++	tcpm_cancel_timers(port);
+ 
+ 	power_supply_put_system_batteries(port->fixed_batt, port->fixed_batt_cnt);
+ 	tcpm_reset_port(port);
+diff --git a/include/linux/mfd/wcd934x/wcd934x.h b/include/linux/mfd/wcd934x/wcd934x.h
+index f3c65a03515011fc5fbbbf24cea906c87b25cf3e..1ba37c12f9558a67f11561cabc3e0959117f093f 100644
+--- a/include/linux/mfd/wcd934x/wcd934x.h
++++ b/include/linux/mfd/wcd934x/wcd934x.h
+@@ -7,7 +7,6 @@
+ #include <linux/regmap.h>
+ #include <linux/slimbus.h>
+ 
+-#define WCD934X_MAX_SUPPLY	5
+ 
+ /**
+  * struct wcd934x_ddata - wcd934x driver data
+@@ -20,7 +19,6 @@
+  * @irq:	irq for wcd934x.
+  */
+ struct wcd934x_ddata {
+-	struct regulator_bulk_data supplies[WCD934X_MAX_SUPPLY];
+ 	struct regmap_irq_chip_data *irq_data;
+ 	struct regmap *regmap;
+ 	struct clk *extclk;
+diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
+index 24492ed5400308df30592904ee2ef01d522d6b40..dd7d0a80ccd26ad7d8e516243d0671ed05ebc5a4 100644
+--- a/sound/soc/codecs/wcd934x.c
++++ b/sound/soc/codecs/wcd934x.c
+@@ -2236,79 +2236,52 @@ static irqreturn_t wcd934x_slim_irq_handler(int irq, void *data)
+ {
+ 	struct wcd934x_codec *wcd = data;
+ 	unsigned long status = 0;
+-	unsigned int i, j, port_id;
+-	unsigned int val, int_val = 0;
++	unsigned int i, j, val, int_val;
+ 	irqreturn_t ret = IRQ_NONE;
+-	bool tx;
+-	unsigned short reg = 0;
+ 
+ 	for (i = WCD934X_SLIM_PGD_PORT_INT_STATUS_RX_0, j = 0;
+ 	     i <= WCD934X_SLIM_PGD_PORT_INT_STATUS_TX_1; i++, j++) {
+-		regmap_read(wcd->if_regmap, i, &val);
+-		status |= ((u32)val << (8 * j));
++		if (!regmap_read(wcd->if_regmap, i, &val))
++			status |= (u32)val << (8 * j);
+ 	}
+ 
+ 	for_each_set_bit(j, &status, 32) {
+-		tx = false;
+-		port_id = j;
+-
+-		if (j >= 16) {
+-			tx = true;
+-			port_id = j - 16;
+-		}
+-
+-		regmap_read(wcd->if_regmap,
+-			    WCD934X_SLIM_PGD_PORT_INT_RX_SOURCE0 + j, &val);
+-		if (val) {
+-			if (!tx)
+-				reg = WCD934X_SLIM_PGD_PORT_INT_EN0 +
+-					(port_id / 8);
+-			else
+-				reg = WCD934X_SLIM_PGD_PORT_INT_TX_EN0 +
+-					(port_id / 8);
+-			regmap_read(wcd->if_regmap, reg, &int_val);
+-		}
++		unsigned int reg = WCD934X_SLIM_PGD_PORT_INT_EN0 + j / 8;
++		unsigned int mask = BIT(j % 8);
++		unsigned int port_id = j % 16;
++		const char *dir = j < 16 ? "RX" : "TX";
++
++		if (regmap_read(wcd->if_regmap,
++				WCD934X_SLIM_PGD_PORT_INT_RX_SOURCE0 + j,
++				&val) || !val)
++			goto clear_port_irq;
+ 
+ 		/* Another port can raise the shared IRQ after this one stops. */
+-		if (!(int_val & BIT(port_id % 8)))
++		if (regmap_read(wcd->if_regmap, reg, &int_val) ||
++		    !(int_val & mask))
+ 			goto clear_port_irq;
+ 
+ 		if (val & WCD934X_SLIM_IRQ_OVERFLOW)
+ 			dev_err_ratelimited(wcd->dev,
+ 					    "overflow error on %s port %d, value %x\n",
+-					    (tx ? "TX" : "RX"), port_id, val);
++					    dir, port_id, val);
+ 
+ 		if (val & WCD934X_SLIM_IRQ_UNDERFLOW)
+ 			dev_err_ratelimited(wcd->dev,
+ 					    "underflow error on %s port %d, value %x\n",
+-					    (tx ? "TX" : "RX"), port_id, val);
+-
+-		if ((val & WCD934X_SLIM_IRQ_OVERFLOW) ||
+-		    (val & WCD934X_SLIM_IRQ_UNDERFLOW)) {
+-			if (!tx)
+-				reg = WCD934X_SLIM_PGD_PORT_INT_EN0 +
+-					(port_id / 8);
+-			else
+-				reg = WCD934X_SLIM_PGD_PORT_INT_TX_EN0 +
+-					(port_id / 8);
+-			regmap_read(
+-				wcd->if_regmap, reg, &int_val);
+-			if (int_val & (1 << (port_id % 8))) {
+-				int_val = int_val ^ (1 << (port_id % 8));
+-				regmap_write(wcd->if_regmap,
+-					     reg, int_val);
+-			}
+-		}
++					    dir, port_id, val);
++
++		if (val & (WCD934X_SLIM_IRQ_OVERFLOW | WCD934X_SLIM_IRQ_UNDERFLOW))
++			regmap_update_bits(wcd->if_regmap, reg, mask, 0);
+ 
+ 		if (val & WCD934X_SLIM_IRQ_PORT_CLOSED)
+ 			dev_err_ratelimited(wcd->dev,
+ 					    "Port Closed %s port %d, value %x\n",
+-					    (tx ? "TX" : "RX"), port_id, val);
++					    dir, port_id, val);
+ 
+ clear_port_irq:
+ 		regmap_write(wcd->if_regmap,
+-			     WCD934X_SLIM_PGD_PORT_INT_CLR_RX_0 + (j / 8),
+-				BIT(j % 8));
++			     WCD934X_SLIM_PGD_PORT_INT_CLR_RX_0 + j / 8, mask);
+ 		ret = IRQ_HANDLED;
+ 	}
+ 
+@@ -5835,6 +5808,11 @@ static void wcd934x_put_device_action(void *data)
+ 	put_device(dev);
+ }
+ 
++static void wcd934x_exit_if_regmap(void *data)
++{
++	regmap_exit(data);
++}
++
+ static int wcd934x_codec_parse_data(struct wcd934x_codec *wcd)
+ {
+ 	struct device *dev = &wcd->sdev->dev;
+@@ -5851,13 +5829,6 @@ static int wcd934x_codec_parse_data(struct wcd934x_codec *wcd)
+ 		return dev_err_probe(dev, -EINVAL, "Unable to get SLIM Interface device\n");
+ 
+ 	slim_get_logical_addr(wcd->sidev);
+-	wcd->if_regmap = devm_regmap_init_slimbus(wcd->sidev,
+-				  &wcd934x_ifc_regmap_config);
+-	if (IS_ERR(wcd->if_regmap)) {
+-		put_device(&wcd->sidev->dev);
+-		return dev_err_probe(dev, PTR_ERR(wcd->if_regmap),
+-				     "Failed to allocate ifc register map\n");
+-	}
+ 
+ 	of_property_read_u32(dev->parent->of_node, "qcom,dmic-sample-rate",
+ 			     &wcd->dmic_sample_rate);
+@@ -5903,6 +5874,15 @@ static int wcd934x_codec_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return ret;
+ 
++	wcd->if_regmap = regmap_init_slimbus(wcd->sidev, &wcd934x_ifc_regmap_config);
++	if (IS_ERR(wcd->if_regmap))
++		return dev_err_probe(dev, PTR_ERR(wcd->if_regmap),
++				     "Failed to allocate ifc register map\n");
++
++	ret = devm_add_action_or_reset(dev, wcd934x_exit_if_regmap, wcd->if_regmap);
++	if (ret)
++		return ret;
++
+ 	/* set default rate 9P6MHz */
+ 	regmap_update_bits(wcd->regmap, WCD934X_CODEC_RPM_CLK_MCLK_CFG,
+ 			   WCD934X_CODEC_RPM_CLK_MCLK_CFG_MCLK_MASK,
+diff --git a/sound/soc/qcom/sdm845.c b/sound/soc/qcom/sdm845.c
+index b487271c32e444bdaa0e103aba954f07de9d437e..cd07f71d74165ef61a972f75de6cd35eb070cce7 100644
+--- a/sound/soc/qcom/sdm845.c
++++ b/sound/soc/qcom/sdm845.c
+@@ -228,6 +228,17 @@ static int sdm845_snd_hw_params(struct snd_pcm_substream *substream,
+ 	return ret;
+ }
+ 
++static int sdm845_snd_card_probe(struct snd_soc_card *card)
++{
++	struct sdm845_snd_data *data = snd_soc_card_get_drvdata(card);
++
++	data->jack_setup = false;
++	data->jack.status = 0;
++	data->slim_port_setup = false;
++
++	return 0;
++}
++
+ static void sdm845_jack_free(struct snd_jack *jack)
+ {
+ 	struct snd_soc_component *component = jack->private_data;
+@@ -633,6 +644,7 @@ static int sdm845_snd_platform_probe(struct platform_device *pdev)
+ 		return -ENOMEM;
+ 
+ 	card->driver_name = DRIVER_NAME;
++	card->probe = sdm845_snd_card_probe;
+ 	card->dapm_widgets = sdm845_snd_widgets;
+ 	card->num_dapm_widgets = ARRAY_SIZE(sdm845_snd_widgets);
+ 	card->controls = sdm845_snd_controls;
+diff --git a/sound/soc/soc-dapm.c b/sound/soc/soc-dapm.c
+index eff6103cb21b83ac5acf836403e2aee95c5d0962..c48c9e040101aa4fc5b4bfba5f095ecb431a495e 100644
+--- a/sound/soc/soc-dapm.c
++++ b/sound/soc/soc-dapm.c
+@@ -4962,6 +4962,8 @@ void snd_soc_dapm_free(struct snd_soc_dapm_context *dapm)
+ {
+ 	dapm_debugfs_cleanup(dapm);
+ 	dapm_free_widgets(dapm);
++	dapm->wcache_sink = NULL;
++	dapm->wcache_source = NULL;
+ 	list_del(&dapm->list);
+ }
+ 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep the ASUS Z01R display visible on the local console
+After=buffyboard.service systemd-udev-settle.service
+Wants=systemd-udev-settle.service
+ConditionPathExists=/dev/tty0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/z01r-console-display
+
+[Install]
+WantedBy=multi-user.target

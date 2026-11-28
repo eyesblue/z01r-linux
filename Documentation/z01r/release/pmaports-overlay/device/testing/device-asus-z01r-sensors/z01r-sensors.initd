@@ -1,0 +1,32 @@
+#!/sbin/openrc-run
+
+description="ZenFone 5Z Snapdragon Sensor Core file service"
+command="/usr/bin/hexagonrpcd"
+command_args="-s -d sdsp -f /dev/fastrpc-sdsp -R /run/z01r-sensors"
+command_background=true
+pidfile="/run/z01r-sensors.pid"
+output_log="/dev/null"
+error_log="/dev/null"
+
+depend() {
+	need msm-firmware-loader
+	before iio-sensor-proxy
+}
+
+
+start() {
+	/usr/libexec/z01r-sensors-prepare || return
+	default_start || {
+		local ret=$?
+		stop_post
+		return "$ret"
+	}
+	if ! /usr/libexec/z01r-ssc-wait; then
+		default_stop && stop_post
+		return 1
+	fi
+}
+
+stop_post() {
+	rm -rf /run/z01r-sensors
+}

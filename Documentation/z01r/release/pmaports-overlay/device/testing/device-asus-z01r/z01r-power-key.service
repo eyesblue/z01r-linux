@@ -1,0 +1,12 @@
+[Unit]
+Description=ASUS Z01R power key and console display controls
+After=systemd-logind.service buffyboard.service z01r-console-display.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 /usr/libexec/z01r-power-key.py
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+Subject: [PATCH] power: supply: qcom_smbx: restore upstream charger IRQ check
+
+Match the maintainer-applied change 275c40e43b0d. The 7.4 platform IRQ
+lookup already rejects IRQ 0, including the named-resource fallback.
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -1932,7 +1932,7 @@
+ 			return dev_err_probe(chip->dev, rc,
+ 					     "Couldn't request irq chg-state-change\n");
+ 	} else if (irq != -ENXIO) {
+-		return dev_err_probe(chip->dev, irq ? irq : -EINVAL,
++		return dev_err_probe(chip->dev, irq,
+ 				     "Couldn't get irq chg-state-change\n");
+ 	}
+ 

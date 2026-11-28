@@ -1,0 +1,60 @@
+From 1690b1921c2b9c3786a735e54ca6d8cd7b2e94b0 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 23 Nov 2026 23:50:16 +0000
+Subject: [PATCH] drm/msm/dsi: cancel error work before shutting down the host
+
+Disabling the Linux IRQ synchronizes its handler. The error worker can
+still be queued and can race the controller reset or clock teardown.
+After the panel has unprepared, disable the IRQ and cancel its work
+before performing the host disable/reset. Clear the cached error
+status once the handler and worker have stopped. The next host enable
+programs the error mask again.
+
+Signed-off-by: Codex <codex@openai.com>
+---
+ drivers/gpu/drm/msm/dsi/dsi_host.c    | 3 +++
+ drivers/gpu/drm/msm/dsi/dsi_manager.c | 8 ++++----
+ 2 files changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index 2107a9483ad0..3bb947cbe4fc 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -2461,6 +2461,9 @@ void msm_dsi_host_disable_irq(struct mipi_dsi_host *host)
+ 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
+ 
+ 	disable_irq(msm_host->irq);
++	/* Error work can reset the host and must stop before shutdown. */
++	cancel_work_sync(&msm_host->err_work);
++	msm_host->err_work_state = 0;
+ }
+ 
+ int msm_dsi_host_enable(struct mipi_dsi_host *host)
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_manager.c b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+index 531d4ff78f56..b2b87430d891 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+@@ -352,6 +352,10 @@ static void dsi_mgr_bridge_post_disable(struct drm_bridge *bridge,
+ 	if (is_bonded_dsi && !IS_MASTER_DSI_LINK(id))
+ 		goto disable_phy;
+ 
++	msm_dsi_host_disable_irq(host);
++	if (is_bonded_dsi && msm_dsi1)
++		msm_dsi_host_disable_irq(msm_dsi1->host);
++
+ 	ret = msm_dsi_host_disable(host);
+ 	if (ret)
+ 		pr_err("%s: host %d disable failed, %d\n", __func__, id, ret);
+@@ -362,10 +366,6 @@ static void dsi_mgr_bridge_post_disable(struct drm_bridge *bridge,
+ 			pr_err("%s: host1 disable failed, %d\n", __func__, ret);
+ 	}
+ 
+-	msm_dsi_host_disable_irq(host);
+-	if (is_bonded_dsi && msm_dsi1)
+-		msm_dsi_host_disable_irq(msm_dsi1->host);
+-
+ 	/* Save PHY status if it is a clock source */
+ 	msm_dsi_phy_pll_save_state(msm_dsi->phy);
+ 
+-- 
+2.43.0

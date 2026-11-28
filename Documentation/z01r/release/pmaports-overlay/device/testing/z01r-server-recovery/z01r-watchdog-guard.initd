@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+description="Verify Z01R Qualcomm hardware watchdog before BusyBox opens it"
+depend() {
+	need dev localmount z01r-server-policy
+	after hwdrivers
+	before watchdog
+}
+start() {
+	/usr/libexec/z01r-watchdog-device || return 1
+	[ "$(readlink -f /sbin/watchdog)" = "$(readlink -f /bin/busybox)" ] || {
+		eerror "Expected the existing BusyBox watchdog applet"; return 1;
+	}
+	busybox --list | grep -qx watchdog || return 1
+	# Do not open the device, start a daemon, or stop any existing owner here.
+}

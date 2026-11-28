@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+umask 077
+
+mnt=/run/msm-firmware-loader/mnt
+vendor=$mnt/vendor_a
+persist=$mnt/persist
+dsp=$mnt/dsp_a
+target=/run/z01r-sensors
+
+test -c /dev/fastrpc-sdsp
+for mount in "$vendor" "$persist" "$dsp"; do
+	findmnt -n -o OPTIONS "$mount" | grep -Eq '(^|,)ro(,|$)'
+done
+grep -q '^ro.vendor.build.fingerprint=asus/WW_Z01RD/ASUS_Z01R_1:' "$vendor/build.prop"
+
+config=$vendor/etc/sensors/config
+registry=$persist/sensors/registry/registry
+sdsp=$dsp/sdsp
+for directory in "$config" "$registry" "$sdsp"; do
+	test -d "$directory"
+	test ! -L "$directory"
+	unexpected=$(find "$directory" ! -type d ! -type f -print -quit)
+	test -z "$unexpected"
+done
+for file in "$config/sdm845_icm206xx_0.json" "$config/sdm845_ak0991x_0.json" \
+	"$registry/icm206xx_0_platform.orient" "$registry/ak0991x_0_platform.orient" \
+	"$vendor/etc/sensors/sns_reg_config"; do
+	test -s "$file"
+	test ! -L "$file"
+done
+
+stage=$(mktemp -d /run/z01r-sensors.XXXXXX)
+trap 'rm -rf "$stage"' EXIT
+mkdir "$stage/sensors" "$stage/socinfo"
+cp -R "$config" "$stage/sensors/config"
+cp -R "$registry" "$stage/sensors/registry"
+cp "$vendor/etc/sensors/sns_reg_config" "$stage/sensors/sns_reg.conf"
+cp -R "$sdsp" "$stage/dsp"
+for property in soc_id revision; do
+	cp "/sys/devices/soc0/$property" "$stage/socinfo/$property"
+done
+test ! -e "$target"
+mv "$stage" "$target"
