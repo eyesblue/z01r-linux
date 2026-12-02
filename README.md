@@ -15,3 +15,10 @@
 
 - [Z01R 核心原始碼](https://github.com/kingofeyesblue/z01r-linux/tree/z01r/integration) · [發布標籤](https://github.com/kingofeyesblue/z01r-linux/tags)
 - [14-r26 裝置套件來源](packages/device-asus-z01r/) · [CPU 降頻規則](packages/device-asus-z01r/90-z01r-cpu-thermal.rules)
+
+## 說明文件
+
+- [硬體支援、限制與待完成功能](docs/HARDWARE.md)
+- [14-r26 安裝、開機、Xfce、關機與溫控](CONSOLE-R26.md) · [14-r22 USB 串列與關機紀錄](docs/CONSOLE-R22.md)
+- [核心發布與建置](docs/RELEASE.md) · [移植過程](docs/PORTING.md) · [補丁來源](docs/PATCHES.md)
+- [維護交接](docs/AI-HANDOFF.md) · [驗收證據索引](docs/evidence/README.md)
