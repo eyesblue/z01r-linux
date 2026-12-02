@@ -56,4 +56,12 @@ pmb export --no-install "$PWD/export-r26"
 
 已在全新的 pmbootstrap 工作區完成 14-r26 映像組裝，使用既有簽署的 p61-r5 核心和部分相依 APK，並從配方重建裝置套件 14-r26、board-profile 1-r4、韌體整合套件、initramfs 及 BuffyBoard。驗證用的 edge 鏡像供應 systemd `263_rc1-r0`，套件組合與預製映像有差異。匯出後核對 SHA-256、4 KiB 主備 GPT CRC、ext2／ext4、Android 開機映像、核心、DTB、initramfs 與兩個檔案系統的 UUID。也核對了映像中的 `multi-user.target`、`ter-v24n` 和 75／78°C udev 規則。
 
-這次驗收涵蓋完整映像的組裝與離線檢查。核心和全部相依套件從零重編，以及這組自建映像的手機冷開機，仍待驗證。 [pmbootstrap 使用說明](https://docs.nura.eco/pmbootstrap/main/usage.html)
+## 2026-12-02 自建映像實機驗收
+
+另一輪在獨立 pmbootstrap 工作區從原始碼重編 p61-r5 核心，並以配方重新建置 `postmarketos-mkinitfs`、`postmarketos-initramfs-z01r`、`device-asus-z01r`、board-profile 和 sensors。通用的 Nura／Alpine 相依仍有使用上游簽署的二進位套件。匯出的 `boot.img` 和 `asus-z01r.img` 通過前述離線配對檢查。
+
+- 在 ZenFone 5Z 寫入內部 `userdata` 與 `boot_a`。首開核對實體 `boot_a` 的 SHA-256、根檔案系統與開機 UUID，boot-success 服務隨後標記 A 槽成功。
+- 完整關機後，以電源鍵冷開機。開機 ID 已變更，A 槽仍為目前、啟用、可開機且成功的槽位。系統到達 `multi-user.target`，`getty@tty1.service` 已啟動。
+- 八個 CPU 溫區的 75／78°C 門檻皆綁定對應核心叢集的 CPUfreq 冷卻裝置。八核心滿載時量到 78.1°C，大核心當前頻率與頻率上限由 2.65 GHz 降至 2.25 GHz，接著降到約 2.00 GHz；大核心 CPUfreq 冷卻狀態由 0 升至 6、再升到 8。全程最高取樣 81.8°C。撤掉負載後，冷卻狀態回到 0，頻率上限恢復至 2.65 GHz。這次量測使用 CPU 負載，未測 YouTube AV1 播放。
+
+[pmbootstrap 使用說明](https://docs.nura.eco/pmbootstrap/main/usage.html)
