@@ -34,7 +34,9 @@
 
 ### 從 Nura 重開進 Fastboot
 
-在 ZenFone 5Z 的 Nura Console 執行下列指令。這個方式已用 14-r27 實機驗證。[systemctl 官方文件](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#--reboot-argument=)
+systemd 的 `--reboot-argument` 會把 `bootloader` 傳給 Linux 核心。ZenFone 5Z 的裝置樹在 Qualcomm PON 節點定義了 `mode-bootloader = <0x02>`。在此機型上，這個模式會進入 Fastboot，已用 14-r27 實機確認。[systemd 參數說明](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#--reboot-argument=) · [ZenFone 5Z 裝置樹](https://github.com/kingofeyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5745-L5749)
+
+在 ZenFone 5Z 的 Nura Console 執行：
 
 ```sh
 sudo systemctl --reboot-argument=bootloader reboot
