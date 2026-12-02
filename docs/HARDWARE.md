@@ -20,7 +20,7 @@
 
 ## 各項功能的使用範圍
 
-- **USB-C 規格**。ZS620KL 是 **USB 2.0 High-Speed**。原廠板級設定停用 USB 3／DP PHY，發布版的外部連接埠也使用 USB 2 PHY。可向下相容的 USB 3 隨身碟會以 USB 2.0 連線。此機型沒有原生 DisplayPort Alt Mode 或被動式 USB-C 轉 HDMI 輸出。[ASUS 官方規格](https://www.asus.com/cz/news/5m7xdgqkbjx8hkeu/) · [發布版裝置樹](https://github.com/kingofeyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5006-L5020)
+- **USB-C 規格**。ZenFone 5Z（ZS620KL）的 USB-C 資料傳輸僅支援 **USB 2.0 High-Speed（最高 480 Mb/s）**，不支援 USB 3。此機型也不支援透過 USB-C 原生輸出 DisplayPort 或 HDMI。 [ASUS 官方規格](https://www.asus.com/cz/news/5m7xdgqkbjx8hkeu/) · [發布版裝置樹](https://github.com/kingofeyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5006-L5020)
 - **藍牙與音訊**。藍牙音訊、藍牙網路分享、休眠後的自動重連、3.5 mm 耳麥的實際收音與線控尚待驗證。WCD934x 的 TX11 是另一路專用回授，內建麥克風錄音已另外驗收。
 - **感測與視訊**。目前提供光學原始值，照度校準及接近／遠離事件尚未整合。動作感測已有樣本與旋轉驗收，羅盤的絕對準度仍待確認。圖形加速已驗，影音硬體解碼待用實際串流驗證。
 - **電源**。原廠快充在移植版的表現、長時間休眠和實體電源鍵喚醒仍待驗證。曾觀察到關機後再次開機。[關機、卸載與重開紀錄](../CONSOLE-R26.md#關機與溫控)
