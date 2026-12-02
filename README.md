@@ -1,5 +1,11 @@
 # ASUS ZenFone 5Z (ZS620KL / Z01R) · Linux 7.4 and Nura
 
+## 14-r27 下載
+
+ASUS ZenFone 5Z（ZS620KL／Z01R）的 Console 配對映像。刷寫前請先核對 SHA-256，再依 Release 的手動 Fastboot 步驟安裝到實體 A 槽。
+
+[手動 Fastboot 步驟與首次登入](https://github.com/kingofeyesblue/z01r-linux/releases/tag/14-r27) · [boot.img](https://github.com/kingofeyesblue/z01r-linux/releases/download/14-r27/boot.img) · [asus-z01r.img](https://github.com/kingofeyesblue/z01r-linux/releases/download/14-r27/asus-z01r.img) · [SHA256SUMS](https://github.com/kingofeyesblue/z01r-linux/releases/download/14-r27/SHA256SUMS)
+
 ## 試開前先看
 
 - **Fastboot 臨時開機**。`fastboot boot boot.img` 只對當次有效。正常重開後，手機會依內部 A／B 槽的狀態載入已安裝的系統。若內部留著舊環境，重開後可能看到舊版套件、不同的 Wi-Fi 設定或 `nmtui` 授權。這些差異是 Fastboot 試開的正常結果。
