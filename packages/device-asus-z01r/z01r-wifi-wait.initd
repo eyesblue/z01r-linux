@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+
+description="Wait for the ASUS Z01R wireless interface"
+
+depend() {
+	need z01r-modem
+	after modules udev-settle
+	before wpa_supplicant networkmanager
+}
+
+start() {
+	"/usr/libexec/z01r-wifi-wait"
+}

@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+iface=${1:?interface required}
+case "$iface" in *[!a-zA-Z0-9_.-]*|'') exit 1;; esac
+[ -e "/sys/class/net/$iface/device" ]
+onboard=$(readlink -f /sys/bus/platform/devices/18800000.wifi)
+[ "$(readlink -f "/sys/class/net/$iface/device")" = "$onboard" ]
+[ -d "/sys/class/net/$iface/phy80211" ] || [ -e "/sys/class/net/$iface/wireless" ]
+mountdir=$(mktemp -d /run/z01r-factory-mac.XXXXXX)
+cleanup() { umount "$mountdir" 2>/dev/null || :; rmdir "$mountdir" 2>/dev/null || :; }
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+mount -t ext4 -o ro,noload,nosuid,nodev,noexec /dev/disk/by-partlabel/factory "$mountdir"
+[ "$(wc -c < "$mountdir/wlan_mac.bin")" -le 256 ]
+hex=$(sed -n 's/^Intf0MacAddress=\([0-9A-Fa-f]*\)\r\{0,1\}$/\1/p' "$mountdir/wlan_mac.bin" | tr A-F a-f)
+case "$hex" in ''|*[!0-9a-f]*|000000000000|ffffffffffff) exit 1;; esac
+[ "${#hex}" -eq 12 ]
+# Factory address must be globally administered and unicast.
+case "$(printf '%s' "$hex" | cut -c2)" in 0|4|8|c) ;; *) exit 1;; esac
+address=$(printf '%s' "$hex" | sed 's/\(..\)/\1:/g;s/:$//')
+if [ "$(cat "/sys/class/net/$iface/address")" != "$address" ]; then
+	flags=$(cat "/sys/class/net/$iface/flags")
+	ip link set dev "$iface" down
+	if ! ip link set dev "$iface" address "$address" &&
+	   [ "$(cat "/sys/class/net/$iface/address")" != "$address" ]; then
+		if [ "$((flags & 1))" -ne 0 ]; then
+			ip link set dev "$iface" up || :
+		fi
+		exit 1
+	fi
+	ip link set dev "$iface" up
+fi
+[ "$(cat "/sys/class/net/$iface/address")" = "$address" ]
+unset hex address
+printf '%s\n' 'Factory Wi-Fi MAC applied and verified (value omitted)'

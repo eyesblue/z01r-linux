@@ -27,3 +27,5 @@
 14-r26 裝置 systemd 套件透過 udev 在開機時將八個 CPU 熱區的被動降頻門檻設為 **75°C／78°C**，保留 2°C 遲滯與 **110°C** 臨界保護。實機重放熱區裝置事件後，八核都讀回預期值。以相同門檻在 14-r25 播放 YouTube AV1 720p30 近五分鐘，最熱核心峰值 68.3°C，播放器顯示 0／8,985 掉幀。更高畫質曾短暫超過 80°C；75／78°C 是降頻啟動門檻。
 
 後續文件更新見 [GitHub 發布首頁](https://github.com/kingofeyesblue/z01r-linux)。
+
+[14-r26 裝置套件配方](packages/device-asus-z01r/APKBUILD) · [CPU 降頻規則](packages/device-asus-z01r/90-z01r-cpu-thermal.rules)

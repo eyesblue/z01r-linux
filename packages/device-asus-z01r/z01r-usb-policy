@@ -1,0 +1,48 @@
+#!/bin/sh
+# Stage one USB gadget owner; never disconnect a live session in APK hooks.
+set -eu
+# APK protects locally modified /etc files. Migrate only our known legacy
+# services, preserving the first backup; reject unknown local replacements.
+service=/etc/init.d/z01r-usb-gadget
+shipped=/usr/share/z01r-usb-gadget/z01r-usb-gadget.initd
+if ! cmp -s "$service" "$shipped"; then
+	current=$(sha256sum "$service" | cut -d ' ' -f 1)
+	case "$current" in
+		882441096bb63729549ae4d0c6a8df8fd58f34337f2776e30a94dd186772a0b8|0df4052a831af020a30fc066bed6bdbb747053346c6c540692f263b20b90e355|2d4331f34029108834ed4c0ba8261f123e2ac33f5f24e53de1fdf2ff2d482ed0|c2a4bbf99a7e477a228a833121f5e88268b156938816d39e0ab9754fd9345c63|bf8fe078783377395a3255a85220af655ccdc10959cb9a8df45a9b6bbfe5122f|9dca5fa932e4945ce6863e6b3cef377c8cbac37a77c9a09eb86afbc9282bf2ed)
+			mkdir -p /var/lib/z01r-usb-gadget
+			[ -e /var/lib/z01r-usb-gadget/initd-before-package8 ] ||
+				cp -p "$service" /var/lib/z01r-usb-gadget/initd-before-package8
+			install -m755 "$shipped" "$service"
+			;;
+		*)
+			echo "z01r-usb: unknown local service modification; merge $shipped into $service" >&2
+			exit 1
+			;;
+	esac
+fi
+if cmp -s "$service.apk-new" "$shipped"; then rm "$service.apk-new"; fi
+for link in /etc/runlevels/*/usb-signaller /etc/runlevels/*/usb-signaller-*; do
+	[ -L "$link" ] || continue
+	case "$(readlink "$link")" in
+		/etc/init.d/usb-signaller|/etc/init.d/usb-signaller-*|../../init.d/usb-signaller|../../init.d/usb-signaller-*)
+			rm "$link"
+			;;
+	esac
+done
+mkdir -p /etc/runlevels/boot
+if [ -L /etc/runlevels/default/z01r-usb-gadget ] &&
+   [ "$(readlink /etc/runlevels/default/z01r-usb-gadget)" = /etc/init.d/z01r-usb-gadget ]; then
+	rm /etc/runlevels/default/z01r-usb-gadget
+fi
+ln -snf /etc/init.d/z01r-usb-gadget /etc/runlevels/boot/z01r-usb-gadget
+ln -snf /etc/init.d/unudhcpd.usb0 /etc/runlevels/boot/unudhcpd.usb0
+
+# Replace the legacy test auto-login and wait for configfs to create ttyGS0.
+console='ttyGS0::respawn:/usr/libexec/z01r-usb-console'
+if [ -f /etc/inittab ]; then
+	if [ "$(grep -c '^ttyGS0:' /etc/inittab || :)" != 1 ] ||
+	   ! grep -qxF "$console" /etc/inittab; then
+		sed -i '/^ttyGS0:/d' /etc/inittab
+		printf '\n%s\n' "$console" >> /etc/inittab
+	fi
+fi

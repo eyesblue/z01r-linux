@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+description="Z01R console/X11 display toggle and long-press shutdown"
+command="/usr/bin/python3"
+command_args="/usr/libexec/z01r-power-key.py"
+command_background="yes"
+output_log="/var/log/z01r-power-key.log"
+error_log="/var/log/z01r-power-key.log"
+pidfile="/run/${RC_SVCNAME}.pid"
+depend() {
+    need localmount
+    after elogind buffyboard
+}

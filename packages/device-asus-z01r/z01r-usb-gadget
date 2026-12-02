@@ -1,0 +1,125 @@
+#!/bin/sh
+
+ebegin() { printf '%s\n' "$1"; }
+eerror() { printf '%s\n' "$1" >&2; }
+eend() {
+	local result="$1"
+	[ -z "${2:-}" ] || eerror "$2"
+	return "$result"
+}
+
+start() {
+	local network_function label
+	case "${z01r_usb_network:-ecm}" in
+		ecm) network_function=ecm.usb0; label=ECM ;;
+		ncm) network_function=ncm.usb0; label=NCM ;;
+		*) eerror "Expected z01r_usb_network=ecm or ncm"; return 1 ;;
+	esac
+	ebegin "Creating ZenFone 5Z $label and ACM gadget"
+	local udc="a600000.usb" gadget="/sys/kernel/config/usb_gadget/g1"
+	local other link function count=0 bound_here=0
+	while [ ! -e "/sys/class/udc/$udc" ] && [ "$count" -lt 20 ]; do
+		sleep 1
+		count=$((count + 1))
+	done
+	[ -e "/sys/class/udc/$udc" ] || { eend 1; return 1; }
+	mountpoint -q /sys/kernel/config || mount -t configfs configfs /sys/kernel/config || return 1
+	for other in /sys/kernel/config/usb_gadget/*; do
+		[ "$other" = "$gadget" ] && continue
+		if [ -n "$(cat "$other/UDC" 2>/dev/null)" ]; then
+			eerror "Another service owns the USB controller: $other"
+			eend 1
+			return 1
+		fi
+	done
+	# Keep the host's network identity stable across reboots. Random ECM MACs
+	# create a new host adapter each time and can exhaust host interface slots.
+	local addresses=/var/lib/z01r-usb-gadget/ecm-addresses identity suffix
+	if [ ! -f "$addresses" ]; then
+		identity=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^androidboot.serialno=//p' | head -n 1)
+		[ -n "$identity" ] || { eerror "No device identity for USB MACs"; return 1; }
+		suffix=$(printf '%s' "$identity" | sha256sum | cut -c1-10 | sed 's/../&:/g; s/:$//')
+		(
+			umask 077
+			mkdir -p "${addresses%/*}" || exit 1
+			tmp=$(mktemp "$addresses.XXXXXX") || exit 1
+			trap 'rm -f "$tmp"' EXIT
+			printf "host_addr='02:%s'\ndev_addr='06:%s'\n" "$suffix" "$suffix" > "$tmp" &&
+				mv -f "$tmp" "$addresses"
+		) || return 1
+	fi
+	. "$addresses"
+	for identity in "$host_addr" "$dev_addr"; do
+		printf '%s\n' "$identity" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || return 1
+	done
+	# Preserve a complete initramfs gadget without disconnecting the host.
+	if ! { [ -n "$(cat "$gadget/UDC" 2>/dev/null)" ] &&
+		[ -L "$gadget/configs/c.1/$network_function" ] &&
+		[ -L "$gadget/configs/c.1/acm.GS0" ] &&
+		[ "$(cat "$gadget/configs/c.1/bmAttributes")" = "0xa0" ] &&
+		[ "$(tr -d '\000\n' < "$gadget/functions/$network_function/host_addr")" = "$host_addr" ] &&
+		[ "$(tr -d '\000\n' < "$gadget/functions/$network_function/dev_addr")" = "$dev_addr" ]; }; then
+		if [ -n "$(cat "$gadget/UDC" 2>/dev/null)" ]; then
+			printf '\n' > "$gadget/UDC" || return 1
+		fi
+		# Replace an incomplete inherited NCM/ECM gadget as a whole. Leaving
+		# its function instances can allocate a second serial port or usb1.
+		for link in "$gadget"/configs/c.1/*; do
+			[ ! -L "$link" ] || rm "$link" || return 1
+		done
+		for function in "$gadget"/functions/*; do
+			# Keep the allocated ttyGS0 instance across a service restart.
+			[ "$function" != "$gadget/functions/acm.GS0" ] || continue
+			[ ! -d "$function" ] || rmdir "$function" || return 1
+		done
+		mkdir -p "$gadget/strings/0x409" "$gadget/configs/c.1/strings/0x409" \
+			"$gadget/functions/$network_function" "$gadget/functions/acm.GS0" || return 1
+		# ECM snapshots its host MAC into the USB string when linked below.
+		printf '%s\n' "$host_addr" > "$gadget/functions/$network_function/host_addr" || return 1
+		printf '%s\n' "$dev_addr" > "$gadget/functions/$network_function/dev_addr" || return 1
+		printf '0x18d1\n' > "$gadget/idVendor" || return 1
+		printf '0x4ee7\n' > "$gadget/idProduct" || return 1
+		printf '0xef\n' > "$gadget/bDeviceClass" || return 1
+		printf '2\n' > "$gadget/bDeviceSubClass" || return 1
+		printf '1\n' > "$gadget/bDeviceProtocol" || return 1
+		printf 'postmarketOS\n' > "$gadget/strings/0x409/serialnumber" || return 1
+		printf 'ASUS\n' > "$gadget/strings/0x409/manufacturer" || return 1
+		printf 'ASUS ZenFone 5Z\n' > "$gadget/strings/0x409/product" || return 1
+		printf '%s network and serial console\n' "$label" > "$gadget/configs/c.1/strings/0x409/configuration" || return 1
+		# Advertise remote wakeup so the host can arm it after enumeration.
+		printf '0xa0\n' > "$gadget/configs/c.1/bmAttributes" || return 1
+		[ -L "$gadget/configs/c.1/$network_function" ] || \
+			ln -s "$gadget/functions/$network_function" "$gadget/configs/c.1/" || return 1
+		[ -L "$gadget/configs/c.1/acm.GS0" ] || \
+			ln -s "$gadget/functions/acm.GS0" "$gadget/configs/c.1/" || return 1
+		printf '%s\n' "$udc" > "$gadget/UDC" || return 1
+		bound_here=1
+	fi
+	count=0
+	while [ ! -e /sys/class/net/usb0 ] && [ "$count" -lt 10 ]; do
+		sleep 1
+		count=$((count + 1))
+	done
+	if [ ! -c /dev/ttyGS0 ] || ! ip link set usb0 up ||
+	   ! ip addr replace 172.16.42.1/16 dev usb0; then
+		if [ "$bound_here" = 1 ] && [ "$(cat "$gadget/UDC")" = "$udc" ]; then
+			printf '\n' > "$gadget/UDC" || eerror "Could not release failed gadget binding"
+		fi
+		eend 1 "ECM or ACM setup failed"
+		return 1
+	fi
+	eend 0
+}
+
+stop() {
+	ebegin "Stopping ZenFone 5Z USB gadget"
+	local gadget="/sys/kernel/config/usb_gadget/g1"
+	[ ! -e "$gadget/UDC" ] || printf '\n' > "$gadget/UDC"
+	eend $?
+}
+
+case "$1" in
+	start) start ;;
+	stop) stop ;;
+	*) exit 2 ;;
+esac

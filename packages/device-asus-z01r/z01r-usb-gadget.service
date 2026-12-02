@@ -1,0 +1,14 @@
+[Unit]
+Description=ASUS Z01R USB network and ACM console
+After=systemd-modules-load.service sys-kernel-config.mount
+Before=unudhcpd@usb0.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=-/etc/conf.d/z01r-usb-gadget
+ExecStart=/usr/libexec/z01r-usb-gadget start
+ExecStop=/usr/libexec/z01r-usb-gadget stop
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+[Unit]
+Description=Prepare the ASUS Z01R onboard Wi-Fi interface
+Requires=z01r-modem.service
+After=z01r-modem.service
+Before=NetworkManager.service wpa_supplicant.service iwd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/z01r-wifi-wait
+TimeoutStartSec=160s
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

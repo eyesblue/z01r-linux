@@ -10,3 +10,8 @@
 此分支維護 ZenFone 5Z 的 **p61-r5** 核心（Linux `7.4.0-rc1-next-20261102`）。標準安裝映像 **14-r26** 已建置與校驗。**14-r25** 已在實機通過 A 槽乾淨安裝、Console 與 Xfce 圖形開機。14-r26 的 75／78°C 降頻規則已在實機驗證，整包的實機冷開機待驗。
 
 公開文件統一在此 GitHub 儲存庫發布。[發布首頁](https://github.com/kingofeyesblue/z01r-linux) · [14-r26 標準安裝、變更與驗收](https://github.com/kingofeyesblue/z01r-linux/blob/main/CONSOLE-R26.md)
+
+## 程式碼
+
+- [Z01R 核心原始碼](https://github.com/kingofeyesblue/z01r-linux/tree/z01r/integration) · [發布標籤](https://github.com/kingofeyesblue/z01r-linux/tags)
+- [14-r26 裝置套件來源](packages/device-asus-z01r/) · [CPU 降頻規則](packages/device-asus-z01r/90-z01r-cpu-thermal.rules)

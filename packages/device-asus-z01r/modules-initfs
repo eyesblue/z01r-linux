@@ -1,0 +1,24 @@
+# Modules requested by early udev before the real root filesystem is mounted.
+# mkinitfs copies the complete modules.alias index, so every modalias matched
+# during this stage must have its module and dependencies in the initramfs.
+qcom_pil_info
+qcom_common
+ath10k_core
+stm_core
+coresight
+typec
+v4l2_mem2mem
+videobuf2_v4l2
+btqca
+led_class_flash
+qcom_pbs
+ff_memless
+qcom_q6v5
+aux_bridge
+btbcm
+videobuf2_dma_sg
+led_class_multicolor
+v4l2_fwnode
+
+# Required before switch_root when the device requests ecm.usb0.
+usb_f_ecm

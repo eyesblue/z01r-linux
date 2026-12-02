@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+
+description="Restore and save system time when the PM8998 RTC is not writable"
+
+depend() {
+	need localmount
+	before chronyd
+}
+
+start() {
+	/usr/libexec/z01r-persistent-time start
+}
+
+stop() {
+	/usr/libexec/z01r-persistent-time stop
+}
