@@ -1,5 +1,8 @@
 # ASUS ZenFone 5Z (ZS620KL / Z01R) · Linux 7.4 and Nura
 
+> [!WARNING]
+> 這是測試用映像，系統可能仍有錯誤。請先確認你了解刷機步驟、影響範圍及復原方式，並備份重要資料。刷寫會清除手機的 `userdata` 分割區。使用本映像的風險由使用者自行承擔，作者對因刷寫或使用本映像造成的任何損失概不負責。
+
 ## 14-r27 下載
 
 ASUS ZenFone 5Z（ZS620KL／Z01R）的 Console 配對映像。刷寫前請先核對 SHA-256，再依 Release 的手動 Fastboot 步驟安裝到實體 A 槽。
