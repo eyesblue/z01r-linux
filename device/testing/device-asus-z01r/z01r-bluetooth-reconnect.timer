@@ -1,0 +1,8 @@
+[Unit]
+Description=Restore a saved Bluetooth audio connection after boot
+
+[Timer]
+OnBootSec=25s
+
+[Install]
+WantedBy=timers.target

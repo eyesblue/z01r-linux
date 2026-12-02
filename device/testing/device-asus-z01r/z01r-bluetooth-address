@@ -1,0 +1,71 @@
+#!/bin/sh
+
+persist_device="/dev/disk/by-partlabel/persist"
+nv_file="bluetooth/.bt_nv.bin"
+
+configure_address() {
+	local hci index target= config info onboard controller persist_mount header hex btaddr result=1 size
+	onboard=$(readlink -f /sys/bus/platform/devices/898000.serial) || return 0
+
+	# Do not assume an HCI index survives public-address configuration. Find an
+	# eligible controller from sysfs, configure it once, then make no further
+	# index-specific calls.
+	for hci in /sys/class/bluetooth/hci[0-9]*; do
+		[ -e "$hci" ] || continue
+		controller=$(readlink -f "$hci") || continue
+		case "$controller" in "$onboard"/*) ;; *) continue ;; esac
+		index="${hci##*hci}"
+		config="$(btmgmt config 2>/dev/null)" || continue
+		info="$(btmgmt -i "$index" info 2>/dev/null)" || info=
+		echo "$config" | grep -qi "^hci$index:.*unconfigured" || info=
+		echo "$config" | grep -qi 'missing options:.*public-address' || continue
+		echo "$info" | grep -qiE '^[[:space:]]*current settings:.*powered' && continue
+		target="$index"
+		break
+	done
+	[ -n "$target" ] || return 0
+	unset config info
+
+	[ -b "$persist_device" ] || return 0
+	persist_mount=$(mktemp -d /run/z01r-persist.XXXXXX) || return 1
+	if ! mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$persist_device" "$persist_mount"; then
+		rmdir "$persist_mount"
+		return 1
+	fi
+
+	# The factory record is exactly 01 00 06 followed by the six address bytes.
+	# Keep every byte in shell variables only; never log it or write it to disk.
+	size="$(wc -c 2>/dev/null < "$persist_mount/$nv_file")" || size=0
+	if [ "$size" -eq 9 ]; then
+		header="$(od -An -N3 -tx1 "$persist_mount/$nv_file" | tr -d '[:space:]')"
+		hex="$(od -An -j3 -N6 -tx1 "$persist_mount/$nv_file" | tr -d '[:space:]')"
+		case "$header:$hex" in
+			010006:[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
+				btaddr="$(printf '%s' "$hex" | sed 's/\(..\)/\1:/g; s/:$//')"
+				btmgmt -i "$target" public-addr "$btaddr" >/dev/null 2>&1 && result=0
+				;;
+		esac
+	fi
+	umount "$persist_mount" && rmdir "$persist_mount" || return 1
+	return "$result"
+}
+
+# The UART driver can publish its management index after BlueZ starts.
+for attempt in $(seq 1 15); do
+	for hci in /sys/class/bluetooth/hci[0-9]*; do
+		[ -e "$hci" ] || continue
+		controller=$(readlink -f "$hci") || continue
+		case "$controller" in */898000.serial/*) ;; *) continue ;; esac
+		index=${hci##*hci}
+		if btmgmt -i "$index" info 2>/dev/null | grep -Eq 'hci[0-9]+:.*Primary controller'; then
+			exit 0
+		fi
+		if btmgmt config 2>/dev/null | grep -qi "^hci$index:.*unconfigured"; then
+			configure_address
+			exit $?
+		fi
+	done
+	sleep 1
+done
+echo 'Onboard Bluetooth controller did not become ready' >&2
+exit 1

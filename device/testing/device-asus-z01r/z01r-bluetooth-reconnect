@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+
+for attempt in 1 2 3 4 5 6; do
+	if bluetoothctl show | grep -q 'UUID: Audio Source'; then
+		# Leave an existing audio connection alone. When several headphones
+		# are trusted there is no unambiguous destination to connect.
+		chosen=
+		for address in $(bluetoothctl devices Trusted | awk '$1 == "Device" {print $2}'); do
+			info=$(bluetoothctl info "$address") || continue
+			printf '%s\n' "$info" | grep -q '0000110b-0000-1000-8000-00805f9b34fb' || continue
+			printf '%s\n' "$info" | grep -q 'Bonded: yes' || continue
+			if printf '%s\n' "$info" | grep -q 'Connected: yes'; then
+				exit 0
+			fi
+			[ -z "$chosen" ] || exit 0
+			chosen=$address
+		done
+		[ -n "$chosen" ] || exit 0
+		timeout 9 bluetoothctl --timeout 7 connect "$chosen" a2dp-sink >/dev/null 2>&1 || :
+		if bluetoothctl info "$chosen" | grep -q 'Connected: yes'; then
+			echo 'Saved A2DP device connected'
+			exit 0
+		fi
+	fi
+	sleep 4
+done
+echo 'Saved A2DP device unavailable during startup window'

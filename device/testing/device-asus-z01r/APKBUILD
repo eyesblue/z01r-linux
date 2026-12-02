@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=26
+pkgrel=27
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -53,6 +53,12 @@ source="
 	z01r-modem.service
 	z01r-boot-success.initd
 	z01r-bluetooth-address.initd
+	z01r-bluetooth-address
+	90-z01r-factory-bluetooth.conf
+	90-z01r-console-bluetooth.conf
+	z01r-bluetooth-reconnect
+	z01r-bluetooth-reconnect.service
+	z01r-bluetooth-reconnect.timer
 	z01r-persistent-time.initd
 	z01r-persistent-time
 	z01r-persistent-time.service
@@ -100,6 +106,7 @@ package() {
 		"$pkgdir/etc/modprobe.d/ath10k.conf"
 	install -Dm755 "$srcdir/z01r-modem.initd" \
 		"$pkgdir/etc/init.d/z01r-modem"
+	install -Dm755 "$srcdir/z01r-bluetooth-address" -t "$pkgdir/usr/libexec"
 	install -Dm755 "$srcdir/z01r-bluetooth-address.initd" \
 		"$pkgdir/etc/init.d/z01r-bluetooth-address"
 	install -Dm755 "$srcdir/50-z01r-clock.sh" "$pkgdir/usr/share/mkinitfs/hooks-cleanup/50-z01r-clock.sh"
@@ -164,12 +171,22 @@ openrc() {
 
 systemd() {
 	default_systemd
+	install -Dm755 "$srcdir/z01r-bluetooth-reconnect" -t "$subpkgdir/usr/libexec"
+	install -Dm644 "$srcdir/90-z01r-factory-bluetooth.conf" \
+		-t "$subpkgdir/usr/lib/systemd/system/bluetooth.service.d"
+	install -Dm644 "$srcdir/z01r-bluetooth-reconnect.service" "$srcdir/z01r-bluetooth-reconnect.timer" \
+		-t "$subpkgdir/usr/lib/systemd/system"
+	install -Dm644 "$srcdir/90-z01r-console-bluetooth.conf" \
+		-t "$subpkgdir/usr/share/z01r-console"
 	install -Dm644 "$srcdir/90-z01r-plymouth.conf" -t "$subpkgdir/usr/lib/systemd/system/lightdm.service.d"
 	install -Dm644 "$srcdir/90-z01r-console-boot.conf" -t "$subpkgdir/usr/lib/kernel-cmdline.d"
 	depends="
 		$pkgname=$pkgver-r$pkgrel
 		bash
+		bluez-systemd
 		pipewire-pulse
+		pipewire-spa-bluez
+		wireplumber-systemd
 		device-asus-z01r-board-profile=1-r4
 		device-asus-z01r-sensors-systemd=1-r5
 		firmware-asus-z01r=5-r4
@@ -214,7 +231,13 @@ e9f627b4796d3296e52503ed69a6f23b11c1b20c74d2fa96b1bfe7c46c07f22967baadef168450a7
 60da4f8a754376ce66fa85526825eff2bdeeee1175186b0b740fbdefad56071cd87378c43b2d50ac54ae4ea13db4a9956b62f028924bba4a99c873323de45362  z01r-modem
 09d38afd01488f639eb67077cfc83abad06936ce314187017bc6deeca87ec831cbb30c022c00d5cdfe6af11c71537b1fe007818c8de0cd34e6c65cca021001fd  z01r-modem.service
 d34a58b0a26c7d6bfe31bf27d2dbc194a75dc031d360e8a22c63e1fa9bff3d6dc5f6d045ded056f271c6aadd188a616ec7e3495cc484e231b5f53ba234a51c75  z01r-boot-success.initd
-139512107bd93407120da8f170edb0314f2387da0d386d383f51b950cfbd996e451d5500b5bb6a558cd206a197bd21b0f0bb2a3039a63827187e6285c060215d  z01r-bluetooth-address.initd
+bf63c1dda0e4698ea426e1059c8b62ad2675ab0d95a75f3e82945efdf837a427d131e6a689ed8918407b74604365795bae454991bfb9eb9a2258d9cc592a08de  z01r-bluetooth-address.initd
+1904651a5dfaa1db9baeaee1cd7d5e6525d1fb8744bca2793d686b247b6c921d4046c401f715c76270175228a0b7bc6de69c8d9d2b72f30fd81b877051fb2aa9  z01r-bluetooth-address
+090cddd04bad7b2100f1c544f754705033ce50c478473c962ba7eceb95df53835a2ae338035b0265fe9acf6b30134756c9af104871d6bd363be356311624b415  90-z01r-factory-bluetooth.conf
+0ddacfaba0f4df57c279b9870116a762998e8dc190becffa60864081efb8c4463b7a8b01c77f75029e5f462cdd98784d5ccb5029055021c2e3d1b840c5d70e80  90-z01r-console-bluetooth.conf
+f4fe51a00c56c30ad2b2a3234f26b4d8ca43e2283967d287e4666956cc945795f3269f6865d2c9e29a43a3f1a876d1bc05b7de2917848475b1fff63cdf61cca5  z01r-bluetooth-reconnect
+2388c275636836ae4fdf606a870423a122914e239f142d13d997c77c1e68d81eeb464abdc6bd26940d9c5278a8cb3fb4ba261d44bc1a01f3c9bcaf7618a37d76  z01r-bluetooth-reconnect.service
+8eea465786eb8296f9fb5c029c5b42c55762d490d9d6cd597b9c354a0a328d642e95cb5834866a538829d0b192549959466e4c51ba6ca42a5a88b76497fdc4ff  z01r-bluetooth-reconnect.timer
 6a1bf2a1c5357c2b18dde17c70504b44028ef7b1931566a4a16056d16d9fdc28256403e726a16a6c57c04b79ea4e197ad3bdb43db488a5b25c70285757e99178  z01r-persistent-time.initd
 42ed84b7c1026e91883005905c308ed882c0cfe516fb10823215d234786801262662d1f78c52b591ded9e53c24605ca42775fb132d9e17264e83b516d2aeb7f1  z01r-persistent-time
 2b3c8d300194aa7ded337ad1421c1e6d7583489a083166b5ee7c741fe331f48d9f4655a12068c5d8ad9a7ccafd301bd6d23d3f22969d870a8a757cec1a40b8d9  z01r-persistent-time.service
@@ -234,7 +257,7 @@ e64284f3d6267fa6d9935941c8a2da528f7e1ca228283332f24fff9012d2186bd7b3fb2fbcf5ba5f
 e5933804e94c2b84839036f5ac46f0f75755e29d3fc63c1ad0a87c8dc3ab9a443afaab1bf493f9544943046a1058ccd6359fe0463c0a6a6cbc1ec5648d1ec092  z01r-wifi-wait.initd
 9745084790783131c3161c099bc4e01fe48020a17fc428ef07bc6688ce59b98ca210e3443dc1fc4aea73488b7b9e4251f3a88f870a7ebc9725f2b878c3e3e276  z01r-wifi-wait
 bd81e0f973f3ea5bd3c029fdb4d77207e7f41412e5d71e1da30b5cb9232b6ef90d9cce53abb8d1251c34c5487ed6c8eff2b7a6dc92a530fb1c463b40257f63ca  z01r-wifi-wait.service
-8c6c05c3ae29194e413aa82aef8921120be792b19572875bffe1d2ce8398dc0a1bba4ec77b35f0bd6eb824729eac717dfc96c61558ad346284cd4b3517399831  75-z01r.preset
+c541ee5277a322ca8f10d191885f8368b0a623b7cf916fac03d4708b99dd55a8a63484ef9e042137d54ba92ecf9d664b3e3a5c7db9da7d02749f0909b8c5fa62  75-z01r.preset
 ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d761581a9aed3b28d086988790479a49685b971383f1ac919c5d0f  z01r-wifi-factory-mac
 537a7fcd413ee9fd98bca1d03cdbf0c8ea8b19bb48666f76c11e131ca34b21fc4606f9a0206bfe3bf6c080491c502be160d049df6728af7f58f2f24c75bb435b  85-z01r-factory-mac.rules
 4bdae6b526fd2522cd8cc6ba4645d445de244f3c9dd14cd577feaa03ec8e3958612fa4b56a2b43b0a9be7224431f01b5a9e511cf1b2ecac458be371d688640de  20-factory-wifi-mac.conf

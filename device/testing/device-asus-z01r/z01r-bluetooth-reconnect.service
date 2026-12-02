@@ -1,0 +1,9 @@
+[Unit]
+Description=Connect the saved Bluetooth A2DP output
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/z01r-bluetooth-reconnect
+TimeoutStartSec=85s
