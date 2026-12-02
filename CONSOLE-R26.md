@@ -26,6 +26,12 @@
 
 14-r26 裝置 systemd 套件透過 udev 在開機時將八個 CPU 熱區的被動降頻門檻設為 **75°C／78°C**，保留 2°C 遲滯與 **110°C** 臨界保護。實機重放熱區裝置事件後，八核都讀回預期值。以相同門檻在 14-r25 播放 YouTube AV1 720p30 近五分鐘，最熱核心峰值 68.3°C，播放器顯示 0／8,985 掉幀。更高畫質曾短暫超過 80°C；75／78°C 是降頻啟動門檻。
 
+## 實機檢查
+
+- 從 USB ACM 串列登入後，可用 `sudo qbootctl` 查 A／B 旗標、`cat /proc/cmdline` 查本次開機參數、`findmnt -nro SOURCE,FSTYPE,UUID /` 查實際根檔案系統，並用 `apk info -v device-asus-z01r device-asus-z01r-systemd` 讀回裝置套件版本。追查上次開機的成功標記可用 `sudo journalctl -b -1 -u qbootctl.service --no-pager`。r22 的首次乾淨安裝曾讀到 A 尚未標記成功，確切漏標時點缺少完整日誌。
+- 核對上次重開的卸載與同步時，可用 `sudo journalctl -b -1 -o short-monotonic --no-pager`。下一次開機的 ext4 訊息可用 `sudo journalctl -b -k --grep=EXT4-fs --no-pager` 讀取。
+- 播放測試可讀取 `/sys/class/thermal/thermal_zone*/temp`，依同目錄的 `type` 選出 `cpu0-thermal` 至 `cpu7-thermal`，溫度單位為千分之一 °C。頻率可讀取 `/sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq`（kHz），並同時記錄 CPU 降頻裝置的 `cur_state` 及播放器顯示的 codec、解析度、掉幀數。
+
 後續文件更新見 [GitHub 發布首頁](https://github.com/kingofeyesblue/z01r-linux)。
 
 [14-r26 裝置套件配方](packages/device-asus-z01r/APKBUILD) · [CPU 降頻規則](packages/device-asus-z01r/90-z01r-cpu-thermal.rules)
