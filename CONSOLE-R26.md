@@ -9,9 +9,30 @@
 
 ## 內部 A 槽安裝
 
-標準乾淨安裝會擦除 userdata 並重寫配對的 userdata 映像與 `boot_a`。先備份，再依隨安裝包附帶的說明安裝。刷寫 `boot_a` 後，A 槽的成功旗標會清除。主機在觸發正常重啟後，驗證手機序號、A 槽、內部 userdata 掛載來源、root 與 boot UUID、實體 `boot_a` 雜湊，以及 systemd 已啟動至 `multi-user.target`，才讓既有的 `qbootctl.service` 以一次性標記確認成功。暫時 Fastboot 或 SD 試開不會觸發這項成功標記。
+**適用於已解鎖的 ZS620KL／Z01R。乾淨安裝會清除整個 `userdata`，請先備份。** 需要同一包的 `install-clean.sh`、`verify-installed-a.sh` 和完整的 `payload/`，包括配對映像、`SHA256SUMS` 和包內的 USB SSH 主機公鑰。GitHub 目前尚未提供 14-r26 的預製安裝包下載。
+
+1. 電腦準備 Bash、Python 3、OpenSSH 和 Fastboot。手機進入 bootloader Fastboot 並連上 USB。 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+2. 用 `fastboot devices` 取得序號，再用 `fastboot -s '手機的序號' getvar current-slot` 確認回報 `a`。如回報其他槽位、A 槽不可開機，或無法確認裝置及分割區，先查明再安裝。
+3. 切到完整安裝包目錄，將下方指令中的序號換成實際值。程式會校驗檔案與分割區容量，擦除並寫入 `userdata`，刷寫 `boot_a`，再正常重開機。
+
+   ```sh
+   bash install-clean.sh '手機的序號' user
+   ```
+
+4. 保持 USB 連線，讓電腦能透過 USB 網路連到 `172.16.42.1` 的 SSH，依提示登入並完成驗收。看到 `R26_INSTALLED_A_SUCCESS` 才算成功。若停在首次開機或 SSH 未出現，先排查開機狀態，再決定是否重啟。
+
+刷寫 `boot_a` 後，A 槽的成功旗標會清除。主機在觸發正常重啟後，驗證手機序號、A 槽、內部 `userdata` 掛載來源、root 與 boot UUID、實體 `boot_a` 雜湊，以及 systemd 已啟動至 `multi-user.target`，才讓既有的 `qbootctl.service` 以一次性標記確認成功。暫時 Fastboot 或 SD 試開不會觸發這項成功標記。
 
 若已從內部 A 槽開機，重開卻進入 B 槽，可用 `sudo qbootctl` 及 `findmnt -no SOURCE,UUID /` 核對實際槽位、旗標和根檔案系統。A 槽未持久標記成功且重試用盡時，bootloader 可能回退至 B。r24 實機的下一次正常重開讀回 A 槽 `Successful=1`、`Bootable=1`；r25 乾淨安裝也讀回 A 槽成功。[Android A/B 開機流程](https://source.android.com/docs/core/architecture/bootloader/updating)
+
+### 檔案系統配置
+
+| 隨包檔案 | 寫入位置 | 內容 |
+| --- | --- | --- |
+| `payload/boot.img` | 實體 `boot_a` | Android 開機映像，內含 p61-r5 核心、Z01R DTB、initramfs 與配對的 root、boot UUID。 |
+| `payload/userdata.img` | 內部 `userdata` | Android sparse 映像，內含 4 KiB 扇區的 GPT。第一個分割區以 ext2 掛載為 `/boot`，第二個分割區以 ext4 掛載為 `/`。 |
+
+開機時會從 `userdata` 啟用內部的 loop 分割區。系統啟動後可分別執行 `findmnt -no SOURCE,FSTYPE,UUID /` 和 `findmnt -no SOURCE,FSTYPE,UUID /boot`，核對檔案系統類型與 UUID。這組映像供內部安裝使用，microSD 有獨立的映像與分割配置。
 
 ## Console、Xfce 與旋轉
 

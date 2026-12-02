@@ -5,6 +5,8 @@
 - **Fastboot 臨時開機**。`fastboot boot boot.img` 只對當次有效。正常重開後，手機會依內部 A／B 槽的狀態載入已安裝的系統。若內部留著舊環境，重開後可能看到舊版套件、不同的 Wi-Fi 設定或 `nmtui` 授權。這些差異是 Fastboot 試開的正常結果。
 - **預製 Nura Console 安裝映像首次登入**。帳號 `user`，初始密碼 `00000000`。登入後請用 `passwd` 更改密碼。
 
+[刷機步驟](#14-r26-刷機步驟) · [檔案系統](#檔案系統)
+
 ## 硬體支援一覽
 
 ### 已可使用
@@ -19,11 +21,20 @@
 
 相機、閃光燈及 OIS 尚未完成。指紋辨識、行動通訊、衛星定位與 NFC 尚未列入可用功能。USB-C 連接埠使用 USB 2.0，原生螢幕輸出不在本機規格內。藍牙音訊及耳麥收音與線控尚待驗證，其他細節見[硬體支援與使用說明](docs/HARDWARE.md)。
 
-## Nura Console 安裝與驗收
+## 14-r26 刷機步驟
 
-此分支維護 ZenFone 5Z 的 **p61-r5** 核心（Linux `7.4.0-rc1-next-20261102`）。標準安裝映像 **14-r26** 已建置與校驗。**14-r25** 已在實機通過 A 槽乾淨安裝、Console 與 Xfce 圖形開機。14-r26 的 75／78°C 降頻規則已在實機驗證，整包的實機冷開機待驗。
+**這是內部 A 槽乾淨安裝，會擦除整個 `userdata`。** 先備份手機資料，並確認 ZenFone 5Z（ZS620KL／Z01R）的 bootloader 已解鎖。
 
-公開文件統一在此 GitHub 儲存庫發布。[發布首頁](https://github.com/kingofeyesblue/z01r-linux) · [14-r26 標準安裝、變更與驗收](https://github.com/kingofeyesblue/z01r-linux/blob/main/CONSOLE-R26.md)
+1. 準備完整的 **14-r26 預製安裝包**，保留 `install-clean.sh`、`verify-installed-a.sh` 和 `payload/` 的原始目錄結構。包內的 `boot.img` 和 `userdata.img` 必須配對。**GitHub 目前尚未提供這組預製映像的下載。** 已取得安裝包才可繼續。
+2. 電腦準備 Fastboot、Bash、Python 3 和 OpenSSH。手機進入 bootloader Fastboot 後用 USB 連接，執行 `fastboot devices` 取得序號，並確認要安裝的裝置目前選定 A 槽。 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+3. 在安裝包目錄執行 `bash install-clean.sh '手機的序號' user`，把引號內文字換成實際序號。安裝程式先核對 SHA-256，再刷寫 `userdata` 和 `boot_a`，接著正常重開。
+4. 保持 USB 連線，主機需能連到手機的 USB SSH 位址 `172.16.42.1`。依提示登入，等安裝程式驗證 A 槽、根檔案系統和溫控，看到 `R26_INSTALLED_A_SUCCESS` 才算完成。
+
+14-r25 已在實機通過 A 槽乾淨安裝、Console 和 Xfce 開機。14-r26 已完成封裝與校驗，整包實機冷開機待驗。[完整刷機與驗收說明](CONSOLE-R26.md#內部-a-槽安裝)
+
+### 檔案系統
+
+`boot.img` 寫到實體 `boot_a`，內含核心、DTB 和 initramfs。`userdata.img` 是寫入內部 `userdata` 的 Android sparse 映像，裡面已建好 4 KiB 扇區的 GPT、**ext4 根檔案系統 `/`** 和 **ext2 開機檔案系統 `/boot`**。刷寫時使用配對映像，無須另外格式化或手動建立分割區。[檔案系統配置與開機後檢查](CONSOLE-R26.md#檔案系統配置)
 
 ## 程式碼
 
