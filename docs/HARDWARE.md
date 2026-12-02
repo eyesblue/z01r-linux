@@ -22,7 +22,7 @@
 ## 各項功能的使用範圍
 
 - **USB-C 規格**。ZenFone 5Z（ZS620KL）的 USB-C 資料傳輸僅支援 **USB 2.0 High-Speed（最高 480 Mb/s）**，不支援 USB 3。此機型也不支援透過 USB-C 原生輸出 DisplayPort 或 HDMI。 [ASUS 官方規格](https://www.asus.com/cz/news/5m7xdgqkbjx8hkeu/) · [發布版裝置樹](https://github.com/kingofeyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5006-L5020)
-- **QCY AilyPods 自動重連**。將耳機放回充電盒後確認連線中斷。再次取出，約 90 秒的觀測期間內未自動連回，A2DP 輸出也沒有恢復。斷線前 BlueZ 顯示已配對，但配對金鑰未保存（`Bonded: no`），斷線後已配對狀態也消失。
+- **QCY AilyPods 自動重連**。第一次配對時控制器未開啟可配對模式，BlueZ 曾顯示 `Paired: yes`、`Bonded: no`，斷線後配對狀態消失。重新配對前暫時執行 `bluetoothctl pairable on`，核對核心顯示 `bondable`。配對後確認 `Bonded: yes` 和磁碟上的 LinkKey 紀錄，將耳機設為信任，再關閉可配對模式。放回充電盒確實斷線，取出後自動連回，PipeWire 也重新出現 A2DP 輸出。休眠及手機重開後的重連仍待複驗。 [BlueZ 配對與 bonding 文件](https://github.com/bluez/bluez/blob/master/doc/bluetoothctl-mgmt.rst)
 - **藍牙與音訊**。藍牙耳機麥克風、藍牙網路分享、休眠後的自動重連，以及 3.5 mm 耳麥的實際收音與線控尚待驗證。WCD934x 的 TX11 是另一路專用回授，內建麥克風錄音已另外驗收。
 - **感測與視訊**。目前提供光學原始值，照度校準及接近／遠離事件尚未整合。動作感測已有樣本與旋轉驗收，羅盤的絕對準度仍待確認。圖形加速已驗，影音硬體解碼待用實際串流驗證。
 - **電源**。原廠快充在移植版的表現與長時間休眠仍待驗證。曾觀察到關機後再次開機。[關機、卸載與重開紀錄](../CONSOLE-R26.md#關機與溫控)
