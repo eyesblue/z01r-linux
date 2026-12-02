@@ -32,6 +32,16 @@
 
 14-r26 的 pmbootstrap 自建映像已通過實體 A 槽冷開機、Console 與 75／78°C 負載降頻測試。14-r25 已驗證 Xfce／LightDM 圖形開機。[14-r26 實機驗收](docs/BUILD-R26.md#2026-12-02-自建映像實機驗收) · [預製包刷機說明](CONSOLE-R26.md#內部-a-槽安裝)
 
+### 從 Nura 重開進 Fastboot
+
+在 ZenFone 5Z 的 Nura Console 執行下列指令。這個方式已用 14-r27 實機驗證。[systemctl 官方文件](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#--reboot-argument=)
+
+```sh
+sudo systemctl --reboot-argument=bootloader reboot
+```
+
+手機顯示 Fastboot 後，在電腦執行 `fastboot devices -l` 核對序號。若已在 Fastboot 並要重新進入 bootloader，從電腦執行 `fastboot -s 序號 reboot bootloader`。[Android Fastboot 指令](https://source.android.com/docs/core/architecture/bootloader/fastbootd#fastboot-commands)
+
 ### 檔案系統
 
 `boot.img` 寫到實體 `boot_a`，內含核心、DTB 和 initramfs。`userdata.img` 是寫入內部 `userdata` 的 Android sparse 映像，裡面已建好 4 KiB 扇區的 GPT、**ext4 根檔案系統 `/`** 和 **ext2 開機檔案系統 `/boot`**。刷寫時使用配對映像，無須另外格式化或手動建立分割區。[檔案系統配置與開機後檢查](CONSOLE-R26.md#檔案系統配置)
