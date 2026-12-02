@@ -54,7 +54,7 @@ sudo systemctl --reboot-argument=bootloader reboot
 2. 執行 `pmbootstrap init`，選 `asus`／`z01r`、Console、systemd。依完整說明建置配方並設定 Console。
 3. 用 `pmbootstrap install --no-split --sparse --filesystem ext4 --sector-size 4096` 產生映像，再用 `pmbootstrap export` 匯出配對的 `boot.img` 與 `asus-z01r.img`。
 
-[完整編譯步驟、相依輸入與驗證結果](docs/BUILD-R26.md)
+[14-r27 編譯、匯出及自行刷寫](docs/BUILD-R27.md) · [14-r26 建置與驗收](docs/BUILD-R26.md)
 
 ## 程式碼
 
