@@ -30,7 +30,7 @@
 3. 在安裝包目錄執行 `bash install-clean.sh '手機的序號' user`，把引號內文字換成實際序號。安裝程式先核對 SHA-256，再刷寫 `userdata` 和 `boot_a`，接著正常重開。
 4. 保持 USB 連線，主機需能連到手機的 USB SSH 位址 `172.16.42.1`。依提示登入，等安裝程式驗證 A 槽、根檔案系統和溫控，看到 `R26_INSTALLED_A_SUCCESS` 才算完成。
 
-14-r25 已在實機通過 A 槽乾淨安裝、Console 和 Xfce 開機。14-r26 已完成封裝與校驗，整包實機冷開機待驗。[完整刷機與驗收說明](CONSOLE-R26.md#內部-a-槽安裝)
+14-r26 的 pmbootstrap 自建映像已通過實體 A 槽冷開機、Console 與 75／78°C 負載降頻測試。14-r25 已驗證 Xfce／LightDM 圖形開機。[14-r26 實機驗收](docs/BUILD-R26.md#2026-12-02-自建映像實機驗收) · [預製包刷機說明](CONSOLE-R26.md#內部-a-槽安裝)
 
 ### 檔案系統
 
