@@ -54,5 +54,11 @@
     "vmlinux": true,
     "modules": true,
     "probe_events_btf_args": false
+  },
+  "public_archive": {
+    "commit": "50a83d6b0525f8bffc1bb34edb25199fc02d03db",
+    "tree": "767c03eaabd014c57fa5630564e665e93a278af4",
+    "url": "https://codeload.github.com/kingofeyesblue/z01r-linux/tar.gz/50a83d6b0525f8bffc1bb34edb25199fc02d03db",
+    "sha512": "5375602d8bab4b45b0a5daee69dca0b573b6159f4d6cac1fc277fff84314dd86bb5c164685306795922087150068a62cf541c2ee38dfe3a88fbc7e1189314239"
   }
 }
