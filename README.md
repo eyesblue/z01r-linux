@@ -5,7 +5,7 @@
 - **Fastboot 臨時開機**。`fastboot boot boot.img` 只對當次有效。正常重開後，手機會依內部 A／B 槽的狀態載入已安裝的系統。若內部留著舊環境，重開後可能看到舊版套件、不同的 Wi-Fi 設定或 `nmtui` 授權。這些差異是 Fastboot 試開的正常結果。
 - **預製 Nura Console 安裝映像首次登入**。帳號 `user`，初始密碼 `00000000`。登入後請用 `passwd` 更改密碼。
 
-[刷機步驟](#14-r26-刷機步驟) · [檔案系統](#檔案系統)
+[預製包刷機](#14-r26-刷機步驟) · [檔案系統](#檔案系統) · [自行編譯](#用-pmbootstrap-自行編譯)
 
 ## 硬體支援一覽
 
@@ -35,6 +35,14 @@
 ### 檔案系統
 
 `boot.img` 寫到實體 `boot_a`，內含核心、DTB 和 initramfs。`userdata.img` 是寫入內部 `userdata` 的 Android sparse 映像，裡面已建好 4 KiB 扇區的 GPT、**ext4 根檔案系統 `/`** 和 **ext2 開機檔案系統 `/boot`**。刷寫時使用配對映像，無須另外格式化或手動建立分割區。[檔案系統配置與開機後檢查](CONSOLE-R26.md#檔案系統配置)
+
+## 用 pmbootstrap 自行編譯
+
+1. Clone [`z01r/pmaports-r26`](https://github.com/kingofeyesblue/z01r-linux/tree/z01r/pmaports-r26) 分支，將該目錄交給 `pmbootstrap --aports`。
+2. 執行 `pmbootstrap init`，選 `asus`／`z01r`、Console、systemd。依完整說明建置配方並設定 Console。
+3. 用 `pmbootstrap install --no-split --sparse --filesystem ext4 --sector-size 4096` 產生映像，再用 `pmbootstrap export` 匯出配對的 `boot.img` 與 `asus-z01r.img`。
+
+[完整編譯步驟、相依輸入與驗證結果](docs/BUILD-R26.md)
 
 ## 程式碼
 
