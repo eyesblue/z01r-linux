@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=22
+pkgrel=26
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -46,6 +46,7 @@ source="
 	deviceinfo
 	kernel-cmdline.conf
 	90-z01r-console-boot.conf
+	90-z01r-plymouth.conf
 	modules-initfs
 	z01r-modem.initd
 	z01r-modem
@@ -60,7 +61,9 @@ source="
 	z01r-usb-gadget.service
 	20-z01r-getty.conf
 	20-z01r-acm.conf
+	90-z01r-installed-boot.conf
 	90-z01r-acm.rules
+	90-z01r-cpu-thermal.rules
 	90-z01r-usb-dhcp.conf
 	z01r-usb-console
 	z01r-usb-policy
@@ -161,12 +164,13 @@ openrc() {
 
 systemd() {
 	default_systemd
+	install -Dm644 "$srcdir/90-z01r-plymouth.conf" -t "$subpkgdir/usr/lib/systemd/system/lightdm.service.d"
 	install -Dm644 "$srcdir/90-z01r-console-boot.conf" -t "$subpkgdir/usr/lib/kernel-cmdline.d"
 	depends="
 		$pkgname=$pkgver-r$pkgrel
 		bash
 		pipewire-pulse
-		device-asus-z01r-board-profile=1-r3
+		device-asus-z01r-board-profile=1-r4
 		device-asus-z01r-sensors-systemd=1-r5
 		firmware-asus-z01r=5-r4
 		firmware-asus-z01r-systemd=5-r4
@@ -178,6 +182,7 @@ systemd() {
 		postmarketos-ui-buffyboard-systemd=4-r0
 		buffyboard=3.6.0-r1
 		qbootctl=0.2.2-r1
+		qbootctl-systemd=0.2.2-r1
 		rmtfs=1.3-r0
 		rmtfs-systemd=1.3-r0
 		tqftpserv=1.3-r0
@@ -189,7 +194,10 @@ systemd() {
 		-t "$subpkgdir/usr/lib/systemd/system/getty@tty1.service.d"
 	install -Dm644 "$srcdir/20-z01r-acm.conf" \
 		-t "$subpkgdir/usr/lib/systemd/system/serial-getty@ttyGS0.service.d"
-	install -Dm644 "$srcdir/90-z01r-acm.rules" -t "$subpkgdir/usr/lib/udev/rules.d"
+	install -Dm644 "$srcdir/90-z01r-installed-boot.conf" \
+		-t "$subpkgdir/usr/lib/systemd/system/qbootctl.service.d"
+	install -Dm644 "$srcdir/90-z01r-acm.rules" "$srcdir/90-z01r-cpu-thermal.rules" \
+		-t "$subpkgdir/usr/lib/udev/rules.d"
 	install -Dm644 "$srcdir/90-z01r-usb-dhcp.conf" \
 		"$subpkgdir/usr/lib/systemd/system/unudhcpd@usb0.service.d/90-z01r.conf"
 }
@@ -199,7 +207,8 @@ fcf40d4a366cd41253aa8879a14702b02f93d1ad4afea7114689f63c354a57efba6c5842fc5ea4b7
 125d43bc8c7eacbb46fc2e013982b546e7893af2be4b3f645478318692531ab24fa1ddf10d0ffe79ac6f1204d2d84892ce307756c485c85e8b2cf9a9731659ad  ath10k.conf
 58a58e269bfc44b5802ccaec9ec9ad3006530eb019579741abbfe030503cf67b34a58933ab7ca478c0fa0b71672855c96e0ccdacce084247b7d562191d0c7ae5  deviceinfo
 963ccd9018217b3c255265eb459777e228eaec24fffcecf03fb35b9f4bfd02e74fdc8484b054e985cbb048cb06150cab3cedc328d1fcf17a4a91efc8803c580a  kernel-cmdline.conf
-8856eaf43ba4c13df36b6b2ca9df3a0e38b07f7775c342721ef5ba9c9ce11e3ab8afc0302f3e74a765b71421e6c74ea52347e42c050c40f0e3ca649a5e1ce697  90-z01r-console-boot.conf
+0c7795b4956f73e31f1468d973f2e78922a53fda93cff9a3750025a15f1a24c71c0792cdca8142a3e7ebc4509989ddbbc2efdc40f1c477f7e606faec5d03ef44  90-z01r-console-boot.conf
+2658b7a2b986863c30d31e0b3147b8701612bfd57b30d0f8dfbc7b5ea66bae58708619fcb8a7463c64a43fdb93cd39faaa2953cd6be799688e7211f77804dd3e  90-z01r-plymouth.conf
 e9f627b4796d3296e52503ed69a6f23b11c1b20c74d2fa96b1bfe7c46c07f22967baadef168450a7823834c468df623df4e058b66b74556163f503ace9d6bed3  modules-initfs
 443191d75b93a1a3825078ff12fbbcb5c977f1adf2b32bf2e4ad4c287a86fdcd290c2ad0c5bb2a57fc2f86e2b648871b3c584ecf5a667d039fa2b05c85046091  z01r-modem.initd
 60da4f8a754376ce66fa85526825eff2bdeeee1175186b0b740fbdefad56071cd87378c43b2d50ac54ae4ea13db4a9956b62f028924bba4a99c873323de45362  z01r-modem
@@ -214,7 +223,9 @@ d34a58b0a26c7d6bfe31bf27d2dbc194a75dc031d360e8a22c63e1fa9bff3d6dc5f6d045ded056f2
 52ae7e2a587a91f0de10ee3c9af78ffbfc70742462eb36a4356231741b0db16ef946cc0f9ff79f4deefb8859ea6961f89020c085eadadf22c7170621de40b602  z01r-usb-gadget.service
 775bb60b6c199d1c7f32ee30833d70ce41b5868eb25ed0db3ee06337d015824f68be49cf9eac253fb9a3999372a2f13a5a168390d476bd6790d08da296d6ad9d  20-z01r-getty.conf
 d7700b9683671860c7140cccd32eadde8cd382b17b1f81ca408053f1c45fc598a9f7d0574fa4b5ed3565bc262b6cbd24d4f281d88fdcd36a2642e629934b81c6  20-z01r-acm.conf
+aaffdb203a5280738aff85010424ff43a99a97eb97fae5a044459a78f0594efabceb9f840187dc1d2f7112c331eacdd2ba2091ed1cca908e791ee83dca6aa10c  90-z01r-installed-boot.conf
 8996a6166759e951a74220a5580f70cc0d2b01a78882ccc0019d54e263224c31580ca836b3e13295f90ed0aeed21b18fd2cf7af515971286c381df1b4f854654  90-z01r-acm.rules
+e64284f3d6267fa6d9935941c8a2da528f7e1ca228283332f24fff9012d2186bd7b3fb2fbcf5ba5f79776c0b07bdeef86464c7e145ffe17f049e50a7ee08e9ba  90-z01r-cpu-thermal.rules
 709a83952752e00dcd50d437e303a41e70a907ccb3c4b1a31eaada7353f1194b1b397fd12ad34b67dac77cca0ea68363351cec672332584b9d8857e9be42bb04  90-z01r-usb-dhcp.conf
 7b6747e61e13ef681cf38b2225c72a384c0d578f6a482bd9d9ef8596da2f120795a05898ce9d1a9366210ca38228a5b572f2cc9f19fab872cb06e1b722d9f65c  z01r-usb-console
 93e3ade949eaf3fa6c231351c414f5016b7f28b3e652a31136c2b7be462599ab2975e70ec15733b5c24b01727ea90fa5134205d99105c5eef6164bc0188cbe88  z01r-usb-policy

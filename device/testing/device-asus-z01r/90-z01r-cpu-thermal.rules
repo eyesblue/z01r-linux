@@ -1,0 +1,4 @@
+# Apply the Z01R systemd profile during thermal-zone discovery.
+ACTION=="add", SUBSYSTEM=="thermal", KERNEL=="thermal_zone*", ATTR{type}=="cpu[0-7]-thermal", \
+  ATTR{trip_point_0_type}=="passive", ATTR{trip_point_1_type}=="passive", ATTR{trip_point_2_type}=="critical", \
+  ATTR{trip_point_0_temp}="75000", ATTR{trip_point_1_temp}="78000"

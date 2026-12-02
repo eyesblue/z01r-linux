@@ -1,7 +1,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r-board-profile
 pkgver=1
-pkgrel=3
+pkgrel=4
 pkgdesc="Board-specific runtime configuration for ASUS ZenFone 5Z"
 url="https://codeberg.org/eyesblue/linux"
 arch="aarch64"
@@ -11,7 +11,8 @@ options="!check"
 subpackages="$pkgname-xfce4:xfce4"
 source="ASUS-ZenFone5Z.conf HiFi.conf z01r-test74-display.initd z01r-console-display z01r-console-display.service
 	91-z01r-accelerometer-orientation.rules 75-z01r-tfa-mtp-protect.conf
-	z01r-xfce-touch-rotation.py z01r-xfce-touch-rotation.desktop"
+	z01r-xfce-touch-rotation.py z01r-xfce-touch-rotation.desktop
+	z01r-xfce-autorotate.py z01r-xfce-autorotate.desktop"
 
 package() {
 	install -Dm644 "$srcdir/ASUS-ZenFone5Z.conf" "$pkgdir/usr/share/alsa/ucm2/ASUS/ZenFone5Z/ASUS-ZenFone5Z.conf"
@@ -28,12 +29,16 @@ package() {
 }
 
 xfce4() {
-	pkgdesc="Touchscreen alignment for the ZenFone 5Z Xfce X11 session"
-	depends="$pkgname=$pkgver-r$pkgrel postmarketos-ui-xfce4 python3 xev xinput"
+	pkgdesc="Automatic screen rotation and touchscreen alignment for the ZenFone 5Z Xfce X11 session"
+	depends="$pkgname=$pkgver-r$pkgrel postmarketos-ui-xfce4 python3 xev xinput xrandr iio-sensor-proxy"
 	install -Dm755 "$srcdir/z01r-xfce-touch-rotation.py" \
 		"$subpkgdir/usr/libexec/z01r-xfce-touch-rotation.py"
 	install -Dm644 "$srcdir/z01r-xfce-touch-rotation.desktop" \
 		"$subpkgdir/etc/xdg/autostart/z01r-xfce-touch-rotation.desktop"
+	install -Dm755 "$srcdir/z01r-xfce-autorotate.py" \
+		"$subpkgdir/usr/libexec/z01r-xfce-autorotate.py"
+	install -Dm644 "$srcdir/z01r-xfce-autorotate.desktop" \
+		"$subpkgdir/etc/xdg/autostart/z01r-xfce-autorotate.desktop"
 }
 
 sha512sums="
@@ -46,4 +51,6 @@ c94e4f92f838949badad2e7199af8e3873ed0617adf220af0a1e76c26d491c48ae6e61aaa0be8990
 e6095114b7ed1d190b29dae2a0eb1c1dfe4c26057c81a73fa1d0da555f56a7f9257b3fbb7635a4c25776d0fbd54ed35dff7d19f1a0f3c6ae54ef372dad096b27  75-z01r-tfa-mtp-protect.conf
 11a03e112427cf48844d727c9b7b5cf90f927289dae6c62f19f7cd025a0ea94b7d65ff8099da46e0f562b34c9170f3c4e4205fc7b232654ea96f16e8ac42a77a  z01r-xfce-touch-rotation.py
 b42982f2fd930ac511a64b98713292d7d87d5e677a7713ac25e163364a60595ba14c57eb2a3e99f01a43c05c9c27f3a3a9cc8fdce97dec8b7a80369e70f9d23d  z01r-xfce-touch-rotation.desktop
+98f6255b6c6a73a9cd0ef062fbc2ea7606755ba9eb6cd2aaf64c4aba2e50c57ac5b4b7e440f2016ae402248a0054c2f15d3ae74eef48532f51536cb52d673e8f  z01r-xfce-autorotate.py
+80e883e96a973e9a7c59022e88ec7107a6905b82781606da2e852128ed69e9845e67d9ba7f78795f1a91c6c5e75572f951756fb29bb612ffa9c373bea302e6a6  z01r-xfce-autorotate.desktop
 "

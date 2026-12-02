@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=ZenFone 5Z automatic screen rotation
+Exec=/usr/libexec/z01r-xfce-autorotate.py
+OnlyShowIn=XFCE;
