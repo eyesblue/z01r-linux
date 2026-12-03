@@ -85,4 +85,6 @@ fastboot -s "$serial" reboot
 
 ## 實機結果
 
+配方包含 p61-r5 核心和裝置 systemd 溫控規則。早期 OTG、JEITA 和 CPU 降頻的實測條件，另見 [OTG、電池與溫控](porting/USB-POWER.zh-TW.md)。
+
 本次用 `pmbootstrap` 從原始碼編出核心套件並產生映像。匯出後確認 4 KiB 主備 GPT、ext2／ext4 檔案系統、核心、DTB、initramfs，以及 `boot.img` 裡的 UUID 均一致。使用電腦端 Fastboot 刷寫到 ZenFone 5Z。首開與關機後的冷開都從實體 A 槽進入 Console，A 槽成功旗標持久保留。兩次均以同一主機公鑰透過 USB SSH 登入，讀回實體 `boot_a` 雜湊和檔案系統 UUID。

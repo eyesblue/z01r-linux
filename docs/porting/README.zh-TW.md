@@ -4,6 +4,8 @@
 
 本紀錄涵蓋 ASUS ZenFone 5Z（ZS620KL／Z01R）從最早的 SDM845 開機，到 p61-r5 核心及 Nura Console 14-r27.2 公開映像。各章交代已觀測症狀、證據支持的根因、修法、實際測試與尚待確認事項。硬體功能、試驗、採用修正及實測發布可能出現在不同版本。
 
+[完整移植時間線](HISTORY.zh-TW.md) 從第一次 Android header／DTBO 開機測試追到公開映像，交代根因修正、撤回支線和各輪實機條件。
+
 ## 技術章節
 
 | 章節 | 內容 |
@@ -13,6 +15,7 @@
 | [韌體、網路與多媒體服務](CONNECTIVITY.zh-TW.md) | WLAN 校正與 MAC、SSH、USB 網路、Polkit、Bluetooth、PipeWire/ALSA、SSC 及 Qualcomm 共用服務。 |
 | [顯示、USB-C、充電與休眠](KERNEL-DISPLAY-USB.zh-TW.md) | DPU 交接、DSI runtime PM、時鐘候選、GEN1 Type-C、充電保護與實機測試範圍。 |
 | [核心通訊、音訊、感測與儲存](KERNEL-IO.zh-TW.md) | WCN3990、QRTR、GLINK、雙喇叭、耳機偵測、SlimBus、光學、microSD、UFS 和 SPMI。 |
+| [OTG、電池與溫控](USB-POWER.zh-TW.md) | Hub 三種接法、#35/#43/#48 回歸、USB-C 故障測試、JEITA、Fuel Gauge 斷線、SoC 降頻與實機界線。 |
 | [核心補丁清單](KERNEL-PATCHSET.zh-TW.md) | 26 份 p61-r5 配方補丁，逐份連結到來源檔及公開基底。 |
 
 ## 階段、問題及更正
@@ -28,6 +31,8 @@
 | Nura Console 14-r16 至 r27 | 補 systemd 相依，分開處理 tty1 啟動順序及登入提示重印，將 ACM 終端交給 agetty，加上 A/B 保護，整合 Plymouth/LightDM 與 Xfce。Adreno、ALSA、觸控和休眠依個別版本重新驗收。 |
 | 公開 14-r27 至 14-r27.2 | 14-r27 驗證實體 A 槽首開、冷開、USB SSH。14-r27.1 的手機端 Fastboot、更新索引走 microSD 實測。14-r27.2 查核重包帳密、檔案系統、映像配對和公開 SHA-256，尚待另刷一次實機。 |
 
-## 尚待驗證的部分
+## 已驗收與後續測試
+
+OTG、接頭軟體保護、電池感測異常停充、CPU 實際負載與特定 GPU 溫度模擬均有驗收。Venus 也有實機 1440p H.264 硬解。歷史版本的紀錄保留在硬體表。
 
 建置、合成故障測試、上游人審、RAM／SD 開機與實體內部安裝各有證據。已測結果尚未涵蓋所有面板交接、Hub 休眠、實體充電故障、長時間關機及 watchdog 實際重啟。相機、完整行動網路、指紋、NFC、GNSS、耳麥收音仍待功能驗收。[硬體支援](../HARDWARE.md) · [較早的中文詳細紀錄](../PORTING.md) · [公開提交索引](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/canonical-commits.tsv)

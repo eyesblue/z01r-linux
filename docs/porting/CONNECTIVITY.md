@@ -11,6 +11,8 @@
 
 ## USB networking and SSH
 
+ECM and ACM belong to USB Device/Sink. Installed #48 was able to switch from Host/Source back to computer mode and resume charging and USB SSH during the same A-slot boot. [OTG and Hub evidence](USB-POWER.md#usb-otg-on-the-handset)
+
 An early initramfs could fail to create ECM when `usb_f_ecm` was missing and fall back to RNDIS, which did not give the expected macOS network interface. The device's initramfs module list added ECM and its `u_ether` dependency was verified in the image. A later, independent failure occurred when macOS was locked and refused an unfamiliar network adapter. Unlocking the Mac restored the interface with the same boot image. USB enumeration, the host network interface, IP addressing, and SSH each have a separate observable state.
 
 The configured target address is `172.16.42.1`. An early device setup assigned both /16 and /24; the conflicting network setup was removed. The runtime gadget uses configfs and ECM/ACM, with opt-in NCM as a tested alternative. Recognizing the gadget by its driver prevents unrelated network devices from receiving gadget policy. The systemd DHCP instance follows gadget restart through `PartOf`, while OpenRC uses its matching DHCP and USB hooks. The systemd gadget derives stable USB MACs from the handset identity locally and creates the persisted file atomically, so an interrupted first creation does not leave an invalid file. Host networking and SSH were rechecked after ordinary restarts, reconnections, and selected suspend cycles.

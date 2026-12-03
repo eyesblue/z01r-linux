@@ -81,4 +81,6 @@ For slot verification, compare `boot_a`, `/boot` and `/` to the digest, length a
 
 ## Recorded result
 
+The signed recipe includes the p61-r5 kernel and the Z01R systemd thermal rules. The chronological hardware record identifies earlier validated OTG, JEITA and CPU tests alongside the source-build boot check. [Hardware evidence](porting/USB-POWER.md)
+
 The source-built image pair passed header, primary/backup GPT, filesystem, kernel, DTB, initramfs and UUID checks. The handset booted from internal A after flashing and again after poweroff. Both boots reached Console, passed USB SSH and retained the A-slot success mark. Those results apply to the recorded 14-r27 source build. [Kernel and userspace acceptance history](porting/README.md)

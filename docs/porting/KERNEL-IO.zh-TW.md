@@ -36,7 +36,11 @@
 - **內建 microSD 和 UFS**。早期 microSD 插卡極性錯誤，DTS 更正後完成插拔讀取測試。UFS 依原廠／實機確認板級電源，描述 always-on S4 的 VCCQ2。內部 userdata 的 loop 時序及 ext2 `/boot` 的 fsck 是另一層；卸載後用標準檢查工具。基本功能、資料比對和整碟壓測分開。 [UFS 電源][ufs] · [開機與擴容](BOOT-SERVICES.zh-TW.md#開機與安裝)
 - **GPU 電源與 IPA 診斷**。A630 GMU 已管理電源域，舊 regulator 查找適用於較早 GPU。用 family 判斷保留 legacy 路徑，A630 跳過重複查找。IPA v3.5.1 的命令 TRE 數調整為有效 ring 大小。這些是 probe 與 ring 診斷修正，與能否從 early initramfs 載入 ZAP、以及行動數據實測分開。 [核心補丁 0023](KERNEL-PATCHSET.zh-TW.md)
 - **SPMI 中斷**。arbiter 曾確認並清除沒有 Linux mapping 的 IRQ，卻未計為 handled，因而產生 parent IRQ 報告。補記已處理事件，真正未處理的中斷保留診斷。偶見 IRQ 84 仍不能靠 IRQ 號碼還原 APID 或證明同一成因。 [SPMI 補丁][spmi]
-- **其他周邊界線**。保留 FT8716 shutdown 行為及板級 binding，USB、觸控和畫面恢復按版本分開驗。相機、致動器、haptics 或音訊 binding 只代表來源整合。相機成像、對焦、指紋、NFC 與行動通訊未完整驗證；GPU 節點或 Venus 格式查詢亦不能當成實際解碼通過。 [硬體支援與限制](../HARDWARE.md)
+- **其他周邊界線**。保留 FT8716 shutdown 行為及板級 binding，USB、觸控和畫面恢復按版本分開驗。相機、致動器、haptics 或音訊 binding 只代表來源整合。相機成像、對焦、指紋、NFC 與行動通訊未完整驗證；另外完成 Venus 的實際硬解測試，見下節。 [硬體支援與限制](../HARDWARE.md)
+## Venus 影音硬解
+
+11 月 17 日發現 mpv 設定為空，當時預設 `hwdec=no`，一般使用者則已有 elogind ACL 可開 Venus。以 `v4l2m2m-copy` 禁止軟解回退，320×240、2560×1440 控制片和同解析度的實際影片各解 30 幀到 NV12，並讀回 `qcom-venus`／`h264_v4l2m2m`。對照未指定硬解時輸出 yuv420p。修正方式是播放器明確啟用既有 backend，無需更改核心。長時播放、其他編碼和散熱各有獨立驗證範圍。
+
 [quiet]: https://github.com/eyesblue/z01r-linux/commit/4ad6b59c5368
 [quiet-upstream]: https://lists.infradead.org/pipermail/ath10k/2026-April/016893.html
 [qrtr]: https://github.com/eyesblue/z01r-linux/commit/116368798c7d

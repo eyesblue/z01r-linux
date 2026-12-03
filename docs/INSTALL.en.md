@@ -64,6 +64,8 @@ After confirming that A is marked successful, power the handset off and start it
 
 ## Daily use and release history
 
+USB OTG, battery temperature protection and thermal limits have separate feature reports with the tested kernel and conditions. [Hardware support](HARDWARE.en.md) · [OTG and charging history](porting/USB-POWER.md)
+
 - Running `fastboot` on the handset reboots it into the bootloader. Run the flashing commands on the computer.
 - Computer-side `fastboot boot boot.img` loads the boot image for one session. Its root filesystem UUID still needs a matching image; after a normal reboot the phone selects its installed slot again.
 - Run `sudo apk update` on the handset to refresh package indexes. Installing or upgrading packages is a separate APK transaction. [Z01R signed index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)

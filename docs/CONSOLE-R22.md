@@ -6,6 +6,8 @@
 
 ## 實機驗收
 
+本頁的 5 V／500 mA 讀值來自當次連電腦的 Sink 角色。直連 OTG、Hub Source、及充電恢復的其他版本已驗結果見 [OTG 實測](porting/USB-POWER.zh-TW.md#usb-otg-實機驗收)。
+
 - 原地升級僅更換 14-r22 裝置主套件及 systemd 子套件。備份並移開手動 ttyGS0 覆寫，確認 systemd 使用 APK 內的設定。USB ACM 登入、ttyGS0 終端及 sudo 均通過。
 - ZS620KL 從內部 A 槽開機，核心、DTB、initramfs 與 boot_a 配對，boot_b 與 GPT 雜湊一致。系統保留既有 ext4、Xfce 套件與資料。VM 也通過正常 APK 升級。
 - 關機指令後 Plymouth 於 0.838 秒啟動，systemd 於 1.599 秒到達關機目標。**已知問題**：USB 斷線 17.121 秒後裝置再次出現，讀回新開機 ID 確認已重新開機。保持關機 120 秒未通過。

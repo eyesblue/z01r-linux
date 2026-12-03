@@ -11,6 +11,8 @@
 
 ## USB 網路與 SSH
 
+ECM／ACM 是 Device／Sink 路徑。7.4 #48 已在已安裝 A 槽實測 Host／Source 轉回 Device／Sink，確認 USB SSH 及充電恢復。[OTG 與 Hub 實測](USB-POWER.zh-TW.md#usb-otg-實機驗收)
+
 早期 initramfs 缺 `usb_f_ecm`，無法建立 ECM 時退到 RNDIS，macOS 沒出現預期介面。裝置 initramfs 加入 ECM，並在成品核對 `u_ether`。另一次手機已正常枚舉，Mac 卻因鎖定而忽略新介面，解鎖後原映像即可用。USB 枚舉、電腦上建立介面、IP、SSH 是不同階段。
 
 手機位址為 `172.16.42.1`。歷史設定同時出現 /16 和 /24，統一裝置配置後不再重複。執行期以 configfs 提供 ECM/ACM，另驗過選用 NCM。透過實際 gadget driver 比對，以免政策套到一般網卡。systemd 的 DHCP instance 用 `PartOf` 隨 gadget 重啟，OpenRC 使用對應 DHCP 與 USB hooks。systemd gadget 在本機從裝置身分推導穩定的 USB MAC，並原子建立持久檔，避免第一次產生中斷留下不完整檔案。正常重開、重插與部分休眠情境重新驗證連線。

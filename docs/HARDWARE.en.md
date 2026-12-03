@@ -1,18 +1,36 @@
-# Hardware support · ASUS ZenFone 5Z
+# Hardware support and test coverage · ASUS ZenFone 5Z
 
-[繁體中文](HARDWARE.md) · [Porting history](porting/README.md) · [Installation](INSTALL.en.md)
+[繁體中文](HARDWARE.md) · [Installation](INSTALL.en.md) · [Complete port chronology](porting/HISTORY.md)
 
-The results below apply to the ZS620KL/Z01R. The port has been tested with several kernel and userspace combinations. Use the version-specific test description when reproducing a result.
+The port targets ZS620KL/Z01R. Each result below names the hardware or software path that was exercised. The public 14-r27.2 download passed image checks and uses the 14-r27.1 boot image. The hardware tests below span multiple development, installed and release images.
 
-| Hardware | What has been verified |
-| --- | --- |
-| Display, touch and keyboard | Console with BuffyBoard on-screen keyboard. Xfce/LightDM was tested on 14-r25, with optional four-way X11 display rotation and corresponding touchscreen alignment. The 14-r27 manual Xfce installation needed `xf86-input-libinput` for touch. |
-| Adreno 630 | Freedreno GBM rendering and Turnip Vulkan rendering have run on the phone. Venus format discovery and CPU AV1 playback are different tests from hardware decoding of a real media stream. |
-| Internal UFS and microSD | Internal slot A and separate microSD images have booted. The integrated microSD slot has passed small read/write data comparisons. |
-| Wi-Fi and USB to a computer | Local `nmtui` as a regular user, LAN SSH and Wi-Fi rejoin after reboot. USB ECM and ACM provide networking and serial console. NCM also ran in a particular handset/Mac combination. |
-| USB OTG and hubs | USB 2.0 data. Tested direct keyboard, mouse and USB storage, phone-powered hubs, and a powered Hub with a card reader and RTL8153 Ethernet. Powered and phone-powered hub modes use different supply roles. |
-| Bluetooth input and audio | Logitech M585/M590 and an Apple keyboard have paired and supplied actual input. QCY AilyPods played A2DP audio, reconnected on removal from the charging case, and played in the 14-r27 standard image after a tested unattended boot and a short s2idle wake. |
-| Wired audio and microphone | The internal stereo speakers and phone microphone have been tested. The 3.5 mm output passed left/right audio and jack-detection tests. Headset mic, buttons and Bluetooth mic/PAN are separate open items. |
-| Sensors, power and keys | Motion samples feed the optional Xfce rotation. Front light/proximity and rear RGB have been observed as raw readings. Basic USB-C charging, power-key shutdown, Xfce volume keys and selected RTC or physical-key wake cases have been exercised. |
+## USB, charging and thermal management
 
-Camera capture, flash, OIS, fingerprint recognition, cellular calls/SMS/data, GNSS and NFC are outside the verified feature set. The port has no native USB-C DisplayPort or HDMI output. Long suspend, fast-charge behavior, lux calibration and a broad peripheral/charger matrix need further testing. [Device tree](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts) · [Display and USB evidence](porting/KERNEL-DISPLAY-USB.md)
+| Function | Verified on the handset | Additional coverage |
+| --- | --- | --- |
+| USB 2.0 OTG | 7.4 #35 verified direct keyboard/mouse/USB storage, phone-powered Hub (Host/Source) and externally powered Hub (Host/Sink). Storage passed validated readback, the powered hub card reader worked and RTL8153 obtained an IP and reached the router. #48 switched back from phone-powered OTG to a Mac and restored Device/Sink, charging and USB SSH in the same installed A boot. | USB 2.0 High-Speed. USB 3 devices can fall back to USB 2. The port has no native DisplayPort/HDMI output. |
+| USB networking and serial | USB ECM networking/SSH and ACM console are functional. NCM was also tested on a handset/Mac combination. | Host acceptance, IP configuration and SSH are separate checks. |
+| USB-C charging and connector protection | Basic charging and return to Sink after OTG were observed. Software fault tests on the handset disabled Source, held it latched, and restored Sink charging and ECM after the dry/reconnect path. A 5 V/1.5 A configuration powered a low-load mouse. | True overtemperature, moisture, short/overcurrent and sustained 1.5 A load remain untested. |
+| Battery temperature protection | PMI8998 hard JEITA was read back and the six-band software JEITA runs through SMBX. Fuel Gauge loss in the handset test disabled charging; rebinding restored it. 7.4 #31 verified three charger PM stop/readback/restore cycles. | Physical battery hot/cold thresholds and sustained charging throughout suspend have not been exercised. |
+| SoC thermal management | 14-r26 verified real CPU load throttling with 75/78°C passive trips and a 110°C critical trip. Earlier device tests exercised CPU/DDR and both GPU zones using temperature emulation; GPU limit changed 710→675 MHz and restored. PMIC, UFS and RF PA temperature readings were observed. | UFS/PA 65°C are notification trips. Sustained GPU load cooling and the full connector/charger matrix remain separate tests. |
+| Suspend and electrical keys | s2idle resumed from RTC and from physical power-key testing. Selected runs verified touch/BLE, Wi-Fi, USB SSH, SSC, charging and powered-Hub devices after wake. Short-press blank/wake, long-press shutdown and Xfce volume keys were exercised. | Long idle, every Hub and cold/thermal combination, and power-restoration or watchdog reset are separate tests. |
+
+[OTG, connector and JEITA test record](porting/USB-POWER.md) · [CPU workload](BUILD-R26.md#2026-12-02-自建映像實機驗收)
+
+## Display, storage, communications and peripherals
+
+| Function | Verified on the handset | Additional coverage |
+| --- | --- | --- |
+| Display and touch | DSI LCD, backlight, FT8716 touch, Console/BuffyBoard, Xfce/LightDM and four-way X11 display plus touch alignment. | 14-r27 manual Xfce installation required `xf86-input-libinput`; installing it restored touch. |
+| Graphics and video | Adreno 630 Freedreno GBM and Turnip Vulkan. Qualcomm Venus decoded 2560×1440 H.264 in a 30-frame hardware-only test, producing NV12 through `v4l2m2m-copy`. | Tested mpv defaulted to software until hardware decode was explicitly enabled. Sustained decoding and other codecs have their own coverage. |
+| UFS and microSD | Internal A boot with matched boot/root images and independent microSD boot. The internal microSD slot passed direct readback of data written and synced during testing. | Basic reads/writes were exercised separately from capacity or stress testing. |
+| Wi-Fi | WCN3990, 2.4/5 GHz observations, regular-user local `nmtui`, LAN SSH, DHCP/DNS/HTTPS and saved profiles after reboot. Factory MAC and board data were checked. | Regulatory domain and hardware constraints depend on the region and AP; remote serial authorization may differ from a local seat. |
+| Bluetooth | Logitech M585/M590 and Apple keyboard actual input and reconnection. QCY AilyPods A2DP played after case reconnection and after an unattended r27 standard-image reboot and short s2idle wake. | Bluetooth microphone and PAN still need functional validation. |
+| Built-in and 3.5 mm audio | Internal left/right/stereo speakers heard on the handset, built-in microphone recording, 3.5 mm insertion/removal and left/right playback including an Apple headset. | Wired headset capture and buttons are open tests. WCD934x TX11 feedback is a different route from the tested microphone. |
+| Motion, optical and vibration | SSC acceleration/gyro/magnetic/fused-orientation samples; accelerometer-driven Xfce rotation; front light/proximity and rear RGB raw readings. The early Console test also observed BuffyBoard touch vibration stop when the screen blanked. | Calibrated lux, proximity events, compass accuracy and a complete haptics test remain open. |
+
+[Display and USB kernel history](porting/KERNEL-DISPLAY-USB.md) · [Audio, graphics and sensor details](porting/KERNEL-IO.md) · [Userspace and connectivity](porting/CONNECTIVITY.md)
+
+## Features still awaiting functional verification
+
+Camera capture (main, wide and front), flash/OIS, fingerprint recognition, NFC, SIM service, calls, SMS, cellular data and GNSS remain outside the verified feature set. A binding, modem/QRTR enumeration or the presence of a vendor driver describes an integration stage. Normal filesystem sync/unmount and power-key shutdown were observed, with some builds also showing unexpected reboot; a long uninterrupted poweroff and actual watchdog/power-loss recovery are open. Use [the chronology](porting/HISTORY.md) to locate the software version and hardware method for each result.

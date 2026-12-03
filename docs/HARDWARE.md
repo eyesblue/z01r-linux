@@ -1,45 +1,36 @@
-# ZenFone 5Z 硬體支援與使用說明
+# ASUS ZenFone 5Z 硬體支援與驗收
 
-[English](HARDWARE.en.md) · [移植技術紀錄](porting/README.zh-TW.md)
+[English](HARDWARE.en.md) · [安裝指南](INSTALL.md) · [完整移植歷程](porting/HISTORY.zh-TW.md)
 
-適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）的 Nura Linux 移植。下表列出歷來在這支手機上實際用過的功能，各項範圍以實測紀錄為準。[新版下載與刷機](INSTALL.md)
+本頁適用 ZS620KL／Z01R。實測結果依功能、版本和測試方式列出。公開 14-r27.2 使用 14-r27.1 的開機映像並通過映像檢查，以下硬體驗收則包含不同時期的開發版、已安裝核心與公開映像。
 
-## 已可使用
+## USB、充電與溫度保護
 
-| 裝置 | 使用方式與實測結果 |
-| --- | --- |
-| 螢幕、觸控與桌面 | Nura Console、觸控鍵盤 BuffyBoard、Xfce／LightDM 均可使用。14-r25 已通過內部 A 槽乾淨安裝及 Console、Xfce 兩種開機。選裝 Xfce 自動旋轉後，可跟隨四個方向旋轉畫面並調整觸控座標。 |
-| Adreno 630 | Freedreno 的 GBM 繪圖及 Turnip 的 Vulkan 渲染都曾在實機通過。 |
-| 內部 UFS 與 microSD | 可從內部 A 槽開機，也可從測試 microSD 啟動。手機的 microSD 插槽已實測檔案讀寫。 |
-| 內建 Wi-Fi | 可用手機 Console 的一般帳號透過 `nmtui` 連線。已驗證區網 SSH 和重開後自動連線。 |
-| USB-C 連電腦 | 支援 USB 虛擬網路（ECM）及 USB 串列主控台（ACM）。另外曾在同一台手機和 Mac 上驗證 NCM。 |
-| USB-C OTG／Hub | 直連和手機供電 Hub 已實測鍵盤、滑鼠及 Sony 隨身碟。外供電 Hub 也驗過 FAT32 讀卡機及 RTL8153 網卡，包含儲存裝置讀寫，以及網卡取得 IP 並連通區網閘道。 |
-| 藍牙輸入 | Logitech M585／M590 滑鼠已實測配對與輸入。Apple 巧控鍵盤也曾實測配對、按鍵，以及鍵盤電源重開後連回。 |
-| 藍牙耳機播放 | 14-r26 自建映像已用 QCY AilyPods 驗證 A2DP 播放，使用者確認聽到測試音。這次測試先從手機原廠資料暫時初始化控制器位址，並安裝 `pipewire-spa-bluez`。 |
-| 內建雙喇叭、內建麥克風 | 內建雙喇叭已實際聽測左右聲道與雙聲道。內建麥克風已在 p61-r5／14-r20 驗證錄音，PipeWire 的 PulseAudio 相容服務可用。 |
-| 3.5 mm 音訊 | 已驗插拔辨識、3.5 mm 左右聲道播放及 Apple 四節耳麥辨識。較後的 7.4 #48 也複驗了耳機插拔事件。 |
-| 動作與光學感測 | SSC 已讀到加速度、陀螺儀、磁力及融合羅盤樣本。加速度計已用於 Xfce 自動旋轉。正面光線及接近感測器已驗遮光、貼近與移開，背面 RGB 感測器已驗三色色卡響應，可讀取對應原始值。 |
-| 電源、充電與休眠 | Xfce 的實體音量加減鍵已實測。已驗 USB-C 基本充電、電源鍵觸發關機流程、正常重開時卸載與同步，以及 RTC 喚醒後恢復 Wi-Fi 或 USB SSH。實體電源鍵也經使用者實測可從休眠喚醒。 |
+| 功能 | 手機實機驗收 | 適用範圍 |
+| --- | --- | --- |
+| USB 2.0 OTG | 7.4 #35 實測鍵盤、滑鼠、隨身碟直連、手機供電 Hub（Host／Source）及外供電 Hub（Host／Sink）。隨身碟、卡片資料寫入及讀回一致。讀卡機正常，RTL8153 取得 IP 並連到閘道。#48 在 A 槽安裝版從手機供電 Hub 切回 Mac，Device／Sink、充電和 USB SSH 在同次開機恢復。 | USB 2.0 High-Speed。USB 3 裝置可退回 USB 2，USB-C 無原生 DisplayPort／HDMI。 |
+| USB 網路及串列 | ECM 網路／SSH、ACM 串列可用，另有同台手機和 Mac 的 NCM 實測。 | USB 枚舉、主機網卡、IP 和 SSH 需分別判定。 |
+| USB-C 充電與接頭保護 | 基本充電、OTG 後回到 Sink 曾實測。手機上的軟體故障案例確認 Source 關閉且維持鎖定，乾燥回復後 Sink 可充電、ECM 可用。5 V／1.5 A 設定已帶低功耗滑鼠。 | 實體過熱、進水、短路／過流及持續 1.5 A 實際負載尚未驗證。 |
+| 電池溫度保護 | 讀回 PMI8998 硬體 hard JEITA，SMBX 實作六區軟體 JEITA。手機中斷 Fuel Gauge 時停充、重綁後恢復。7.4 #31 另實測三次 PM stop／readback／restore。 | 尚未量測電池真實冷／熱門檻或休眠全程持續充電。 |
+| SoC 溫控 | 14-r26 實際 CPU 負載驗證 75／78°C 降頻、110°C 臨界門檻仍保留。早期實機以軟體溫度驗證 CPU／DDR、GPU 上下兩區；GPU 上限 710→675 MHz 後回復。PMIC、UFS 和 RF PA 溫度已讀回。 | UFS／PA 65°C 是通知事件。GPU 長時間真實負載和完整電源組合另驗。 |
+| 休眠、實體鍵 | RTC 與電源鍵喚醒曾實測。選定 s2idle 案例復測觸控／BLE、Wi-Fi、USB SSH、SSC、充電及外供電 Hub。短按息屏／喚亮、長按關機及 Xfce 音量鍵已測。 | 長時間待機、全部 Hub 與 charging 組合、watchdog 觸發重啟及恢復外電另驗。 |
 
-## 各項功能的使用範圍
+[OTG、接頭保護與 JEITA 證據](porting/USB-POWER.zh-TW.md) · [CPU 負載與降頻](BUILD-R26.md#2026-12-02-自建映像實機驗收)
 
-- **Xfce 觸控**。14-r27 手動裝 Xfce 後，如登入畫面沒有觸控，請從 Console 或 USB SSH 安裝 `xf86-input-libinput`，再重開圖形登入。這個套件已在實機補裝並成功登入。
-- **USB-C 規格**。ZenFone 5Z（ZS620KL）的 USB-C 資料傳輸僅支援 **USB 2.0 High-Speed（最高 480 Mb/s）**，不支援 USB 3。此機型也不支援透過 USB-C 原生輸出 DisplayPort 或 HDMI。 [ASUS 官方規格](https://www.asus.com/cz/news/5m7xdgqkbjx8hkeu/) · [發布版裝置樹](https://github.com/eyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5006-L5020)
-- **QCY AilyPods 自動重連**。第一次配對時控制器未開啟可配對模式，BlueZ 曾顯示 `Paired: yes`、`Bonded: no`，斷線後配對狀態消失。重新配對前暫時執行 `bluetoothctl pairable on`，核對核心顯示 `bondable`。配對後確認 `Bonded: yes` 和磁碟上的 LinkKey 紀錄，將耳機設為信任，再關閉可配對模式。放回充電盒確實斷線，取出後自動連回，PipeWire 也重新出現 A2DP 輸出。 [BlueZ 配對與 bonding 文件](https://github.com/bluez/bluez/blob/master/doc/bluetoothctl-mgmt.rst)
-- **QCY AilyPods 重開與休眠**。14-r27 標準預製映像在 ZenFone 5Z 實體 A 槽乾淨安裝後，重新配對並保存金鑰。最終一輪在重開前取出並戴好耳機，重開後全程未登入或手動連線，也未把耳機放回盒。日誌確認 A2DP 自動連線、輸出進入 `RUNNING` 並播完測試音，使用者確認有出聲。另一次約 26 秒的 `s2idle` 測試中，RTC 喚醒後無須手動連線，使用者也確認出聲。休眠期間的連線狀態未觀測。開機流程從手機原廠分割區讀取本機控制器位址，使用 BlueZ 儲存的配對資料尋找單一已保存金鑰且受信任的 A2DP 裝置。若有多個符合的裝置，可手動選擇。[14-r27 配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27)
-- **藍牙與音訊**。藍牙耳機麥克風、藍牙網路分享，以及 3.5 mm 耳麥的實際收音與線控尚待驗證。WCD934x 的 TX11 是另一路專用回授，內建麥克風錄音已另外驗收。
-- **感測與視訊**。目前提供光學原始值，照度校準及接近／遠離事件尚未整合。動作感測已有樣本與旋轉驗收，羅盤的絕對準度仍待確認。圖形加速已驗，影音硬體解碼待用實際串流驗證。
-- **電源**。原廠快充在移植版的表現與長時間休眠仍待驗證。曾觀察到關機後再次開機。[關機、卸載與重開紀錄](../CONSOLE-R26.md#關機與溫控)
+## 顯示、儲存、通訊及周邊
 
-## 尚未完成的手機功能
+| 功能 | 手機實機驗收 | 適用範圍 |
+| --- | --- | --- |
+| 螢幕、觸控與桌面 | DSI 螢幕、背光、FT8716 觸控、Console／BuffyBoard、Xfce／LightDM、X11 四向螢幕及觸控對齊。 | 14-r27 手動 Xfce 安裝須補 `xf86-input-libinput`，補裝後觸控恢復。 |
+| 圖形與影片 | Adreno 630 的 Freedreno GBM 與 Turnip Vulkan 通過。Venus 另有 30 幀 2560×1440 H.264 實機硬解，以 `v4l2m2m-copy` 輸出 NV12。 | 測試版本的 mpv 預設軟解，須明確啟用。長時間硬解和其他編碼另驗。 |
+| UFS、microSD | 已驗證配對的內部 A 槽與獨立 microSD 開機。內建 microSD 槽已寫入、同步並直接讀回校驗。 | 基本資料比對和整碟／長時間壓測分開。 |
+| 內建 Wi-Fi | WCN3990、2.4／5 GHz、本機一般使用者 `nmtui`、區網 SSH、DHCP／DNS／HTTPS 和重開後自動連線。已核對工廠 MAC 及校正資料。 | 法規域及頻道受地區和 AP 影響，USB 串列授權和本機 seat 不同。 |
+| 藍牙鍵鼠及耳機 | Logitech M585／M590、Apple 巧控鍵盤有實際輸入與重連。QCY AilyPods 入盒取出可用 A2DP 播放，14-r27 標準包測過無登入重開及短 s2idle 回復出聲。 | 耳機麥克風及 PAN 資料面尚待驗收。 |
+| 喇叭、麥克風及 3.5 mm | 內建左右／雙聲道確實出聲、內建麥克風有錄音；3.5 mm 驗證插拔、左右聲道及 Apple 耳麥播放。 | 有線耳麥收音與線控仍待驗。WCD934x TX11 回授與已驗的內建收音是不同路由。 |
+| 動作、光學、震動 | SSC 加速度、陀螺儀、磁力及融合方向，Xfce 自動旋轉。正面光線／接近、背面 RGB 皆讀到 raw 變化。早期 Console 關屏時 BuffyBoard 觸控震動停止也有觀測。 | 照度校準、接近事件、羅盤絕對精度與完整震動模式尚待驗。 |
 
-| 裝置 | 目前進度 |
-| --- | --- |
-| 主鏡頭、廣角、前鏡頭、閃光燈、OIS | Z01R 的相機板級整合尚未完成，公開測試映像尚無可用的拍攝流程。 |
-| 指紋辨識 | 原廠板級資料描述 Goodix 感測器，Linux 的完整指紋辨識流程尚未驗收。 |
-| SIM、通話、簡訊、行動數據與 GNSS | 已做數據機底層整合，行動通訊及衛星定位尚未列入可用功能。 |
-| NFC、震動回饋 | 仍待實機功能驗收。 |
+[核心顯示與 USB](porting/KERNEL-DISPLAY-USB.zh-TW.md) · [音訊、GPU 與感測修正](porting/KERNEL-IO.zh-TW.md) · [套件、網路與藍牙](porting/CONNECTIVITY.zh-TW.md)
 
-14-r26 自建映像已通過 A 槽冷開機、Console 與負載降頻測試。Xfce／LightDM 的圖形開機驗收使用 14-r25。[14-r26 實機驗收](BUILD-R26.md#2026-12-02-自建映像實機驗收) · [14-r26 安裝與驗收紀錄](../CONSOLE-R26.md)。
+## 尚待功能驗收
 
-核心與板級修正見 [移植紀錄](PORTING.md)，版本資訊見 [發布與建置](RELEASE.md)。
+主鏡頭、廣角與前鏡頭拍攝、閃光燈／OIS、指紋辨識、NFC、SIM、通話、簡訊、行動數據與 GNSS 尚未列入可用功能。相關 binding、數據機／QRTR 枚舉及原廠驅動屬已有的整合證據。已觀察到正常卸載與同步、電源鍵關機，也有個別版本關機後再次開機的紀錄。長時間完全關機、watchdog 實際重啟和斷電恢復仍需獨立驗證。 [完整版本與驗證條件](porting/HISTORY.zh-TW.md)

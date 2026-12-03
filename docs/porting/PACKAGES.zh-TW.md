@@ -20,6 +20,8 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 
 ## 相依解析與服務所有權
 
+裝置 systemd APK 的溫控 udev 規則只改 CPU trip points。OTG 角色與 USB-C 接頭保護、PMI8998 電池溫度保護由核心驅動和 DT 管理，套件負責周邊、DHCP 和 gadget 等執行期整合。[實測與所有權](USB-POWER.zh-TW.md)
+
 - 裝置主套件使用 Nura／Alpine 的網路、Bluetooth、韌體、圖形及開機基礎套件。iOS 配對工具透過既有的 `cmd:idevicepair` provider 選入。
 - systemd 子套件固定已配對的核心、韌體、initramfs、mkinitfs、board profile、sensors、BuffyBoard、qbootctl、rmtfs 和 tqftpserv；另明確加入 Bash、pipewire-pulse、pipewire-spa-bluez、wireplumber-systemd、BlueZ。preset 預設關閉 qbootctl，由安裝驗證決定何時標記 A 槽。
 - OpenRC 選入相應的 BlueZ、NetworkManager、elogind、韌體、DHCP、recovery 子套件；runlevel、zram 設定和 USB APK hook 由該路徑提供。`firmware-asus-z01r-openrc` 的 `install_if` 根據同版主包和 OpenRC 觸發，loader/FastRPC 另有依 init 系統選入的子套件。

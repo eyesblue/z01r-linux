@@ -42,6 +42,8 @@ Before 14-r22, PID 1 could wait roughly 15 seconds in kernel `gs_close` during t
 
 ### CPU cooling
 
+The systemd udev rules configure CPU trip points. Separate kernel paths own six-band battery JEITA and connector protection. Each has different hardware and emulation evidence. [Battery and SoC thermal verification](USB-POWER.md#battery-temperature-and-charging-policy)
+
 14-r26 udev rules apply 75°C/78°C passive CPU trip points and retain 2°C hysteresis and 110°C critical protection. In the 14-r26 source-built handset test, a full CPU workload increased cooling state and lowered maximum frequency. Removing the workload restored the limit. The earlier 14-r25 AV1 playback test is a separate workload. Passive trip points begin throttling; the highest observed temperature can exceed them. [14-r26 hardware results](../BUILD-R26.md#2026-12-02-自建映像實機驗收)
 
 [device]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r

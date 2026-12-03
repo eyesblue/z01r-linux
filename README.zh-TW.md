@@ -24,13 +24,16 @@
 
 | 類別 | 已驗證功能 |
 | --- | --- |
-| 顯示與輸入 | 內建螢幕、觸控、螢幕鍵盤與選裝 Xfce |
-| 網路與 USB | Wi-Fi、USB 2.0 資料傳輸、USB 網路及 USB 串列主控台 |
-| 音訊與藍牙 | 內建喇叭和麥克風、3.5 mm 耳機播放、藍牙鍵鼠及耳機播放 |
+| USB 2.0 OTG | 直連鍵鼠和隨身碟、手機供電及外供電 Hub、讀卡機、資料讀寫校驗、RTL8153 有線網路。接回電腦後恢復充電及 USB SSH。 |
+| 充電與溫度保護 | PMI8998 硬體與軟體 JEITA，實機 Fuel Gauge 中斷停充與恢復，USB-C 接頭軟體故障保護，以及 CPU 實際負載降頻。 |
+| 顯示與儲存 | 觸控、螢幕鍵盤、選裝 Xfce 四向旋轉，內部 UFS 與獨立 microSD 開機。 |
+| 網路及影音 | Wi-Fi、USB ECM／ACM、藍牙輸入及 A2DP、內建喇叭和麥克風、3.5 mm 播放、Adreno 圖形與 Venus H.264 硬解。 |
+| 感測及喚醒 | 動作與光學 raw 讀值、電源／音量鍵，以及已測的 RTC、電源鍵、USB Hub 休眠喚醒。 |
 
-相機、指紋辨識、通話、行動數據及 GNSS 尚未提供可用的操作流程。各項測試版本與限制見[硬體支援](docs/HARDWARE.md)。
+相機、指紋辨識、通話、行動數據及 GNSS 尚未提供可用的操作流程。依各硬體項目的實測版本判讀。[硬體驗收表](docs/HARDWARE.md) · [OTG、電池溫控與測試條件](docs/porting/USB-POWER.zh-TW.md)
 
 ## 開發文件
 
 - [使用 pmbootstrap 建置 Nura Console](docs/BUILD-R27.md) · [Nura 套件配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27)
-- [核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [核心建置](docs/RELEASE.md) · [移植問題與使用者空間套件](docs/porting/README.zh-TW.md) · [補丁來源](docs/PATCHES.md)
+- [核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [核心建置](docs/RELEASE.md) · [完整移植歷程](docs/porting/HISTORY.zh-TW.md) · [移植問題與使用者空間套件](docs/porting/README.zh-TW.md) · [補丁來源](docs/PATCHES.md)
+- [AI 技術交接](docs/porting/AI-HANDOFF.md)

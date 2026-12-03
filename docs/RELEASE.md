@@ -35,6 +35,8 @@ cat "$out/include/config/kernel.release"
 
 ## 驗收證據
 
+p61 源於已驗證的 Z01R 板級 OTG 與溫控整合。#35、#43、#48 與後續 Nura 的結果依對應版本保留。[分項硬體驗收](porting/USB-POWER.zh-TW.md)
+
 - p61-r5 產出 1,175 個有 BTF 的模組。實機 vmlinux BTF 為 6,522,914 bytes，SHA-256 為 `74544d670cdbaf5f1851f028994768f1d83da987cfefa0dcf73aa48406cf39a0`。systemd 的 `RestrictFileSystems=~tmpfs` 測試允許 ext4，拒絕 tmpfs。
 - 冷開 SD 的 14-r20 顯示 tty1 一個 login 提示和完整鍵盤，Plymouth 正常離開，無 failed unit。一般帳號 tty1 可透過 nmtui 重連。內建喇叭的 523／784 Hz 播放均被同步錄到。關閉播放 PCM 後錄得 40 秒、1,920,000 個非固定樣本。關機持久日誌證明電源鍵服務啟動 poweroff 並同步檔案系統。
 - VM 升級採獨立掛載的 /boot，scripts 與 hooks 啟用，從 14-r16／p61-r4 共更新三個包，套件總數維持 448。kernel+DTB 在 legacy boot header 的載入範圍與 ramdisk 相距 34,309 bytes。四個 ZAP 輸入與 initramfs 內檔案相符。

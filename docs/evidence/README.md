@@ -9,6 +9,11 @@
 | 內部 A 槽 | 實機重新啟動後確認由 A 槽開機，`/boot` 與根檔案系統來自 `userdata` 內的配對分割區。 |
 | 音訊與關機 | 內建喇叭播放與麥克風錄音通過測試。關機日誌記錄電源鍵服務啟動關機並同步檔案系統。 |
 
+## 跨版本硬體證據
+
+- [USB 2.0 OTG、接頭保護、電池 JEITA、CPU/GPU 降頻](../porting/USB-POWER.zh-TW.md) 詳列基準、已安裝版及故障測試類型。
+- [影音、硬體解碼、感測和儲存](../porting/KERNEL-IO.zh-TW.md) 包含實機 H.264、音訊與資料讀回。
+
 ## 公開校驗資料
 
 - [14-r20 套件清單](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/evidence/vm-r20-packages.txt)

@@ -60,6 +60,8 @@ pmb export --no-install "$PWD/export-r26"
 
 ## 2026-12-02 自建映像實機驗收
 
+本輪 CPU 負載測試的溫度屬 SoC 熱區。電池 JEITA 的 Fuel Gauge 移除／重綁、硬體門檻和 PM callback 有各自的紀錄。[電池溫控](porting/USB-POWER.zh-TW.md#電池溫度與充電策略)
+
 另一輪在獨立 pmbootstrap 工作區從原始碼重編 p61-r5 核心，並以配方重新建置 `postmarketos-mkinitfs`、`postmarketos-initramfs-z01r`、`device-asus-z01r`、board-profile 和 sensors。通用的 Nura／Alpine 相依仍有使用上游簽署的二進位套件。匯出的 `boot.img` 和 `asus-z01r.img` 通過前述離線配對檢查。
 
 - 在 ZenFone 5Z 寫入內部 `userdata` 與 `boot_a`。首開核對實體 `boot_a` 的 SHA-256、根檔案系統與開機 UUID，boot-success 服務隨後標記 A 槽成功。

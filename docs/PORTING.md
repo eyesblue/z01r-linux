@@ -1,6 +1,6 @@
 # 從 !150 到 7.4：移植問題、因果與驗收
 
-[移植技術紀錄及套件總覽](porting/README.zh-TW.md) · [English](porting/README.md)
+[完整移植時間線](porting/HISTORY.zh-TW.md) · [OTG、電池與溫控實機驗收](porting/USB-POWER.zh-TW.md) · [移植技術紀錄及套件總覽](porting/README.zh-TW.md) · [English](porting/README.md)
 
 本頁記錄 ZS620KL／Z01R 從 2026-11-15 首次測試 Linux 7.4，到 2026-11-28 驗收 p61-r5／14-r20 的移植工作。後來的預製映像見[下載與刷機](INSTALL.md)。更早的 7.1 工作在此僅列為 7.4 保留或重整的輸入。下列每段區分實際在 Z01R 觀察到的故障、源碼／注入證據與尚未重現的風險。提交 ID 可用 [映射表](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/test1-commit-map.tsv) 轉到公開歷史。完整試驗序列見 [提交索引](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/canonical-commits.tsv)。發行版本的公開測試摘要與套件校驗值見[測試結果](evidence/README.md)。
 

@@ -35,4 +35,6 @@ The public 14-r27 `linux-asus-z01r` recipe fetches GitHub source snapshot `50a83
 
 ## Source and evidence
 
+The base/DT also carries soft JEITA, hardware hard JEITA and OTG Source policy. Patches 0002–0005 and 0019–0020 adjust charger IRQ, protection lifetime, workqueue and startup behavior. [OTG and battery verification](USB-POWER.md)
+
 The shared Nura SDM845 build already used DWARF5 and pahole; p61-r5 follows that BTF build route. Source, archive, APK and the image that ran on the handset are checked separately through configuration, DTB, module signatures/BTF, initramfs and boot or functional testing. An author's proposal, peer review, subsystem-tree adoption and inclusion in a final Linux release are separate statuses. [Patch provenance](../PATCHES.md) · [Kernel verification](../KERNEL-VERIFICATION.md)

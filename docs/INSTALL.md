@@ -96,6 +96,8 @@ sudo qbootctl -n a
 
 ## 日常使用
 
+已驗證的 OTG 接法、電池溫度保護與 CPU 降頻，可依測試版本及條件查閱。[硬體支援](HARDWARE.md) · [OTG 與充電實測](porting/USB-POWER.zh-TW.md)
+
 - **從手機進入 Fastboot**。在手機 Console 輸入 `fastboot`，手機就會重開到 bootloader。若要求 sudo 密碼，輸入手機目前的密碼。接下來的 Fastboot 刷寫指令在電腦上執行。
 - **暫時試開**。電腦端的 `fastboot boot boot.img` 只載入一次開機映像。它仍需要能找到配對的根檔案系統，正常重開後會回到內部槽位上的系統。microSD 測試需要獨立配對的映像。
 - **更新套件索引**。在手機上執行 `sudo apk update`。這一步下載索引，安裝和升級套件分別用 `apk add` 和 `apk upgrade`。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)

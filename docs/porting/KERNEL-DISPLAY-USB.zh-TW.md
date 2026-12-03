@@ -30,6 +30,8 @@
 
 ### VBUS、充電及保護
 
+逐一核對了 500 mA 基準、1.5 A 設定帶低耗電滑鼠、獨立軟體 fault 範例、實機 Fuel Gauge 遺失停充，以及 #48 的 Host/Source 返回 Device/Sink。各結果和版本見 [OTG、電池和溫度保護](USB-POWER.zh-TW.md)。
+
 VBUS provider 曾在保護資源準備完成前發布 regulator。probe defer 時，consumer 與 cleanup 可在 sysfs／refcount 上相遇。先完成可失敗的依賴與清理配置、以不自動啟用的方式配置 IRQ，準備好才發布；卸載先停止 IRQ 和 worker 再解除註冊。軟體注入涵蓋 20 個點，19 條失敗在發布前拒絕，固定及通用 regulator 路徑亦分開檢查。[Provider 順序][vbus]
 
 ASP1690 初始化失敗時保留 Source 鎖定，避免使用半初始化資源。Connector recovery 序列化，OTG fault 後持續監看 Sink。SMBX 依上游條件選 DCIN 及 charge-state IRQ，保留板級電流回退，PM 恢復不得清除使用者或溫控的停止充電票。啟動初期 fuel gauge 尚未給可信溫度區間時，可有限等待並維持停充。未使用的 BSOC IRQ 維持靜止。已驗 PM callback 停充、讀回、恢復及軟體錯誤路徑；實體潮濕、過熱、過流和所有 PD 組合尚未驗證。[充電補丁清單](KERNEL-PATCHSET.zh-TW.md) · [上游 SMBX IRQ 條件][smbx]

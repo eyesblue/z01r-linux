@@ -42,6 +42,8 @@
 
 ### CPU 降頻
 
+電池六區 JEITA 和 USB-C 接頭保護在核心驅動中執行。裝置 systemd 的 udev 規則負責 CPU 被動門檻。實機停止充電、恢復、CPU 負載與 GPU 溫度模擬各有測試。[電池與 SoC 溫控](USB-POWER.zh-TW.md#電池溫度與充電策略)
+
 14-r26 以 udev 設定八個 CPU 溫區的 75°C／78°C 被動門檻，保留 2°C 遲滯與 110°C 臨界保護。14-r26 自建實機 CPU 滿載時 cooling state 提升且可用頻率下降，卸載後復原。14-r25 的 AV1 播放是不同負載；被動門檻是開始降頻的溫度，並非最高溫度。[14-r26 實測](../BUILD-R26.md#2026-12-02-自建映像實機驗收)
 [device]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r
 [initfs]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/postmarketos-initramfs-z01r

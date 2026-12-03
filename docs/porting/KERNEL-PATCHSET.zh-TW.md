@@ -35,4 +35,6 @@
 
 ## 來源與驗收的界線
 
+軟體 JEITA、硬體 hard JEITA 和 OTG Source 設定也在基底及板級 DT 中。補丁 0002–0005、0019–0020 在其上處理 IRQ、保護、workqueue 與開機等待。實機功能與保護測試見 [OTG 與電池溫控](USB-POWER.zh-TW.md)。
+
 Nura 共用 SDM845 配方已有 DWARF5／pahole，p61-r5 沿用該建置路徑。公開 Git 樹、APK 歸檔與實機啟動映像是不同層級。發布驗收分別核對來源、設定、DTB、模組簽章、BTF、initramfs、開機與功能。外部作者提案、已審查版本、維護分支採用及 Linux 正式發布仍應分開判讀。 [補丁來源](../PATCHES.md) · [核心重建與驗證](../KERNEL-VERIFICATION.md)

@@ -20,9 +20,22 @@ Installing requires an unlocked bootloader, a USB data cable, and Android Fastbo
 
 The first-login username is **`user`** and the initial password is **`00000000`** (eight zeros). Use `passwd` after signing in to change the password.
 
-## Hardware and development
+## Verified hardware
+
+| Function | Handset results |
+| --- | --- |
+| USB 2.0 OTG | Direct keyboard, mouse and storage; phone-powered and powered hubs; verified file readback, card reader and RTL8153 Ethernet. USB SSH and charging recovered on returning to computer mode. |
+| Charging and thermal protection | PMI8998 hardware and software JEITA, verified stop/recovery on Fuel Gauge loss, USB-C connector protection tested with injected software faults, and CPU throttling measured under load. |
+| Display and storage | Touch, on-screen keyboard, optional Xfce and four-way rotation; internal UFS and independent microSD boot. |
+| Communications and media | Wi-Fi, USB ECM/ACM, Bluetooth input and A2DP, built-in speakers/mic, 3.5 mm playback, Adreno graphics and tested Venus H.264 decoding. |
+| Sensors and wake | Motion and raw optical sensing, power and volume keys, and selected RTC, power-key and USB Hub suspend/resume tests. |
+
+[Hardware coverage by version](docs/HARDWARE.en.md) · [OTG, battery temperature and test limits](docs/porting/USB-POWER.md)
+
+## Development and history
 
 - [Hardware support and test coverage](docs/HARDWARE.en.md)
-- [Porting history, kernel fixes and userspace package changes](docs/porting/README.md)
+- [Complete port chronology](docs/porting/HISTORY.md) · [Kernel fixes and userspace package changes](docs/porting/README.md)
 - [Build Nura Console with pmbootstrap](docs/BUILD-R27.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27)
 - [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [p61-r5 patch inventory](docs/porting/KERNEL-PATCHSET.md)
+- [AI technical handoff](docs/porting/AI-HANDOFF.md)

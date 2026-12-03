@@ -4,6 +4,8 @@
 
 This record covers the ASUS ZenFone 5Z (ZS620KL/Z01R), from the first SDM845 mainline boots through kernel p61-r5 and the public Nura Console 14-r27.2 image. The chapters describe the observed failures, the cause supported by the evidence, the changes made, and the tests that followed. A stationary hardware capability, an experiment, an implemented change and a verified release can have different version histories.
 
+[Complete port chronology](HISTORY.md) follows the first Android header and DTBO tests through the public images, including discarded routes and their physical controls.
+
 ## Technical chapters
 
 | Chapter | Topics |
@@ -13,6 +15,7 @@ This record covers the ASUS ZenFone 5Z (ZS620KL/Z01R), from the first SDM845 mai
 | [Firmware, connectivity and media services](CONNECTIVITY.md) | WLAN calibration and MAC, SSH, USB networking, Polkit, Bluetooth bonding and audio, PipeWire/ALSA, SSC and Qualcomm services. |
 | [Kernel display, USB-C, charging and suspend](KERNEL-DISPLAY-USB.md) | DPU handoff, DSI runtime PM, clock experiments, GEN1 Type-C, regulator lifetime, fault handling and hardware test limits. |
 | [Kernel communications, audio, sensors and storage](KERNEL-IO.md) | WCN3990, QRTR, GLINK, internal speakers, headset detection, SlimBus, optical data, SD, UFS and SPMI. |
+| [OTG, battery and thermal evidence](USB-POWER.md) | The three USB host arrangements, #35/#43/#48 regression, connector fault tests, JEITA, gauge loss, and SoC cooling. |
 | [Kernel patch inventory](KERNEL-PATCHSET.md) | All 26 p61-r5 recipe patches, linked to the exact source files and public source base. |
 
 ## Milestones and corrections
@@ -28,6 +31,8 @@ This record covers the ASUS ZenFone 5Z (ZS620KL/Z01R), from the first SDM845 mai
 | Nura Console 14-r16 through r27 | Closed systemd dependency gaps, separated tty1 ordering from duplicate login prompts, moved USB serial terminal ownership to agetty, gated A/B marking, and reconciled Plymouth/LightDM and Xfce behavior. Adreno firmware, ALSA routes, touch input and suspend results each have their own test evidence. |
 | Public 14-r27 through 14-r27.2 | 14-r27 validated internal A-slot boot/cold boot and USB SSH. 14-r27.1 verified its added updater/index and phone-side Fastboot path on SD. 14-r27.2 validates the repackaged account, filesystems, boot pairing and published checksums; it awaits a separate flash-and-boot test. |
 
-## What remains open
+## Established results and remaining coverage
+
+OTG device/host recovery, connector software fault handling, battery gauge-loss shutdown, real CPU throttling and the emulated GPU cooling path have documented results. Venus passed a real 1440p H.264 decode case. Each remains on the hardware acceptance list for its tested version.
 
 The documentation distinguishes a build, a synthetic fault test, an external review, a RAM/SD boot, and a persistent installation on the handset. The selected evidence does not cover every display handoff, Hub resume, hardware charging fault, long-term poweroff or watchdog reset. Camera capture, the full mobile-network stack, fingerprint, NFC, GNSS, and headset microphone paths still need functional evidence. See the hardware and release guides for the conditions attached to individual results. [Hardware status](../HARDWARE.en.md) · [Detailed historical notes in Chinese](../PORTING.md) · [Published source commit map](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/canonical-commits.tsv)

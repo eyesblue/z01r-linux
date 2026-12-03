@@ -10,6 +10,8 @@
 
 ## 驗證流程
 
+回歸時對照同一實機組合的角色、USB I/O、電池充電狀態和熱區。p61 的板級與套件改動需連同生效的裝置樹及 udev 設定閱讀。[OTG 與溫控](porting/USB-POWER.zh-TW.md)
+
 1. **核心與模組**。核對 `kernel.release`、核心映像、裝置樹、模組簽章、`vermagic` 與 BTF。p61-r5 的歷史建置包含 1,175 個有 BTF 的模組。[核心驗證摘要](RELEASE.md#驗收證據)
 2. **開機映像**。確認 boot header 為 4 KiB page、核心映像附有 Z01R DTB，以及核心與 ramdisk 的載入範圍互不重疊。比對 initramfs 內的模組版本與韌體清單。
 3. **儲存與開機槽**。確認 `pmos_boot_uuid` 與 `pmos_root_uuid` 對應實際的 `/boot` 和根檔案系統。內部安裝使用 `userdata` 上的 4 KiB 扇區 GPT，microSD 使用獨立的 GPT 和 UUID。內部 A 槽安裝完成後，核對實體 `boot_a` 的雜湊、A 槽成功旗標及關機後再次開機的結果。[A 槽檢查](INSTALL.md#3-完成-a-槽安裝)

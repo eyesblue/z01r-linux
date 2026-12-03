@@ -30,6 +30,8 @@
 
 ### VBUS, charging and protection
 
+The 500 mA baseline, 1.5 A configuration with a low-load mouse, separate software fault image, gauge-loss shutdown and installed #48 role switch each have direct records. [OTG, battery and temperature acceptance](USB-POWER.md)
+
 The VBUS provider once published a regulator before all fallible protection setup had succeeded. When probing deferred, cleanup and consumers could race with partly registered sysfs and outstanding references. The corrected sequence completes prerequisites, installs cleanup, requests IRQs without auto-enable, publishes the regulator only when ready, and quiesces workers/IRQs before release. The fault-injection matrix covered 20 points, with 19 failing before publication, plus fixed and generic regulator path checks. [Provider change][vbus]
 
 ASP1690 protection preparation can fail. The board keeps Source inhibited on failure and does not permit work to touch half-initialized resources. Connector recovery is serialized; Sink monitoring remains active after an OTG fault. SMBX keeps DCIN and charger-state IRQs under the upstream-compatible binding, preserves the board current fallback, and synchronizes PM recovery without overriding independent thermal or user votes. Early battery/JEITA startup may wait briefly for a usable gauge band while charging remains blocked. The unused firmware BSOC IRQ is quiesced. Routine successful messages were reduced while error reporting and retries stayed visible. Callback-based stop/readback/resume was tested on the handset. Software fault injection did not test physical moisture, overcurrent, heat or every USB-PD charger. [VBUS and charging patch list](KERNEL-PATCHSET.md) · [Reviewed charger IRQ change][smbx]

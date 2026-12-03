@@ -20,6 +20,8 @@ Nura Console combines the Z01R kernel, early userspace, device packages, and sig
 
 ## Dependency resolution and service ownership
 
+The device systemd APK's udev configuration changes CPU trip points. The core drivers and device tree handle battery JEITA, connector protection and OTG roles, while packages cover peripheral tools, USB gadget, and DHCP setup. [OTG and thermal evidence](USB-POWER.md)
+
 - The main device package depends on existing Nura/Alpine integration for networking, Bluetooth, firmware, graphics and core boot components. It selects the iOS pairing utility through `cmd:idevicepair`, the existing APK provider.
 - The systemd subpackage pins the tested kernel, firmware, initramfs, mkinitfs, board profile, sensors, BuffyBoard, qbootctl, rmtfs, and tqftpserv versions. It directly adds Bash, pipewire-pulse, pipewire-spa-bluez, wireplumber-systemd and the systemd BlueZ integration. Its preset leaves qbootctl disabled by default. The installation check decides when to mark slot A successful.
 - OpenRC selects its matching networking, firmware, DHCP, Bluetooth, elogind and recovery subpackages. Its runlevel entries, zram policy and USB APK hook belong to that path. For example, the firmware OpenRC subpackage declares `install_if` for the matching firmware main package and OpenRC. Loader/FastRPC subpackages follow the matching init-specific dependencies.

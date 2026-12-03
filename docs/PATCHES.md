@@ -18,6 +18,8 @@
 
 ## 自行撰寫的內容及可移植經驗
 
+VBUS、SMBX 與 Fuel Gauge 的實作也涵蓋各自的實機正常路徑及軟體注入結果。[OTG 和電池驗收證據](porting/USB-POWER.zh-TW.md)
+
 - **VBUS/SMBX**：先解析安全相依、配置 NO_AUTOEN IRQ 和清理資源，完成後才 publish regulator。實機 open_count 和 sysfs teardown 堆疊是入口。故障鎖存、充電投票與回復待辦分開，禁止半初始化 worker 接觸 MMIO。參照 PORTING 的故障注入與驗收。
 - **DRM handoff**：韌體留下的 timing 仍可能掃舊 IOVA。在 IOMMU attach 前辨識實際 ownership 並停掃，依面板週期 drain，限制 reset 範圍。其他板先量首個 frame，別照搬固定 20 ms。
 - **NGD/WCD/TFA/gadget**：停止新 IRQ、callback、DMA、work，依資源 ownership 回收。用失敗注入測每一層，再測實機重新綁定後 ALSA 控制項與實際 PCM。修正 lifetime 不等於已重現所有競態。
