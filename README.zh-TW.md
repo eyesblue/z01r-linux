@@ -1,26 +1,29 @@
 # ASUS ZenFone 5Z · Nura Linux
 
+> [!WARNING]
+> 這是測試用映像，系統可能存在錯誤。下載或刷機前請確認你了解操作與風險，並先備份資料。刷寫會清除手機內部 `userdata`。使用本映像造成的任何損失，專案作者概不負責。
+
 [English](README.md)
 
 本專案為 ASUS ZenFone 5Z（ZS620KL／Z01R）提供基於 Linux 7.4 的 Nura Console 測試映像。系統啟動後可從手機的文字主控台登入，並支援螢幕鍵盤。Xfce 桌面可另行安裝。
 
 ## 目錄
 
-- **下載與安裝** · [下載 14-r27.2](#下載-14-r272) · [安裝與首次登入](#安裝與首次登入) · [完整安裝指南](docs/INSTALL.md)
+- **下載與安裝** · [下載 14-r27.3](#下載-14-r273) · [安裝與首次登入](#安裝與首次登入) · [完整安裝指南](docs/INSTALL.md)
 - **硬體支援與實測** · [硬體支援摘要](#硬體支援) · [各版本硬體驗收](docs/HARDWARE.md) · [USB OTG、充電與溫控](docs/porting/USB-POWER.zh-TW.md)
 - **移植歷程** · [完整時間線](docs/porting/HISTORY.zh-TW.md) · [依子系統查閱技術章節](docs/porting/README.zh-TW.md) · [使用者空間套件與相依](docs/porting/PACKAGES.zh-TW.md)
 - **建置與原始碼** · [使用 pmbootstrap 建置](docs/BUILD-R27.md) · [Nura 套件配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27) · [核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [核心補丁清單](docs/porting/KERNEL-PATCHSET.zh-TW.md)
 - **技術參考** · [核心建置與來源](docs/RELEASE.md) · [補丁來源](docs/PATCHES.md) · [AI 技術交接](docs/porting/AI-HANDOFF.md)
 
-## 下載 14-r27.2
+## 下載 14-r27.3
 
 | 檔案 | 大小 | 用途 |
 | --- | ---: | --- |
-| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/boot.img) | 33.9 MB | 核心與開機映像 |
-| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/asus-z01r.img) | 996.2 MB | Nura Console 系統映像 |
-| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/SHA256SUMS) | 155 B | 映像檔的 SHA-256 校驗值 |
+| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/boot.img) | 33.9 MB | 核心與開機映像 |
+| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/asus-z01r.img) | 1001.8 MB | Nura Console 系統映像 |
+| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/SHA256SUMS) | 155 B | 映像檔的 SHA-256 校驗值 |
 
-[GitHub 發布頁](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27.2) · [安裝指南](docs/INSTALL.md)
+[GitHub 發布頁](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27.3) · [安裝指南](docs/INSTALL.md)
 
 ## 安裝與首次登入
 
