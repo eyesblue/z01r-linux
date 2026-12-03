@@ -41,17 +41,21 @@ ASUS ZenFone 5Z（ZS620KL／Z01R）的 Console 配對映像。刷寫前請先核
 
 14-r26 的 pmbootstrap 自建映像已通過實體 A 槽冷開機、Console 與 75／78°C 負載降頻測試。14-r25 已驗證 Xfce／LightDM 圖形開機。[14-r26 實機驗收](docs/BUILD-R26.md#2026-12-02-自建映像實機驗收) · [預製包刷機說明](CONSOLE-R26.md#內部-a-槽安裝)
 
-### 從 Nura 重開進 Fastboot
+### 從 ZenFone 5Z 的 Console 進入 Fastboot
 
-systemd 的 `--reboot-argument` 會把 `bootloader` 傳給 Linux 核心。ZenFone 5Z 的裝置樹在 Qualcomm PON 節點定義了 `mode-bootloader = <0x02>`。在此機型上，這個模式會進入 Fastboot，已用 14-r27 實機確認。[systemd 參數說明](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#--reboot-argument=) · [ZenFone 5Z 裝置樹](https://github.com/eyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5745-L5749)
-
-在 ZenFone 5Z 的 Nura Console 執行：
+若使用 14-r27 Release 映像，先把專案現成的手機端指令複製到 ZenFone，在手機上安裝一次。若映像已有這個指令，即可直接使用。[手機端 fastboot 腳本](https://raw.githubusercontent.com/eyesblue/z01r-linux/main/tools/fastboot)
 
 ```sh
-sudo systemctl --reboot-argument=bootloader reboot
+sudo install -Dm755 ./fastboot /usr/local/bin/fastboot
 ```
 
-手機顯示 Fastboot 後，在電腦執行 `fastboot devices -l` 核對序號。若已在 Fastboot 並要重新進入 bootloader，從電腦執行 `fastboot -s 序號 reboot bootloader`。[Android Fastboot 指令](https://source.android.com/docs/core/architecture/bootloader/fastbootd#fastboot-commands)
+之後在 **手機的 Nura Console** 直接輸入：
+
+```sh
+fastboot
+```
+
+手機會重開進 bootloader Fastboot。接著在電腦執行 `fastboot devices -l` 核對序號，再照 Release 的手動 Fastboot 步驟刷寫。手機端指令沿用 systemd 的 bootloader 重開機功能。[systemd 參數說明](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#--reboot-argument=)
 
 ### 檔案系統
 

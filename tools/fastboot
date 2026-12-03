@@ -1,0 +1,10 @@
+#!/bin/sh
+case "$#" in
+    0) exec sudo /usr/bin/systemctl --reboot-argument=bootloader reboot ;;
+    1) if [ "$1" = --help ]; then
+           printf '%s\n' 'Usage: fastboot' 'Reboot this ZenFone 5Z into bootloader Fastboot.'
+           exit 0
+       fi ;;
+esac
+printf '%s\n' 'Usage: fastboot [--help]' >&2
+exit 2
