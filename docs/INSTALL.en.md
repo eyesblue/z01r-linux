@@ -68,7 +68,7 @@ USB OTG, battery temperature protection and thermal limits have separate feature
 
 - Running `fastboot` on the handset reboots it into the bootloader. Run the flashing commands on the computer.
 - Computer-side `fastboot boot boot.img` loads the boot image for one session. Its root filesystem UUID still needs a matching image; after a normal reboot the phone selects its installed slot again.
-- Run `sudo apk update` on the handset to refresh package indexes. Installing or upgrading packages is a separate APK transaction. [Z01R signed index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+- After flashing 14-r27.3 and connecting to the network, run `sudo apk update` to refresh the [Z01R RTC package index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz) from the image’s preconfigured `@z01r` repository. We tested the same configuration on a ZenFone 5Z without `-X` and confirmed that the index lists version `0.3.0-r1` for all three `swclock-offset` packages. Installing or upgrading packages is a separate APK transaction.
 - The 14-r27 and 14-r27.1 public downloads use the earlier login password listed in their release notes. At the time, the eight-zero password on the homepage applied to a separate standard installer bundle. The 14-r27.2 image and guide both use `00000000`.
 - 14-r27 was booted and cold-booted from internal A. 14-r27.1 was tested from microSD for console, USB SSH, Fastboot entry and package index updates. 14-r27.2 has passed offline account, checksum, filesystem and boot-pairing checks; this image still awaits a new handset flash test. [Porting and verification](porting/README.md)
 
