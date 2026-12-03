@@ -2,14 +2,14 @@
 
 [繁體中文](INSTALL.md) · [Project homepage](../README.md)
 
-This guide installs the 14-r27.2 test image on the internal storage of the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots from slot A. You need an unlocked bootloader, a USB data cable, and a computer with Android Platform-Tools.
+This guide installs the 14-r27.3 test image on the internal storage of the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots from slot A. You need an unlocked bootloader, a USB data cable, and a computer with Android Platform-Tools.
 
 > [!WARNING]
 > Installation erases all data on the phone's internal `userdata` partition. Back up your data first.
 
 ## 1. Download and verify the images
 
-Download [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/boot.img), [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/asus-z01r.img) and [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/SHA256SUMS) from the same release and place them in one directory. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Both image files must report `OK`.
+Download [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/boot.img), [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/asus-z01r.img) and [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/SHA256SUMS) from the same release and place them in one directory. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Both image files must report `OK`.
 
 ## 2. Flash with Fastboot
 
@@ -71,3 +71,5 @@ USB OTG, battery temperature protection and thermal limits have separate feature
 - Run `sudo apk update` on the handset to refresh package indexes. Installing or upgrading packages is a separate APK transaction. [Z01R signed index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 - The 14-r27 and 14-r27.1 public downloads use the earlier login password listed in their release notes. At the time, the eight-zero password on the homepage applied to a separate standard installer bundle. The 14-r27.2 image and guide both use `00000000`.
 - 14-r27 was booted and cold-booted from internal A. 14-r27.1 was tested from microSD for console, USB SSH, Fastboot entry and package index updates. 14-r27.2 has passed offline account, checksum, filesystem and boot-pairing checks; this image still awaits a new handset flash test. [Porting and verification](porting/README.md)
+
+- The 14-r27.3 images passed checksum and pairing checks. Offline RTC restoration and Wi-Fi NTP handoff were tested on the ZenFone 5Z.
