@@ -1,5 +1,7 @@
 # ZenFone 5Z 硬體支援與使用說明
 
+[English](HARDWARE.en.md) · [移植技術紀錄](porting/README.zh-TW.md)
+
 適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）的 Nura Linux 移植。下表列出歷來在這支手機上實際用過的功能，各項範圍以實測紀錄為準。[新版下載與刷機](INSTALL.md)
 
 ## 已可使用

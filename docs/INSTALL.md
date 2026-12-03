@@ -1,5 +1,7 @@
 # 安裝指南 · ASUS ZenFone 5Z
 
+[English](INSTALL.en.md) · [專案首頁](../README.zh-TW.md)
+
 本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r27.2 安裝至手機內部儲存空間，並由 A 槽啟動。
 
 > [!WARNING]

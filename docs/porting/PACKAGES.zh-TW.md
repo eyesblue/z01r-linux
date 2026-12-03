@@ -1,0 +1,65 @@
+# 使用者空間套件修改與相依選擇
+
+Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alpine 上游套件組成。比較基準是 Nura pmaports `e28b230e5600e35403f63c14705df200ed052f06` 與公開的 14-r27 配方 `f075c9f6dc5e45093b85bcc3470a6dde2cbf840b`。下表是配方版本，14-r27.1、14-r27.2 則是整套映像的發布版號。[English](PACKAGES.md) · [14-r27 套件樹][ports] · [建置紀錄](../BUILD-R27.md)
+
+## 新增與修改的套件
+
+| 套件與版本 | 問題與改動 |
+| --- | --- |
+| [`device-asus-z01r` 14-r27][device] | 定義 Android 開機映像、DTB、命令列和早期模組，整合 USB、工廠 Wi-Fi、Bluetooth、數據機底層、時鐘、電源鍵、TTY 及 CPU 溫控。systemd 與 OpenRC 使用各自子套件及服務啟動流程。 |
+| [`device-asus-z01r-board-profile` 1-r4][profile] | 通用 ALSA UCM 缺少 ASUS 卡名與路由。加入 HiFi 路由、聲卡連結、加速度計方向及喇叭校正保護。選裝 Xfce 子套件整合畫面和觸控旋轉。 |
+| [`device-asus-z01r-sensors` 1-r5][sensors] | FastRPC 和核心 IIO 可載入時，動作感測仍需要 SSC 設定及樣本就緒。沿用 hexagonrpcd、libssc 和 iio-sensor-proxy，備妥原廠設定並等候樣本。另提供光學 raw 讀取工具。 |
+| [`firmware-asus-z01r` 5-r4][firmware] | 原配方依賴私人 OEM 韌體封存。改用 Linux firmware 提供通用韌體，在手機依原廠分割區產生 WLAN 校正資料，並用 mkinitfs 清單選入 Adreno 早期韌體。 |
+| [`ath10k-bdencoder` 0_git20261112-r0][encoder] | 封裝既有 Qualcomm 轉檔工具。board-2.bin 使用通用格式，但內部校正資料來自本機。 |
+| [`postmarketos-initramfs-z01r` 3.12.5.1-r4][initfs] | 較新的上游套件曾取代本地版本。具名 fork 由裝置包明確依賴，保留 Nura 流程並修正 loop 等待、UUID、清理和 ext4 擴容。 |
+| [`z01r-server-recovery` 2-r3][recovery] | 沿用 BusyBox watchdog 與 init 服務。裝置守門確認 watchdog 類型後才交給 daemon。 |
+| [`buffybox` 3.6.0-r1][buffy] | udev monitor 建立後未啟用接收。補 `udev_monitor_enable_receiving()`，讓 BuffyBoard 子套件可於重插後打開新輸入節點。 |
+| [`msm-firmware-loader` 1.9.0-r2][loader] | 嘗試掛載 tmpfs 時掛載點尚未建立。沿用 Barnabás Czémán 先建立目錄的修正。 |
+| [`postmarketos-mkinitfs` 2.12.2-r1][mkinitfs] | 合併 Z01R initramfs 時，整個 rootfs 的模組索引會指向未封裝的模組。檢查依賴，透過 `depmod` 為實際封裝集合產生索引；保留 Nura generator、APK triggers 與 boot-deploy。 |
+| [`linux-asus-z01r` 7.4_rc1_git20261102_p61-r5][kernel] | 提供核心、DTB、模組和 BTF。26 份補丁各自列於[核心補丁清單](KERNEL-PATCHSET.zh-TW.md)。 |
+
+## 相依解析與服務所有權
+
+- 裝置主套件使用 Nura／Alpine 的網路、Bluetooth、韌體、圖形及開機基礎套件。iOS 配對工具透過既有的 `cmd:idevicepair` provider 選入。
+- systemd 子套件固定已配對的核心、韌體、initramfs、mkinitfs、board profile、sensors、BuffyBoard、qbootctl、rmtfs 和 tqftpserv；另明確加入 Bash、pipewire-pulse、pipewire-spa-bluez、wireplumber-systemd、BlueZ。preset 預設關閉 qbootctl，由安裝驗證決定何時標記 A 槽。
+- OpenRC 選入相應的 BlueZ、NetworkManager、elogind、韌體、DHCP、recovery 子套件；runlevel、zram 設定和 USB APK hook 由該路徑提供。`firmware-asus-z01r-openrc` 的 `install_if` 根據同版主包和 OpenRC 觸發，loader/FastRPC 另有依 init 系統選入的子套件。
+- 選裝 Xfce 加入 Xfce、XInput、XRandR、XEV 及 IIO 整合。14-r27 手動安裝曾缺 `xf86-input-libinput`，補裝才恢復觸控。公開配方仍未宣告這項額外相依。[主控台與桌面](BOOT-SERVICES.zh-TW.md)
+
+套件建成只表示有 APK 產物。要確認手機實際使用哪個版本，須讀回已安裝的套件、設定檔或 unit 的所有者，以及從實際 boot 映像解出的 initramfs。這一點曾用來發現 resolver 選回上游 initramfs，以及 M= 編譯後誤封裝舊模組。
+
+## 曾比對的 Nura／Qualcomm 共用套件
+
+| 候選 | 證據與採用決定 |
+| --- | --- |
+| `swclock-offset 0.3.0-r0` | QEMU 的正常 RTC 計數可用偏移量復原時間。RTC 歸零、資料損毀與禁止回撥可信時間的案例未達標，安裝 hook 又加入第二個開機時鐘服務。保留 Z01R 持久時間。 |
+| `alsa-ucm-conf-sdm845 3-r0` | 可滿足虛擬套件相依，仍需要 ASUS profile。耳機 HPH mode 順序不同，USB 音訊 profile 數較少。保留通用 UCM 與 ASUS profile。 |
+| PulseAudio 和 PipeWire | 隔離環境比較安裝、卸載、虛擬 PCM 播放及錄音。PipeWire／WirePlumber 用一份伺服器提供 PulseAudio 相容協定。當時 OpenRC Xfce 留在經驗證的 PulseAudio，後來的 systemd Console 採用現成 PipeWire。 |
+| `soc-qcom 16-r0` | 簽署索引和 APK 都顯示硬相依 bootmac、swclock-offset、tqftpserv。排除 bootmac 的交易解析失敗，OpenRC 自動子套件也會加入 runlevel 項目。改為選入經核對的各共用套件。 |
+| `soc-qcom-modem 16-r0` | OpenRC hooks 一併啟用 UIM 選擇、GNSS、通話、IMS；部分路徑固定 QRTR 節點或需未完成的 SIM、音訊驗證。保留 rmtfs、tqftpserv、remoteproc 和核心 PD mapper。ModemManager 另行比對。 |
+| `soc-qcom-qbootctl 16-r0` | 共用與板級兩個 OpenRC 服務可能同時啟用。合成 GPT 測試中，僅檢查 `_a` 仍會在 RAM 試開寫入。保留共用 binary，systemd 持久安裝另設驗證門檻。 |
+
+評估包含直接及間接相依、虛擬 provider、`replaces`、自動子套件與安裝 hooks。結果對應當時固定版本。[Nura 共用配方][qcom] · [SDM845 UCM][ucm] · [qbootctl][qbootctl] · [PipeWire 相容協定][pulse]
+
+## 建置、簽章與更新
+
+- 早期 CI 失敗包含 APKBUILD 格式、來源檔執行權限、shallow clone 缺比較基底，以及 chroot 或 Git 所有權不符。修正配方和環境，僅在解包後的測試目錄設必要的執行權限。當時的候選通過 17 項 pytest、六項 initramfs 測試及七個 strict aports build，後續改動各自驗收。
+- 初版套件庫部分 APK 報 `UNTRUSTED signature`，因 APK 與索引用不同金鑰簽署，當時測試端只裝索引的公鑰。從 APK 簽章成員找到缺少的公鑰，用標準 APK 路徑驗證通過。
+- mkinitfs 和 Go vendor 來源封存需符合配方 SHA-512。Nura／Alpine 通用套件由已簽署版本提供，不同時間的 edge 索引可能解出不同版本。
+- 14-r27.1 將手機端 Fastboot 捷徑、`@z01r` 套件庫與公鑰放入映像。初始 GitHub Pages 索引包含 33 個已驗簽 APK，microSD 驗證索引與選裝套件；完整映像則由 Releases 發布。核心原地升級、initramfs 重建、A 槽冷開和回退仍需獨立驗收。
+- 14-r27.2 調整公開映像內的首次登入密碼，沿用 14-r27.1 的開機映像。已核對匯出的帳密、檔案系統和配對，整套映像尚待重新刷機驗收。[映像發布](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27.2) · [已簽署 APK 索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+[ports]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b
+[device]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r
+[profile]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r-board-profile
+[sensors]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r-sensors
+[firmware]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/firmware-asus-z01r
+[encoder]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/ath10k-bdencoder
+[initfs]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/postmarketos-initramfs-z01r
+[recovery]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/z01r-server-recovery
+[buffy]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/buffybox
+[loader]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/msm-firmware-loader
+[mkinitfs]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/postmarketos-mkinitfs
+[kernel]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r
+[qcom]: https://gitlab.nura.eco/nura/pmaports/-/raw/de1349cd985fbf47d7fc293ea0f2017a5ec78494/device/community/soc-qcom/APKBUILD
+[ucm]: https://gitlab.com/sdm845-mainline/alsa-ucm-conf/-/tree/1b8d290e5aa2ca16b7f2fa8d74910ad19ef88b3a
+[qbootctl]: https://github.com/linux-msm/qbootctl/tree/0.2.2
+[pulse]: https://docs.pipewire.org/page_man_pipewire-pulse_1.html
