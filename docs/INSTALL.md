@@ -100,7 +100,7 @@ sudo qbootctl -n a
 
 - **從手機進入 Fastboot**。在手機 Console 輸入 `fastboot`，手機就會重開到 bootloader。若要求 sudo 密碼，輸入手機目前的密碼。接下來的 Fastboot 刷寫指令在電腦上執行。
 - **暫時試開**。電腦端的 `fastboot boot boot.img` 只載入一次開機映像。它仍需要能找到配對的根檔案系統，正常重開後會回到內部槽位上的系統。microSD 測試需要獨立配對的映像。
-- **更新套件索引**。在手機上執行 `sudo apk update`。這一步下載索引，安裝和升級套件分別用 `apk add` 和 `apk upgrade`。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+- **更新套件索引**。刷完 14-r27.3 並連上網路後，直接執行 `sudo apk update`，即可透過映像預設的 `@z01r` 套件庫更新 [Z01R RTC 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)。已在 ZenFone 5Z 使用相同設定實測，無需加 `-X`，索引可查到三個 `swclock-offset` 套件的 `0.3.0-r1` 版。 安裝與升級套件請分別使用 `apk add` 和 `apk upgrade`。
 
 ## 版本與驗證範圍
 
