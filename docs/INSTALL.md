@@ -2,7 +2,7 @@
 
 [English](INSTALL.en.md) · [專案首頁](../README.zh-TW.md)
 
-本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r27.2 安裝至手機內部儲存空間，並由 A 槽啟動。
+本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r27.3 安裝至手機內部儲存空間，並由 A 槽啟動。
 
 > [!WARNING]
 > 安裝測試映像會清除手機內部 `userdata` 的所有資料。開始前請備份資料並確認 bootloader 已解鎖。
@@ -11,9 +11,9 @@
 
 下載同一個版本的三個檔案，並將它們存放在電腦上的同一個目錄。
 
-- [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/boot.img)
-- [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/asus-z01r.img)
-- [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/SHA256SUMS)
+- [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/boot.img)
+- [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/asus-z01r.img)
+- [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/SHA256SUMS)
 
 在該目錄執行適用於電腦作業系統的指令。兩個映像都應顯示 `OK`。
 
@@ -106,6 +106,7 @@ sudo qbootctl -n a
 
 | 版本 | 已完成的驗證 |
 | --- | --- |
+| 14-r27.3 | 已核對映像配對及 SHA-256；ZenFone 5Z 實測 RTC 離線還原時間及 Wi‑Fi NTP 接手。 |
 | 14-r27.2 | 核對初始帳密、檔案系統、SHA-256 及映像配對。整套映像尚待實機刷寫驗證。 |
 | 14-r27.1 | 在 microSD 測試主控台、USB SSH、手機端 Fastboot 與套件索引更新。 |
 | 14-r27 | 在內部 A 槽測試首次啟動、關機後啟動及 USB SSH。 |
