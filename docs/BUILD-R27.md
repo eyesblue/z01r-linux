@@ -1,6 +1,6 @@
 # 用 pmbootstrap 建置 Z01R 14-r27
 
-適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。以下流程使用 14-r27 pmaports 提交 `f075c9f6dc5e45093b85bcc3470a6dde2cbf840b`，在獨立 ARM64 Linux 工作區重編 p61-r5 核心並匯出映像。自建映像的套件版本和預製包可能不同，這次實測使用 Nura edge 的 systemd `263_rc1-r0`。 [14-r27 配方](https://github.com/kingofeyesblue/z01r-linux/tree/z01r/pmaports-r27)
+適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。以下流程使用 14-r27 pmaports 提交 `f075c9f6dc5e45093b85bcc3470a6dde2cbf840b`，在獨立 ARM64 Linux 工作區重編 p61-r5 核心並匯出映像。自建映像的套件版本和預製包可能不同，這次實測使用 Nura edge 的 systemd `263_rc1-r0`。 [14-r27 配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27)
 
 ## 設定建置環境
 
@@ -8,7 +8,7 @@
 
 ```sh
 git clone --single-branch --branch z01r/pmaports-r27 \
-  https://github.com/kingofeyesblue/z01r-linux.git z01r-pmaports-r27
+  https://github.com/eyesblue/z01r-linux.git z01r-pmaports-r27
 cd z01r-pmaports-r27
 
 ports=$PWD

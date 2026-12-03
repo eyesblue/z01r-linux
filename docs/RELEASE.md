@@ -13,7 +13,7 @@
 | p61-r4、r5 本地核心來源 | `a2aa00a384b9ffa714c0c851d62efba1bff4129b`，tree `f199a4c8bf05bdd55d6a820e3f98c60e8760dca8` |
 | p61-r5 APK | `linux-asus-z01r-7.4_rc1_git20261102_p61-r5` |
 | uname -r | `7.4.0-rc1-next-20261102-z01r-codeberg-port2-audit-btf+` |
-| 14-r20 裝置配方 patch | `81741c93a42ed9174ccada7798d647d0092f3ac8`，父提交 `0428e0e0e45ea8af655e1dd350d066f38e3e7d99`；[提交補丁](https://github.com/kingofeyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/release/console-r20.patch) |
+| 14-r20 裝置配方 patch | `81741c93a42ed9174ccada7798d647d0092f3ac8`，父提交 `0428e0e0e45ea8af655e1dd350d066f38e3e7d99`；[提交補丁](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/release/console-r20.patch) |
 
 p61-r4 以作者 GLINK v2 1/2 替換較早的 RX 喚醒實作。p61-r5 延用同一核心程式與 DTB，開啟 vmlinux 和 module BTF。發布分支的文件、配方及驗證資料會使 Git tree ID 與純核心快照不同。比較實際程式時排除 `README.z01r.md` 和 `Documentation/z01r/`。
 
@@ -22,7 +22,7 @@ p61-r4 以作者 GLINK v2 1/2 替換較早的 RX 喚醒實作。p61-r5 延用同
 準備 ARM64 Linux、LLVM 18（歷史編譯器 18.1.3）、pahole 1.25、make、bc、bison、flex、Perl、Python 3、OpenSSL／libelf 開發檔和 zstd。預留至少 15 GiB，目標 30 GiB。使用獨立輸出目錄。以下從已整合的 Git 程式樹建置，歷史 APK 採用的分段封裝方式另見交接文件。
 
 ```sh
-git clone --branch z01r-v0.1.0-test2 https://github.com/kingofeyesblue/z01r-linux.git z01r-linux
+git clone --branch z01r-v0.1.0-test2 https://github.com/eyesblue/z01r-linux.git z01r-linux
 cd z01r-linux
 out="$PWD/../z01r-p61-r5-out"
 mkdir -p "$out"

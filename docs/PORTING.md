@@ -1,6 +1,6 @@
 # 從 !150 到 7.4：移植問題、因果與驗收
 
-適用 ZS620KL／Z01R。時間線始於 2026-11-15 的 Codeberg 7.4 首測，止於 11-28 的 p61-r5／14-r20。更早的 7.1 工作在此僅列為 7.4 保留或重整的輸入。下列每段區分實際在 Z01R 觀察到的故障、源碼／注入證據與尚未重現的風險。提交 ID 可用 [映射表](https://github.com/kingofeyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/test1-commit-map.tsv) 轉到公開歷史。完整試驗序列見 [提交索引](https://github.com/kingofeyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/canonical-commits.tsv)。原始日誌及附件用文中的日期或證據名稱在私人保存庫查找。
+適用 ZS620KL／Z01R。時間線始於 2026-11-15 的 Codeberg 7.4 首測，止於 11-28 的 p61-r5／14-r20。更早的 7.1 工作在此僅列為 7.4 保留或重整的輸入。下列每段區分實際在 Z01R 觀察到的故障、源碼／注入證據與尚未重現的風險。提交 ID 可用 [映射表](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/test1-commit-map.tsv) 轉到公開歷史。完整試驗序列見 [提交索引](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/canonical-commits.tsv)。原始日誌及附件用文中的日期或證據名稱在私人保存庫查找。
 
 ## 1. 先取得核心證據
 

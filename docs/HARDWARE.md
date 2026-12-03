@@ -21,9 +21,9 @@
 
 ## 各項功能的使用範圍
 
-- **USB-C 規格**。ZenFone 5Z（ZS620KL）的 USB-C 資料傳輸僅支援 **USB 2.0 High-Speed（最高 480 Mb/s）**，不支援 USB 3。此機型也不支援透過 USB-C 原生輸出 DisplayPort 或 HDMI。 [ASUS 官方規格](https://www.asus.com/cz/news/5m7xdgqkbjx8hkeu/) · [發布版裝置樹](https://github.com/kingofeyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5006-L5020)
+- **USB-C 規格**。ZenFone 5Z（ZS620KL）的 USB-C 資料傳輸僅支援 **USB 2.0 High-Speed（最高 480 Mb/s）**，不支援 USB 3。此機型也不支援透過 USB-C 原生輸出 DisplayPort 或 HDMI。 [ASUS 官方規格](https://www.asus.com/cz/news/5m7xdgqkbjx8hkeu/) · [發布版裝置樹](https://github.com/eyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5006-L5020)
 - **QCY AilyPods 自動重連**。第一次配對時控制器未開啟可配對模式，BlueZ 曾顯示 `Paired: yes`、`Bonded: no`，斷線後配對狀態消失。重新配對前暫時執行 `bluetoothctl pairable on`，核對核心顯示 `bondable`。配對後確認 `Bonded: yes` 和磁碟上的 LinkKey 紀錄，將耳機設為信任，再關閉可配對模式。放回充電盒確實斷線，取出後自動連回，PipeWire 也重新出現 A2DP 輸出。 [BlueZ 配對與 bonding 文件](https://github.com/bluez/bluez/blob/master/doc/bluetoothctl-mgmt.rst)
-- **QCY AilyPods 重開與休眠**。14-r27 標準預製映像在 ZenFone 5Z 實體 A 槽乾淨安裝後，重新配對並保存金鑰。最終一輪在重開前取出並戴好耳機，重開後全程未登入或手動連線，也未把耳機放回盒。日誌確認 A2DP 自動連線、輸出進入 `RUNNING` 並播完測試音，使用者確認有出聲。另一次約 26 秒的 `s2idle` 測試中，RTC 喚醒後無須手動連線，使用者也確認出聲。休眠期間的連線狀態未觀測。開機流程從手機原廠分割區讀取本機控制器位址，使用 BlueZ 儲存的配對資料尋找單一已保存金鑰且受信任的 A2DP 裝置。若有多個符合的裝置，可手動選擇。[14-r27 配方](https://github.com/kingofeyesblue/z01r-linux/tree/z01r/pmaports-r27)
+- **QCY AilyPods 重開與休眠**。14-r27 標準預製映像在 ZenFone 5Z 實體 A 槽乾淨安裝後，重新配對並保存金鑰。最終一輪在重開前取出並戴好耳機，重開後全程未登入或手動連線，也未把耳機放回盒。日誌確認 A2DP 自動連線、輸出進入 `RUNNING` 並播完測試音，使用者確認有出聲。另一次約 26 秒的 `s2idle` 測試中，RTC 喚醒後無須手動連線，使用者也確認出聲。休眠期間的連線狀態未觀測。開機流程從手機原廠分割區讀取本機控制器位址，使用 BlueZ 儲存的配對資料尋找單一已保存金鑰且受信任的 A2DP 裝置。若有多個符合的裝置，可手動選擇。[14-r27 配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27)
 - **藍牙與音訊**。藍牙耳機麥克風、藍牙網路分享，以及 3.5 mm 耳麥的實際收音與線控尚待驗證。WCD934x 的 TX11 是另一路專用回授，內建麥克風錄音已另外驗收。
 - **感測與視訊**。目前提供光學原始值，照度校準及接近／遠離事件尚未整合。動作感測已有樣本與旋轉驗收，羅盤的絕對準度仍待確認。圖形加速已驗，影音硬體解碼待用實際串流驗證。
 - **電源**。原廠快充在移植版的表現與長時間休眠仍待驗證。曾觀察到關機後再次開機。[關機、卸載與重開紀錄](../CONSOLE-R26.md#關機與溫控)

@@ -24,4 +24,4 @@
 - **光學和音訊**：可讀寄存器不表示拿到新樣本。TCS3400 用清 AEN、積分等待和新 AVALID；TX11 用同輸入的 TX13 實驗排除只看 DAPM 的誤判。
 - **工廠資料與發布**：以真實裝置路徑和原廠資料派生 MAC、載入 ZAP，逐層比對 package、initramfs、Boot 與實機。保留回退和驗收證據。把 kernel、DTB、簽章 modules 和 initramfs 當成一組。
 
-本地歷史含 AI 協助，不補造人審、DCO 或上游 Signed-off-by。撤回的試驗和最終決策見 [時間線](PORTING.md) 與 [提交索引](https://github.com/kingofeyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/canonical-commits.tsv)。
+本地歷史含 AI 協助，不補造人審、DCO 或上游 Signed-off-by。撤回的試驗和最終決策見 [時間線](PORTING.md) 與 [提交索引](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/canonical-commits.tsv)。

@@ -7,7 +7,7 @@
 
 ASUS ZenFone 5Z（ZS620KL／Z01R）的 Console 配對映像。刷寫前請先核對 SHA-256，再依 Release 的手動 Fastboot 步驟安裝到實體 A 槽。
 
-[手動 Fastboot 步驟與首次登入](https://github.com/kingofeyesblue/z01r-linux/releases/tag/14-r27) · [boot.img](https://github.com/kingofeyesblue/z01r-linux/releases/download/14-r27/boot.img) · [asus-z01r.img](https://github.com/kingofeyesblue/z01r-linux/releases/download/14-r27/asus-z01r.img) · [SHA256SUMS](https://github.com/kingofeyesblue/z01r-linux/releases/download/14-r27/SHA256SUMS)
+[手動 Fastboot 步驟與首次登入](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27) · [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27/boot.img) · [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27/asus-z01r.img) · [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27/SHA256SUMS)
 
 ## 試開前先看
 
@@ -43,7 +43,7 @@ ASUS ZenFone 5Z（ZS620KL／Z01R）的 Console 配對映像。刷寫前請先核
 
 ### 從 Nura 重開進 Fastboot
 
-systemd 的 `--reboot-argument` 會把 `bootloader` 傳給 Linux 核心。ZenFone 5Z 的裝置樹在 Qualcomm PON 節點定義了 `mode-bootloader = <0x02>`。在此機型上，這個模式會進入 Fastboot，已用 14-r27 實機確認。[systemd 參數說明](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#--reboot-argument=) · [ZenFone 5Z 裝置樹](https://github.com/kingofeyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5745-L5749)
+systemd 的 `--reboot-argument` 會把 `bootloader` 傳給 Linux 核心。ZenFone 5Z 的裝置樹在 Qualcomm PON 節點定義了 `mode-bootloader = <0x02>`。在此機型上，這個模式會進入 Fastboot，已用 14-r27 實機確認。[systemd 參數說明](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#--reboot-argument=) · [ZenFone 5Z 裝置樹](https://github.com/eyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5745-L5749)
 
 在 ZenFone 5Z 的 Nura Console 執行：
 
@@ -59,7 +59,7 @@ sudo systemctl --reboot-argument=bootloader reboot
 
 ## 用 pmbootstrap 自行編譯
 
-1. Clone [`z01r/pmaports-r26`](https://github.com/kingofeyesblue/z01r-linux/tree/z01r/pmaports-r26) 分支，將該目錄交給 `pmbootstrap --aports`。
+1. Clone [`z01r/pmaports-r26`](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r26) 分支，將該目錄交給 `pmbootstrap --aports`。
 2. 執行 `pmbootstrap init`，選 `asus`／`z01r`、Console、systemd。依完整說明建置配方並設定 Console。
 3. 用 `pmbootstrap install --no-split --sparse --filesystem ext4 --sector-size 4096` 產生映像，再用 `pmbootstrap export` 匯出配對的 `boot.img` 與 `asus-z01r.img`。
 
@@ -67,7 +67,7 @@ sudo systemctl --reboot-argument=bootloader reboot
 
 ## 程式碼
 
-- [Z01R 核心原始碼](https://github.com/kingofeyesblue/z01r-linux/tree/z01r/integration) · [發布標籤](https://github.com/kingofeyesblue/z01r-linux/tags)
+- [Z01R 核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [發布標籤](https://github.com/eyesblue/z01r-linux/tags)
 - [14-r26 裝置套件來源](packages/device-asus-z01r/) · [CPU 降頻規則](packages/device-asus-z01r/90-z01r-cpu-thermal.rules)
 
 ## 說明文件
