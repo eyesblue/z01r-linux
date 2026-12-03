@@ -1,8 +1,16 @@
 # ASUS ZenFone 5Z · Nura Linux
 
-[English](README.md) · [安裝指南](docs/INSTALL.md) · [移植技術紀錄](docs/porting/README.zh-TW.md)
+[English](README.md)
 
 本專案為 ASUS ZenFone 5Z（ZS620KL／Z01R）提供基於 Linux 7.4 的 Nura Console 測試映像。系統啟動後可從手機的文字主控台登入，並支援螢幕鍵盤。Xfce 桌面可另行安裝。
+
+## 目錄
+
+- **下載與安裝** · [下載 14-r27.2](#下載-14-r272) · [安裝與首次登入](#安裝與首次登入) · [完整安裝指南](docs/INSTALL.md)
+- **硬體支援與實測** · [硬體支援摘要](#硬體支援) · [各版本硬體驗收](docs/HARDWARE.md) · [USB OTG、充電與溫控](docs/porting/USB-POWER.zh-TW.md)
+- **移植歷程** · [完整時間線](docs/porting/HISTORY.zh-TW.md) · [依子系統查閱技術章節](docs/porting/README.zh-TW.md) · [使用者空間套件與相依](docs/porting/PACKAGES.zh-TW.md)
+- **建置與原始碼** · [使用 pmbootstrap 建置](docs/BUILD-R27.md) · [Nura 套件配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27) · [核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [核心補丁清單](docs/porting/KERNEL-PATCHSET.zh-TW.md)
+- **技術參考** · [核心建置與來源](docs/RELEASE.md) · [補丁來源](docs/PATCHES.md) · [AI 技術交接](docs/porting/AI-HANDOFF.md)
 
 ## 下載 14-r27.2
 
@@ -30,10 +38,4 @@
 | 網路及影音 | Wi-Fi、USB ECM／ACM、藍牙輸入及 A2DP、內建喇叭和麥克風、3.5 mm 播放、Adreno 圖形與 Venus H.264 硬解。 |
 | 感測及喚醒 | 動作與光學 raw 讀值、電源／音量鍵，以及已測的 RTC、電源鍵、USB Hub 休眠喚醒。 |
 
-相機、指紋辨識、通話、行動數據及 GNSS 尚未提供可用的操作流程。依各硬體項目的實測版本判讀。[硬體驗收表](docs/HARDWARE.md) · [OTG、電池溫控與測試條件](docs/porting/USB-POWER.zh-TW.md)
-
-## 開發文件
-
-- [使用 pmbootstrap 建置 Nura Console](docs/BUILD-R27.md) · [Nura 套件配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27)
-- [核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [核心建置](docs/RELEASE.md) · [完整移植歷程](docs/porting/HISTORY.zh-TW.md) · [移植問題與使用者空間套件](docs/porting/README.zh-TW.md) · [補丁來源](docs/PATCHES.md)
-- [AI 技術交接](docs/porting/AI-HANDOFF.md)
+相機、指紋辨識、通話、行動數據及 GNSS 尚未提供可用的操作流程。各項功能可依硬體驗收章節查閱測試版本與條件。

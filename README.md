@@ -1,8 +1,16 @@
 # ASUS ZenFone 5Z · Nura Linux
 
-[繁體中文](README.zh-TW.md) · [Installation guide](docs/INSTALL.en.md) · [Porting documentation](docs/porting/README.md)
+[繁體中文](README.zh-TW.md)
 
 This project provides a Linux 7.4-based Nura Console test image for the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots to a text console with an on-screen keyboard. The Xfce desktop is available as an optional installation.
+
+## Table of contents
+
+- **Download and install** · [Download 14-r27.2](#download-14-r272) · [Installation and first login](#installation-and-first-login) · [Step-by-step installation guide](docs/INSTALL.en.md)
+- **Hardware and testing** · [Verified hardware](#verified-hardware) · [Hardware support by version](docs/HARDWARE.en.md) · [USB OTG, charging and thermal protection](docs/porting/USB-POWER.md)
+- **Porting history** · [Complete chronology](docs/porting/HISTORY.md) · [Technical chapters by subsystem](docs/porting/README.md) · [Userspace packages and dependencies](docs/porting/PACKAGES.md)
+- **Build and source code** · [Build with pmbootstrap](docs/BUILD-R27.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27) · [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [Kernel patch inventory](docs/porting/KERNEL-PATCHSET.md)
+- **Technical references** · [Kernel build and provenance (Chinese)](docs/RELEASE.md) · [Patch sources (Chinese)](docs/PATCHES.md) · [AI handoff](docs/porting/AI-HANDOFF.md)
 
 ## Download 14-r27.2
 
@@ -29,13 +37,3 @@ The first-login username is **`user`** and the initial password is **`00000000`*
 | Display and storage | Touch, on-screen keyboard, optional Xfce and four-way rotation; internal UFS and independent microSD boot. |
 | Communications and media | Wi-Fi, USB ECM/ACM, Bluetooth input and A2DP, built-in speakers/mic, 3.5 mm playback, Adreno graphics and tested Venus H.264 decoding. |
 | Sensors and wake | Motion and raw optical sensing, power and volume keys, and selected RTC, power-key and USB Hub suspend/resume tests. |
-
-[Hardware coverage by version](docs/HARDWARE.en.md) · [OTG, battery temperature and test limits](docs/porting/USB-POWER.md)
-
-## Development and history
-
-- [Hardware support and test coverage](docs/HARDWARE.en.md)
-- [Complete port chronology](docs/porting/HISTORY.md) · [Kernel fixes and userspace package changes](docs/porting/README.md)
-- [Build Nura Console with pmbootstrap](docs/BUILD-R27.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27)
-- [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [p61-r5 patch inventory](docs/porting/KERNEL-PATCHSET.md)
-- [AI technical handoff](docs/porting/AI-HANDOFF.md)
