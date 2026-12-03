@@ -1,13 +1,13 @@
-# 給 AI 與新維護者的交接
+# p61-r5／14-r20 維護與重建紀錄
 
-先讀 [發布版本與建置](RELEASE.md)、[問題與解法](PORTING.md)、[引用來源及本地經驗](PATCHES.md)。這三頁連同提交索引是本交接的一部分，包含問題再現、因果、整合、失敗試驗和證據邊界。目標是用全新的 ARM64 Linux 主機接續，原 UTM 的 VM、磁碟和帳號都可不存在。本頁區分公開可重建部分與維護者私下保存的裝置資料；先驗證兩者已可讀，再退役舊環境。
+本頁記錄當時如何重建與驗收 p61-r5 和 Nura Console 14-r20。[目前的預製映像下載與刷機](https://github.com/eyesblue/z01r-linux/blob/main/docs/INSTALL.md)
 
 ## 1. 確認你拿的是哪一版
 
-- 唯一發布目標是 ASUS ZenFone 5Z ZS620KL／Z01R，ARM64 SDM845，DTB `qcom/sdm845-asus-zs620kl.dtb`。精確版本 Linux p61-r5、Nura Console systemd 14-r20。記錄當前 boot ID、mount backing device、kernel release、APK 版本、DTB／initramfs 雜湊和實際 A/B 讀值，切勿用早期報告的 active slot 代替當前狀態。
-- 公開 Git：`https://codeberg.org/eyesblue/linux.git` 的 `z01r/integration` 和固定 tag `z01r-v0.1.0-test2`。共同上游起點 `5f71fe8ec51e7592c0c90858416eadf855e7c835`，原 MR !150 head `697a6cf0ff6ada775f3b15bf86d01de46aa5e6eb`。tag 的核心路徑與本地 `a2aa00a384b9ffa714c0c851d62efba1bff4129b` 相同，建置參數／配方另存在 release 目錄。公開版用已清理的 test1 祖先，別把本地原始歷史直接推上去。 [提交映射](test1-commit-map.tsv)
+- 唯一發布目標是 ASUS ZenFone 5Z ZS620KL／Z01R，ARM64 SDM845，DTB `qcom/sdm845-asus-zs620kl.dtb`。這次驗收使用 Linux p61-r5 和 Nura Console systemd 14-r20。記錄當前 boot ID、mount backing device、kernel release、APK 版本、DTB／initramfs 雜湊和實際 A/B 讀值，切勿用早期報告的 active slot 代替當前狀態。
+- 公開 Git：`https://github.com/eyesblue/z01r-linux.git` 的 `z01r/integration` 和固定 tag `z01r-v0.1.0-test2`。共同上游起點 `5f71fe8ec51e7592c0c90858416eadf855e7c835`，原 MR !150 head `697a6cf0ff6ada775f3b15bf86d01de46aa5e6eb`。tag 的核心路徑與本地 `a2aa00a384b9ffa714c0c851d62efba1bff4129b` 相同，建置參數／配方另存在 release 目錄。公開版用已清理的 test1 祖先，別把本地原始歷史直接推上去。 [提交映射](test1-commit-map.tsv)
 - Nura 開發快照的完整 pmaports tree 版本 `81741c93a42ed9174ccada7798d647d0092f3ac8` 已匯出為 VM 外的 `pmaports-r20-tree.tar.gz`。公開 snapshot 下保留 [板級配方 overlay](release/pmaports-overlay/) 與 [r20 補丁](release/console-r20.patch)。r20 只在 systemd 子包納入 `/usr/lib/kernel-cmdline.d/90-z01r-console-boot.conf`，並精確釘選 kernel p61-r5 與共用套件版本。OpenRC 實驗線有另外的意圖，除非明確決定不要混用。
-- 最後重裝流程是先覆寫既有 clean 14-r19 的 nested userdata，再借指定 SD 完成兩包升級和 boot_a 配對。內部 A 槽已實機重新啟動。SD 冷開 14-r20 的一般使用者 nmtui、tty1、鍵盤、ECM/ACM、喇叭、獨立錄音與長按電源通過。p61-r5 尚未重驗全部長時間 suspend、Hub、桌面或電話功能。
+- 14-r20 的重裝流程是先覆寫既有 clean 14-r19 的 nested userdata，再借指定 SD 完成兩包升級和 boot_a 配對。內部 A 槽已實機重新啟動。SD 冷開 14-r20 的一般使用者 nmtui、tty1、鍵盤、ECM/ACM、喇叭、獨立錄音與長按電源通過。p61-r5 尚未重驗全部長時間 suspend、Hub、桌面或電話功能。
 
 ## 2. 重建輸入和 VM 外復原資料
 

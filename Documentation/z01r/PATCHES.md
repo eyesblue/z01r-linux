@@ -1,4 +1,6 @@
-# 外部補丁來源、本機證據與採用狀態
+# p61-r5 核心補丁來源
+
+這份清單記錄 p61-r5 當時採用的上游提案、板級變更和測試。[目前的預製映像下載與刷機](https://github.com/eyesblue/z01r-linux/blob/main/docs/INSTALL.md)
 
 以下狀態以 p61-r5 所使用的版本為準。郵件提案、人審、維護分支採用、正式 Linux 發布、本機實測彼此獨立。對標為待查的項目，升級前應重新比對 upstream stable patch ID 和已發布 tag。
 

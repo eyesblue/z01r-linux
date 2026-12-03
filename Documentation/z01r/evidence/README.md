@@ -1,4 +1,6 @@
-# 發布驗收證據索引
+# p61-r5／14-r20 實機與建置證據
+
+這是當時的驗收證據索引。[目前的預製映像下載與刷機](https://github.com/eyesblue/z01r-linux/blob/main/docs/INSTALL.md)
 
 報告名稱相對於維護者 Mac 的 workspaces/nura-maintenance/reports 或 artifacts。裝置識別資料與原廠成品留在私有保存庫。本頁和 PORTING 收錄公開的因果與測試證據。
 

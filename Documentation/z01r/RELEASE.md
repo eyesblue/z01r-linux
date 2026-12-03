@@ -1,4 +1,6 @@
-# p61-r5 核心來源發布
+# p61-r5 核心來源發布紀錄
+
+這份文件記錄 2026-11-28 的核心來源與建置方式。[目前的預製映像下載與刷機](https://github.com/eyesblue/z01r-linux/blob/main/docs/INSTALL.md)
 
 日期 2026-11-28（台北）。目標 ZS620KL/Z01R。新標籤 `z01r-v0.1.0-test2` 對應經驗收的 p61-r5 核心程式與建置設定。標籤的 Linux 程式樹依照原有公開 `z01r/integration` 歷史更新。公開變更可從 `z01r-v0.1.0-test1` 起比對。
 
@@ -19,7 +21,7 @@ p61-r4 以作者 GLINK v2 1/2 替換較早的 RX 喚醒實作。p61-r5 延用同
 準備 ARM64 Linux、LLVM 18（歷史編譯器 18.1.3）、pahole 1.25、make、bc、bison、flex、Perl、Python 3、OpenSSL／libelf 開發檔和 zstd。預留至少 15 GiB，目標 30 GiB。使用獨立輸出目錄。以下從已整合的 Git 程式樹建置，歷史 APK 採用的分段封裝方式另見交接文件。
 
 ```sh
-git clone --branch z01r-v0.1.0-test2 https://codeberg.org/eyesblue/linux.git z01r-linux
+git clone --branch z01r-v0.1.0-test2 https://github.com/eyesblue/z01r-linux.git z01r-linux
 cd z01r-linux
 out="$PWD/../z01r-p61-r5-out"
 mkdir -p "$out"
