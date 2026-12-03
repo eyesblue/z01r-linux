@@ -1,5 +1,7 @@
 # 用 pmbootstrap 建置 Z01R 14-r27
 
+要直接安裝 GitHub 上的預製映像，請看[下載與刷機](INSTALL.md)。自行建置時，登入用自己在 pmbootstrap 設定的帳密。
+
 適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。以下流程使用 14-r27 pmaports 提交 `f075c9f6dc5e45093b85bcc3470a6dde2cbf840b`，在獨立 ARM64 Linux 工作區重編 p61-r5 核心並匯出映像。自建映像的套件版本和預製包可能不同，這次實測使用 Nura edge 的 systemd `263_rc1-r0`。 [14-r27 配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27)
 
 ## 設定建置環境
@@ -41,7 +43,6 @@ pmb build --lax postmarketos-mkinitfs postmarketos-initramfs-z01r \
 extra='device-asus-z01r-board-profile=1-r4,linux-asus-z01r=7.4_rc1_git20261102_p61-r5,msm-firmware-loader=1.9.0-r2,postmarketos-mkinitfs=2.12.2-r1'
 pmb install --no-image --add "$extra"
 pmb chroot --rootfs -- systemctl --root=/ set-default multi-user.target
-pmb chroot --rootfs -- ssh-keygen -A
 pmb chroot --rootfs -- sh -c 'printf "%s\n" FONT=ter-v24n > /etc/vconsole.conf'
 ```
 
@@ -78,8 +79,8 @@ fastboot -s "$serial" flash boot_a boot.img &&
 fastboot -s "$serial" reboot
 ```
 
-首開從 USB Console 或 USB SSH 核對 A 槽、對應的根檔案系統，以及實體 `boot_a` 是否與匯出映像相符，再沿用 [A 槽成功標記的驗證流程](../CONSOLE-R26.md#內部-a-槽安裝)。自建映像應以這次匯出的 UUID 和雜湊做驗證。USB SSH 位址是 `172.16.42.1`，主機公鑰使用本次建置的 SSH 公鑰。
+首開從 USB Console 或 USB SSH 核對 A 槽、對應的根檔案系統，以及實體 `boot_a` 是否與匯出映像相符，再沿用 [A 槽驗證與成功標記流程](INSTALL.md#3-完成-a-槽安裝)。自建映像應以這次匯出的 UUID 和雜湊做驗證。USB SSH 位址是 `172.16.42.1`。首次開機後，可先從手機 Console 讀取 SSH 主機金鑰指紋，再透過 USB SSH 登入。
 
 ## 實機結果
 
-本次用 `pmbootstrap` 從原始碼編出核心套件並產生映像。匯出後確認 4 KiB 主備 GPT、ext2／ext4 檔案系統、核心、DTB、initramfs，以及 `boot.img` 裡的 UUID 均一致。使用電腦端 Fastboot 刷寫到 ZenFone 5Z。首開與關機後的冷開都從實體 A 槽進入 Console，A 槽成功旗標持久保留。兩次均以固定主機公鑰透過 USB SSH 登入，讀回實體 `boot_a` 雜湊和檔案系統 UUID。
+本次用 `pmbootstrap` 從原始碼編出核心套件並產生映像。匯出後確認 4 KiB 主備 GPT、ext2／ext4 檔案系統、核心、DTB、initramfs，以及 `boot.img` 裡的 UUID 均一致。使用電腦端 Fastboot 刷寫到 ZenFone 5Z。首開與關機後的冷開都從實體 A 槽進入 Console，A 槽成功旗標持久保留。兩次均以同一主機公鑰透過 USB SSH 登入，讀回實體 `boot_a` 雜湊和檔案系統 UUID。

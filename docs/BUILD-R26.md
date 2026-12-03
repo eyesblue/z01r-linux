@@ -1,5 +1,7 @@
 # 用 pmbootstrap 建置 Z01R Nura Console 14-r26
 
+這是 14-r26 的建置紀錄。新版預製映像的下載與刷寫見[安裝指南](INSTALL.md)，近期的建置流程見 [14-r27](BUILD-R27.md)。
+
 適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。[pmaports 分支](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r26) 以 Nura 上游 `e28b230e5600e35403f63c14705df200ed052f06` 的完整套件樹為基底。分支包含裝置、板級設定、核心、韌體整合與 initramfs 配方。p61-r5 核心配方下載已公開的固定核心提交，並套用既有 26 份補丁。
 
 ## 設定建置環境

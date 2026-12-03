@@ -1,15 +1,17 @@
-# Nura Console 14-r26 標準安裝與驗收
+# Nura Console 14-r26 安裝與驗收紀錄
+
+本頁適用於手上已有的 14-r26 標準安裝包。從 GitHub 下載新版請看[目前的刷機指南](docs/INSTALL.md)。
 
 適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。14-r26 使用 **p61-r5** 核心。預製映像與 APK 已完成建置及 SHA-256 校驗。14-r26 的 pmbootstrap 自建映像已通過實體 A 槽冷開機、Console 與 75／78°C 負載降頻測試。14-r25 已在實機通過乾淨安裝與圖形開機。這次 14-r26 實機驗收使用自建映像，預製包及其 USB SSH 安裝流程仍待完整複驗。[自建映像實機紀錄](docs/BUILD-R26.md#2026-12-02-自建映像實機驗收)
 
 ## 試開前先看
 
 - `fastboot boot boot.img` **只對當次開機有效**。正常重開後，bootloader 會選擇內部可開機槽位上的映像。若內部還留有另一版系統，看到不同的套件、Wi-Fi 設定或 `nmtui` 授權是 Fastboot 試開的正常結果。
-- 預製 Nura Console 映像的首次登入帳號為 **`user`**，初始密碼為 **`00000000`**。登入後可用 `passwd` 更改。
+- 此 14-r26 標準安裝包的首次登入帳號為 **`user`**，初始密碼為 **`00000000`**。登入後可用 `passwd` 更改。
 
 ## 內部 A 槽安裝
 
-**適用於已解鎖的 ZS620KL／Z01R。乾淨安裝會清除整個 `userdata`，請先備份。** 需要同一包的 `install-clean.sh`、`verify-installed-a.sh` 和完整的 `payload/`，包括配對映像、`SHA256SUMS` 和包內的 USB SSH 主機公鑰。GitHub 目前尚未提供 14-r26 的預製安裝包下載。
+**適用於已解鎖的 ZS620KL／Z01R。乾淨安裝會清除整個 `userdata`，請先備份。** 需要同一包的 `install-clean.sh`、`verify-installed-a.sh` 和完整的 `payload/`，包括配對映像、`SHA256SUMS` 和包內的 USB SSH 主機公鑰。這組 14-r26 標準安裝包未上架 GitHub Releases。
 
 1. 電腦準備 Bash、Python 3、OpenSSH 和 Fastboot。手機進入 bootloader Fastboot 並連上 USB。 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
 2. 用 `fastboot devices` 取得序號，再用 `fastboot -s '手機的序號' getvar current-slot` 確認回報 `a`。如回報其他槽位、A 槽不可開機，或無法確認裝置及分割區，先查明再安裝。
@@ -53,6 +55,6 @@
 - 核對上次重開的卸載與同步時，可用 `sudo journalctl -b -1 -o short-monotonic --no-pager`。下一次開機的 ext4 訊息可用 `sudo journalctl -b -k --grep=EXT4-fs --no-pager` 讀取。
 - 播放測試可讀取 `/sys/class/thermal/thermal_zone*/temp`，依同目錄的 `type` 選出 `cpu0-thermal` 至 `cpu7-thermal`，溫度單位為千分之一 °C。頻率可讀取 `/sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq`（kHz），並同時記錄 CPU 降頻裝置的 `cur_state` 及播放器顯示的 codec、解析度、掉幀數。
 
-後續文件更新見 [GitHub 發布首頁](https://github.com/kingofeyesblue/z01r-linux)。
+後續文件更新見 [GitHub 發布首頁](https://github.com/eyesblue/z01r-linux)。
 
 [14-r26 裝置套件配方](packages/device-asus-z01r/APKBUILD) · [CPU 降頻規則](packages/device-asus-z01r/90-z01r-cpu-thermal.rules)

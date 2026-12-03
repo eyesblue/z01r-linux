@@ -2,7 +2,7 @@
 
 14-r22 的 systemd 子套件內建 ttyGS0 修正，讓 agetty 管理 USB ACM 終端。修正前 systemd PID 1 在關閉 ttyGS0 時卡在核心 gs_close 約 15 秒。核心 p61-r5、DTB 與 initramfs 3.12.5.1-r4 維持既有版本。
 
-[目前的 14-r26 安裝與驗收](../CONSOLE-R26.md)
+本頁記錄 14-r22 的實機測試。[新版下載與刷機](INSTALL.md)
 
 ## 實機驗收
 
@@ -15,7 +15,7 @@
 
 另以全新 14-r22 Console 映像擦除並重寫手機 userdata 和 boot_a。實機從內部 A 槽首次開機，systemd 初始化 machine ID，ext4 自動從 1.2 GiB 擴到 108 GiB，與根分割區的 116,014,374,912 bytes 一致。套件自帶的 ttyGS0 生效，USB ACM 登入及 sudo 通過。刷寫後 A 槽 successful 旗標讀為未標記，B 槽旗標與 boot_b 保持既有狀態。保持在第一次開機，沒有在此輪重新驗證關機。OpenRC APK 已簽署，本輪實機驗收使用 systemd。
 
-**預製 Nura Console 安裝映像首次登入**。帳號 `user`，初始密碼 `00000000`。登入後請用 `passwd` 更改密碼。
+這次測試的 14-r22 標準安裝包初次登入帳號為 `user`，密碼為 `00000000`。登入後請用 `passwd` 更改密碼。
 
 ### 用 Fastboot 試開後，重開機可能回到另一套系統
 

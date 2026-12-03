@@ -1,6 +1,6 @@
 # ZenFone 5Z 硬體支援與使用說明
 
-適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）的 Nura Linux 移植。下表列出歷來在這支手機上實際用過的功能，各項範圍以實測紀錄為準。
+適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）的 Nura Linux 移植。下表列出歷來在這支手機上實際用過的功能，各項範圍以實測紀錄為準。[新版下載與刷機](INSTALL.md)
 
 ## 已可使用
 
@@ -21,6 +21,7 @@
 
 ## 各項功能的使用範圍
 
+- **Xfce 觸控**。14-r27 手動裝 Xfce 後，如登入畫面沒有觸控，請從 Console 或 USB SSH 安裝 `xf86-input-libinput`，再重開圖形登入。這個套件已在實機補裝並成功登入。
 - **USB-C 規格**。ZenFone 5Z（ZS620KL）的 USB-C 資料傳輸僅支援 **USB 2.0 High-Speed（最高 480 Mb/s）**，不支援 USB 3。此機型也不支援透過 USB-C 原生輸出 DisplayPort 或 HDMI。 [ASUS 官方規格](https://www.asus.com/cz/news/5m7xdgqkbjx8hkeu/) · [發布版裝置樹](https://github.com/eyesblue/z01r-linux/blob/54ea45a14fbaf9a8aff602dffa244ba7dfa99091/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts#L5006-L5020)
 - **QCY AilyPods 自動重連**。第一次配對時控制器未開啟可配對模式，BlueZ 曾顯示 `Paired: yes`、`Bonded: no`，斷線後配對狀態消失。重新配對前暫時執行 `bluetoothctl pairable on`，核對核心顯示 `bondable`。配對後確認 `Bonded: yes` 和磁碟上的 LinkKey 紀錄，將耳機設為信任，再關閉可配對模式。放回充電盒確實斷線，取出後自動連回，PipeWire 也重新出現 A2DP 輸出。 [BlueZ 配對與 bonding 文件](https://github.com/bluez/bluez/blob/master/doc/bluetoothctl-mgmt.rst)
 - **QCY AilyPods 重開與休眠**。14-r27 標準預製映像在 ZenFone 5Z 實體 A 槽乾淨安裝後，重新配對並保存金鑰。最終一輪在重開前取出並戴好耳機，重開後全程未登入或手動連線，也未把耳機放回盒。日誌確認 A2DP 自動連線、輸出進入 `RUNNING` 並播完測試音，使用者確認有出聲。另一次約 26 秒的 `s2idle` 測試中，RTC 喚醒後無須手動連線，使用者也確認出聲。休眠期間的連線狀態未觀測。開機流程從手機原廠分割區讀取本機控制器位址，使用 BlueZ 儲存的配對資料尋找單一已保存金鑰且受信任的 A2DP 裝置。若有多個符合的裝置，可手動選擇。[14-r27 配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27)
@@ -32,9 +33,11 @@
 
 | 裝置 | 目前進度 |
 | --- | --- |
-| 主鏡頭、廣角、前鏡頭、閃光燈、OIS | Z01R 的相機板級整合尚未完成，本版尚無可用的拍攝流程。 |
+| 主鏡頭、廣角、前鏡頭、閃光燈、OIS | Z01R 的相機板級整合尚未完成，公開測試映像尚無可用的拍攝流程。 |
 | 指紋辨識 | 原廠板級資料描述 Goodix 感測器，Linux 的完整指紋辨識流程尚未驗收。 |
 | SIM、通話、簡訊、行動數據與 GNSS | 已做數據機底層整合，行動通訊及衛星定位尚未列入可用功能。 |
 | NFC、震動回饋 | 仍待實機功能驗收。 |
 
-14-r26 自建映像已通過 A 槽冷開機、Console 與負載降頻測試。Xfce／LightDM 的圖形開機驗收使用 14-r25。[14-r26 實機驗收](BUILD-R26.md#2026-12-02-自建映像實機驗收) · [標準安裝與驗收](../CONSOLE-R26.md)核心與板級修正見 [移植紀錄](PORTING.md)，版本資訊見 [發布與建置](RELEASE.md)。
+14-r26 自建映像已通過 A 槽冷開機、Console 與負載降頻測試。Xfce／LightDM 的圖形開機驗收使用 14-r25。[14-r26 實機驗收](BUILD-R26.md#2026-12-02-自建映像實機驗收) · [14-r26 安裝與驗收紀錄](../CONSOLE-R26.md)。
+
+核心與板級修正見 [移植紀錄](PORTING.md)，版本資訊見 [發布與建置](RELEASE.md)。

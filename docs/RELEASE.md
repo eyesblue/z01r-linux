@@ -1,9 +1,6 @@
 # p61-r5 核心來源發布
 
-[14-r22 簽署套件、實機驗收與已知問題](CONSOLE-R22.md)
-
-
-日期 2026-11-28（台北）。目標 ZS620KL/Z01R。新標籤 `z01r-v0.1.0-test2` 對應經驗收的 p61-r5 核心程式與建置設定。標籤的 Linux 程式樹依照原有公開 `z01r/integration` 歷史更新。公開變更可從 `z01r-v0.1.0-test1` 起比對。
+本頁記錄 2026-11-28 發布的核心原始碼。要下載可直接刷寫的系統映像，請看[下載與刷機](INSTALL.md)。目標 ZS620KL/Z01R。新標籤 `z01r-v0.1.0-test2` 對應經驗收的 p61-r5 核心程式與建置設定。標籤的 Linux 程式樹依照原有公開 `z01r/integration` 歷史更新。公開變更可從 `z01r-v0.1.0-test1` 起比對。
 
 | 層級 | 精確版本 |
 | --- | --- |
@@ -42,4 +39,4 @@ cat "$out/include/config/kernel.release"
 - 冷開 SD 的 14-r20 顯示 tty1 一個 login 提示和完整鍵盤，Plymouth 正常離開，無 failed unit。一般帳號 tty1 可透過 nmtui 重連。內建喇叭的 523／784 Hz 播放均被同步錄到。關閉播放 PCM 後錄得 40 秒、1,920,000 個非固定樣本。關機持久日誌證明電源鍵服務啟動 poweroff 並同步檔案系統。
 - VM 升級採獨立掛載的 /boot，scripts 與 hooks 啟用，從 14-r16／p61-r4 共更新三個包，套件總數維持 448。kernel+DTB 在 legacy boot header 的載入範圍與 ramdisk 相距 34,309 bytes。四個 ZAP 輸入與 initramfs 內檔案相符。
 - 內部乾淨重裝先以已核對的基準重寫 userdata，再從 SD 升到 14-r20 及配對 boot_a。實機重啟讀回 A 槽、userdata 的兩個 loop 分割區、14-r20／p61-r5、boot_a 前綴雜湊、initramfs/BTF、Plymouth 與服務。boot_b 雜湊及 A/B 成功標記保留。
-- 裝置實測範圍及仍待核對的子系統見 [移植紀錄](PORTING.md)。[不依賴 UTM 的建置與部署交接](AI-HANDOFF.md) 說明如何重做驗收。
+- 裝置實測範圍及仍待核對的子系統見 [移植紀錄](PORTING.md)。[p61-r5 維護與重建紀錄](AI-HANDOFF.md) 說明如何重做驗收。
