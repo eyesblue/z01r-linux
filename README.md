@@ -1,5 +1,8 @@
 # ASUS ZenFone 5Z · Nura Linux
 
+> [!WARNING]
+> This is a test image and may contain bugs. Understand the flashing procedure and risks before downloading or installing. Flashing erases internal userdata. Back up your data. The project author accepts no responsibility for losses caused by using this image.
+
 [繁體中文](README.zh-TW.md)
 
 This project provides a Linux 7.4-based Nura Console test image for the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots to a text console with an on-screen keyboard. The Xfce desktop is available as an optional installation.
