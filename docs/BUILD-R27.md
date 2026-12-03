@@ -48,6 +48,13 @@ pmb chroot --rootfs -- systemctl --root=/ set-default multi-user.target
 pmb chroot --rootfs -- sh -c 'printf "%s\n" FONT=ter-v24n > /etc/vconsole.conf'
 ```
 
+在匯出前執行 Z01R RTC 安裝腳本。它會在 rootfs 內設定已簽章的 `@z01r` 套件庫、安裝現有 `swclock-offset` 套件並啟用 systemd 服務。自建映像裝好即可使用 RTC 校時，之後發布的新版可透過 `sudo apk update` 和 `sudo apk upgrade` 取得。
+
+```sh
+curl -fLSs https://raw.githubusercontent.com/eyesblue/z01r-linux/main/tools/install-z01r-rtc.sh -o install-z01r-rtc.sh
+pmb chroot --rootfs -- sh -ec "$(cat install-z01r-rtc.sh)"
+```
+
 如果要讓匯出的開機映像含有 Adreno 630 初始化用的 ZAP，請在最後一次 `install` 前，將自己裝置原廠 vendor 韌體中的 `a630_zap.mdt` 和 `a630_zap.b00`、`a630_zap.b01`、`a630_zap.b02` 放入 `$work/chroot_rootfs_asus-z01r/home/.z01r-mkinitfs-zap/`。這些原廠檔案需自行準備。
 
 ```sh

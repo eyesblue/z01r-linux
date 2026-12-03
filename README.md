@@ -9,21 +9,21 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 
 ## Table of contents
 
-- **Download and install** · [Download 14-r27.3](#download-14-r273) · [Installation and first login](#installation-and-first-login) · [Step-by-step installation guide](docs/INSTALL.en.md)
+- **Download and install** · [Download 14-r27.4](#download-14-r274) · [Installation and first login](#installation-and-first-login) · [Step-by-step installation guide](docs/INSTALL.en.md)
 - **Hardware and testing** · [Verified hardware](#verified-hardware) · [Hardware support by version](docs/HARDWARE.en.md) · [USB OTG, charging and thermal protection](docs/porting/USB-POWER.md)
 - **Porting history** · [Complete chronology](docs/porting/HISTORY.md) · [Technical chapters by subsystem](docs/porting/README.md) · [Userspace packages and dependencies](docs/porting/PACKAGES.md)
 - **Build and source code** · [Build with pmbootstrap](docs/BUILD-R27.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27) · [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [Kernel patch inventory](docs/porting/KERNEL-PATCHSET.md)
 - **Technical references** · [Kernel build and provenance (Chinese)](docs/RELEASE.md) · [Patch sources (Chinese)](docs/PATCHES.md) · [AI handoff](docs/porting/AI-HANDOFF.md)
 
-## Download 14-r27.3
+## Download 14-r27.4
 
 | File | Size | Purpose |
 | --- | ---: | --- |
-| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/boot.img) | 33.9 MB | Kernel and boot image |
-| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/asus-z01r.img) | 1001.8 MB | Nura Console system image |
-| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
+| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.4/boot.img) | 33.9 MB | Kernel and boot image |
+| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.4/asus-z01r.img) | 1001.8 MB | Nura Console system image |
+| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.4/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
 
-[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27.3) · [Installation instructions](docs/INSTALL.en.md)
+[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27.4) · [Installation instructions](docs/INSTALL.en.md)
 
 ## Installation and first login
 

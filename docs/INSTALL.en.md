@@ -2,14 +2,14 @@
 
 [繁體中文](INSTALL.md) · [Project homepage](../README.md)
 
-This guide installs the 14-r27.3 test image on the internal storage of the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots from slot A. You need an unlocked bootloader, a USB data cable, and a computer with Android Platform-Tools.
+This guide installs the 14-r27.4 test image on the internal storage of the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots from slot A. You need an unlocked bootloader, a USB data cable, and a computer with Android Platform-Tools.
 
 > [!WARNING]
 > Installation erases all data on the phone's internal `userdata` partition. Back up your data first.
 
 ## 1. Download and verify the images
 
-Download [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/boot.img), [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/asus-z01r.img) and [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.3/SHA256SUMS) from the same release and place them in one directory. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Both image files must report `OK`.
+Download [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.4/boot.img), [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.4/asus-z01r.img) and [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.4/SHA256SUMS) from the same release and place them in one directory. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Both image files must report `OK`.
 
 ## 2. Flash with Fastboot
 
@@ -68,8 +68,10 @@ USB OTG, battery temperature protection and thermal limits have separate feature
 
 - Running `fastboot` on the handset reboots it into the bootloader. Run the flashing commands on the computer.
 - Computer-side `fastboot boot boot.img` loads the boot image for one session. Its root filesystem UUID still needs a matching image; after a normal reboot the phone selects its installed slot again.
-- After flashing 14-r27.3 and connecting to the network, run `sudo apk update` to refresh the [Z01R RTC package index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz) from the image’s preconfigured `@z01r` repository. We tested the same configuration on a ZenFone 5Z without `-X` and confirmed that the index lists version `0.3.0-r1` for all three `swclock-offset` packages. Installing or upgrading packages is a separate APK transaction.
+- **Future RTC updates.** 14-r27.4 comes with the RTC packages installed and enabled. When newer packages are released, connect to the network, run `sudo apk update` to refresh the index, then run `sudo apk upgrade`. All three RTC packages upgrade together from `@z01r`. [Z01R package index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 - The 14-r27 and 14-r27.1 public downloads use the earlier login password listed in their release notes. At the time, the eight-zero password on the homepage applied to a separate standard installer bundle. The 14-r27.2 image and guide both use `00000000`.
 - 14-r27 was booted and cold-booted from internal A. 14-r27.1 was tested from microSD for console, USB SSH, Fastboot entry and package index updates. 14-r27.2 has passed offline account, checksum, filesystem and boot-pairing checks; this image still awaits a new handset flash test. [Porting and verification](porting/README.md)
 
 - The 14-r27.3 images passed checksum and pairing checks. Offline RTC restoration and Wi-Fi NTP handoff were tested on the ZenFone 5Z.
+
+- 14-r27.4 passed image pairing, checksum, repository index and isolated RTC upgrade checks.

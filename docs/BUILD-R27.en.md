@@ -46,6 +46,13 @@ pmb chroot --rootfs -- systemctl --root=/ set-default multi-user.target
 pmb chroot --rootfs -- sh -c 'printf "%s\n" FONT=ter-v24n > /etc/vconsole.conf'
 ```
 
+Run the Z01R RTC installer before exporting. It configures the signed `@z01r` repository, installs the existing `swclock-offset` packages and enables their systemd services in the root filesystem. RTC calibration is ready after installation. Future releases can be applied with `sudo apk update` followed by `sudo apk upgrade`.
+
+```sh
+curl -fLSs https://raw.githubusercontent.com/eyesblue/z01r-linux/main/tools/install-z01r-rtc.sh -o install-z01r-rtc.sh
+pmb chroot --rootfs -- sh -ec "$(cat install-z01r-rtc.sh)"
+```
+
 For early Adreno initialization, place the device's matching vendor `a630_zap.mdt` and `a630_zap.b00`, `.b01`, `.b02` in `$work/chroot_rootfs_asus-z01r/home/.z01r-mkinitfs-zap/` before the final install. These factory files must be supplied separately. The next step uses a 4 KiB sector size for internal storage and exports both images.
 
 ```sh
