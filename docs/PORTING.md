@@ -1,6 +1,6 @@
 # 從 !150 到 7.4：移植問題、因果與驗收
 
-本頁記錄 ZS620KL／Z01R 從 2026-11-15 首次測試 Linux 7.4，到 2026-11-28 驗收 p61-r5／14-r20 的移植工作。後來的預製映像見[下載與刷機](INSTALL.md)。更早的 7.1 工作在此僅列為 7.4 保留或重整的輸入。下列每段區分實際在 Z01R 觀察到的故障、源碼／注入證據與尚未重現的風險。提交 ID 可用 [映射表](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/test1-commit-map.tsv) 轉到公開歷史。完整試驗序列見 [提交索引](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/canonical-commits.tsv)。原始日誌及附件用文中的日期或證據名稱在私人保存庫查找。
+本頁記錄 ZS620KL／Z01R 從 2026-11-15 首次測試 Linux 7.4，到 2026-11-28 驗收 p61-r5／14-r20 的移植工作。後來的預製映像見[下載與刷機](INSTALL.md)。更早的 7.1 工作在此僅列為 7.4 保留或重整的輸入。下列每段區分實際在 Z01R 觀察到的故障、源碼／注入證據與尚未重現的風險。提交 ID 可用 [映射表](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/test1-commit-map.tsv) 轉到公開歷史。完整試驗序列見 [提交索引](https://github.com/eyesblue/z01r-linux/blob/z01r-v0.1.0-test2/Documentation/z01r/canonical-commits.tsv)。發行版本的公開測試摘要與套件校驗值見[測試結果](evidence/README.md)。
 
 ## 1. 先取得核心證據
 
@@ -31,7 +31,7 @@
 - **GLINK p61-r3 RX panic。** 14-r11 以舊實作冷開曾在 SMEM IRQ 擷取到 Oops。對齊 release 的符號／偏移後定位 RX wakeup 取用未建立的 `ept.rpdev`。p61-r4 採作者 v2 1/2 的 callback／`recv_lock` 範圍並使用 endpoint device 的 hard wakeup 介面。早期喚醒、IRQ、mailbox ready 和驅動重新綁定須拆分驗證。先以 r8 原 SD payload 暫載隔離核心變更，再測整合網路映像。初次、兩次暖重啟、兩次冷開均無同樣 panic，四個 GLINK QRTR 通道和 remoteproc 讀回正常，RTC wake 復原 USB。r5 只在相同程式上增加 BTF。
 - **WCN3990 quiet mode。** HL3.2 系列韌體會宣告節流能力，實際 quiet-mode WMI 路徑可使 firmware crash。Z01R 工作先做實機 WMI 逐命令追蹤，最後恢復作者提案的機型檢查位置及 debug 層級 `98f85f7a1fce`。其他 5 GHz 掃描 workaround 有不同條件，不能跟著一起採用。 [原作者提案和硬體證據](https://lists.infradead.org/pipermail/ath10k/2026-April/016893.html)
 - **Factory WLAN MAC／法規網路。** p61 保留從本機 persist 驗證並載入工廠資料；以硬體路徑識別實體 Wi-Fi、保持 NM preserve policy、避免競速且失敗復原原介面狀態。開始時的臨時地址、p2p IPv4 forwarding 及頻道統計 frequency 0 須分辨。原廠 MAC 的實機指紋測前後吻合。wireless-regdb 使用標準簽章資料庫，開機可用 rule 驗證。早期 Console 缺 NM／repo；修正後測 DNS、HTTPS、apk update、Wi-Fi與 ECM 共存。14-r11 缺 polkit daemon 造成非 root 權限 unknown，最終 systemd Console 已在本地 tty1 用一般帳號 nmtui 實測。Bluetooth 已驗控制器枚舉，PANU／NAP 需要對端。
-- **GPU／IPA 與早期韌體。** 首開缺韌體和錯誤路徑會讓 render node 枚舉或 GPU 啟動失敗。以 OEM 資料與上游 loader 核對 ZAP mdt 分段的命名，保留 Qualcomm 介面及正確 IPA／Adreno 路徑。早期 initramfs 需四個 ZAP 檔，與本機備份雜湊比對，Freedreno／Turnip 依裝置與 Mesa 實測。vendor／persist 僅供讀取，寫入策略和授權見交接文件。
+- **GPU／IPA 與早期韌體。** 首開缺韌體和錯誤路徑會讓 render node 枚舉或 GPU 啟動失敗。以 OEM 資料與上游 loader 核對 ZAP mdt 分段的命名，保留 Qualcomm 介面及正確 IPA／Adreno 路徑。早期 initramfs 需四個 ZAP 檔，與本機備份雜湊比對，Freedreno／Turnip 依裝置與 Mesa 實測。此流程僅讀取 vendor 與 persist 分割區。
 
 ## 5. 音訊、SlimBus、感測與儲存
 

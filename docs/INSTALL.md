@@ -1,24 +1,30 @@
-# ZenFone 5Z 刷機與首次登入
+# 安裝指南 · ASUS ZenFone 5Z
 
-本頁適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）的 14-r27.2 預製映像。安裝後從內部 A 槽開到 Nura Console（文字主控台）。
+本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r27.2 安裝至手機內部儲存空間，並由 A 槽啟動。
 
 > [!WARNING]
-> 刷機會清除手機內部的 `userdata`。先備份資料，確認 bootloader 已解鎖，並準備復原方式。這是測試映像。
+> 安裝測試映像會清除手機內部 `userdata` 的所有資料。開始前請備份資料並確認 bootloader 已解鎖。
 
-## 1. 下載並核對檔案
+## 1. 下載與校驗
 
-把同一版本的 `boot.img`、`asus-z01r.img` 和 `SHA256SUMS` 放在電腦上的同一個資料夾。[14-r27.2 下載](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27.2)
+下載同一個版本的三個檔案，並將它們存放在電腦上的同一個目錄。
 
-在該資料夾執行下列其中一個指令，確認兩個映像都顯示 `OK`。
+- [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/boot.img)
+- [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/asus-z01r.img)
+- [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.2/SHA256SUMS)
+
+在該目錄執行適用於電腦作業系統的指令。兩個映像都應顯示 `OK`。
 
 - Linux 使用 `sha256sum -c SHA256SUMS`
 - macOS 使用 `shasum -a 256 -c SHA256SUMS`
 
-## 2. 刷入手機
+## 2. Fastboot 安裝
 
-讓手機進入 bootloader 的 Fastboot 模式，再用 USB 接上電腦。電腦需要 Android Fastboot。[Android Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+先在電腦安裝 Android Platform-Tools。[Android Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
 
-以下電腦端的指令使用 Linux 或 macOS 的 shell。把 `serial` 的值換成 `fastboot devices -l` 顯示的手機序號。
+按住手機的電源鍵與音量增加鍵，直到畫面顯示 Fastboot 模式，再以 USB 資料線連接電腦。[ASUS 的 ZenFone 5Z Fastboot 說明](https://www.asus.com/in/content/android-q-beta/)
+
+以下電腦端指令適用於 Linux 或 macOS 終端機。先執行 `fastboot devices -l`，再將 `serial` 設為清單中這支手機的序號。
 
 ```sh
 fastboot devices -l
@@ -29,7 +35,7 @@ fastboot -s "$serial" getvar current-slot
 fastboot -s "$serial" getvar slot-unbootable:a
 ```
 
-序號必須相符，型號要是 `ZS620KL`，目前槽位要是 `a`，而且 `slot-unbootable:a` 要回報 `no`。有任何一項不符就先停下。
+開始寫入前，請確認序號相符、型號回報 `ZS620KL`、目前槽位回報 `a`，且 `slot-unbootable:a` 回報 `no`。若任一項不符，請停止安裝。
 
 在下載資料夾執行以下指令。這一步會清除 `userdata`，並將兩個映像寫入手機。
 
@@ -40,9 +46,11 @@ fastboot -s "$serial" flash boot_a boot.img &&
 fastboot -s "$serial" reboot
 ```
 
-## 首次登入
+## 3. 完成 A 槽安裝
 
-等手機出現登入畫面，用螢幕鍵盤輸入帳號 **`user`**，密碼 **`00000000`**（八個 0）。輸入密碼時 Console 不會顯示字元，按 Enter 送出。登入後可用 `passwd` 換成自己的密碼。
+### 首次登入
+
+開機進入文字主控台後，使用螢幕鍵盤輸入帳號 **`user`**，初始密碼 **`00000000`**（八個數字 0）。主控台會隱藏密碼輸入，輸入完成後按 Enter。登入後可執行 `passwd` 更改密碼。
 
 ### USB 網路登入
 
@@ -54,9 +62,9 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 
 在電腦執行 `ssh user@172.16.42.1`。確認顯示的是同一個指紋後再接受，並以手機目前的密碼登入。
 
-## 3. 完成 A 槽安裝
+### 確認開機槽
 
-刷入 `boot_a` 後，請在再次重開機前完成這一步。以下指令在**手機的 Console 或 USB SSH** 執行。
+在再次重新啟動手機前，請在手機主控台或 USB SSH 工作階段執行下列檢查。
 
 ```sh
 cat /proc/cmdline
@@ -92,6 +100,12 @@ sudo qbootctl -n a
 
 ## 版本與驗證範圍
 
-- **14-r27.2** 的出廠密碼是 `00000000`。已從匯出的映像核對帳密、檔案系統、開機映像及 SHA-256。此版沿用 14-r27.1 的開機映像與核心，未再次刷機驗證。
-- **14-r27.1** 已在獨立 microSD 實測 Console、USB SSH、手機端 `fastboot` 和套件索引更新。這一版和 **14-r27** 的 GitHub 下載包用了早期測試密碼。已安裝舊版可登入後用 `passwd` 更改。
-- **14-r27** 已實測內部 A 槽首開、關機後冷開、USB SSH 及開機映像配對。[14-r27 建置紀錄](BUILD-R27.md)
+| 版本 | 已完成的驗證 |
+| --- | --- |
+| 14-r27.2 | 核對初始帳密、檔案系統、SHA-256 及映像配對。整套映像尚待實機刷寫驗證。 |
+| 14-r27.1 | 在 microSD 測試主控台、USB SSH、手機端 Fastboot 與套件索引更新。 |
+| 14-r27 | 在內部 A 槽測試首次啟動、關機後啟動及 USB SSH。 |
+
+### 早期版本的登入密碼
+
+14-r27 和 14-r27.1 的 GitHub 映像使用各該發布頁列出的測試密碼。當時首頁的八位數密碼適用於另外提供的標準安裝包，因此與舊發布頁不同。自 14-r27.2 起，預製映像與安裝說明均使用 `00000000`。已安裝舊版者可依該版本的發布說明登入，再用 `passwd` 更改密碼。

@@ -31,7 +31,7 @@ make O="$out" ARCH=arm64 LLVM=-18 LOCALVERSION=-audit-btf+ INSTALL_MOD_PATH="$ou
 cat "$out/include/config/kernel.release"
 ```
 
-以一把維護者私有的模組簽章金鑰完成核心與模組建置，initramfs 使用同一套模組。全新金鑰、pahole 或建置 metadata 會影響 SHA-256。核對 release、BTF、模組 vermagic、簽章及安裝路徑。不要把新核心與舊版本模組混用。
+請使用同一套核心與簽章模組產生 initramfs。簽章金鑰、pahole 版本與建置資訊會影響 SHA-256。核對 release、BTF、模組 vermagic、簽章及安裝路徑。不要把新核心與舊版本模組混用。
 
 ## 驗收證據
 
@@ -39,4 +39,4 @@ cat "$out/include/config/kernel.release"
 - 冷開 SD 的 14-r20 顯示 tty1 一個 login 提示和完整鍵盤，Plymouth 正常離開，無 failed unit。一般帳號 tty1 可透過 nmtui 重連。內建喇叭的 523／784 Hz 播放均被同步錄到。關閉播放 PCM 後錄得 40 秒、1,920,000 個非固定樣本。關機持久日誌證明電源鍵服務啟動 poweroff 並同步檔案系統。
 - VM 升級採獨立掛載的 /boot，scripts 與 hooks 啟用，從 14-r16／p61-r4 共更新三個包，套件總數維持 448。kernel+DTB 在 legacy boot header 的載入範圍與 ramdisk 相距 34,309 bytes。四個 ZAP 輸入與 initramfs 內檔案相符。
 - 內部乾淨重裝先以已核對的基準重寫 userdata，再從 SD 升到 14-r20 及配對 boot_a。實機重啟讀回 A 槽、userdata 的兩個 loop 分割區、14-r20／p61-r5、boot_a 前綴雜湊、initramfs/BTF、Plymouth 與服務。boot_b 雜湊及 A/B 成功標記保留。
-- 裝置實測範圍及仍待核對的子系統見 [移植紀錄](PORTING.md)。[p61-r5 維護與重建紀錄](AI-HANDOFF.md) 說明如何重做驗收。
+- 裝置實測範圍及仍待核對的子系統見 [移植紀錄](PORTING.md)。[p61-r5 核心重建與驗證](KERNEL-VERIFICATION.md) 列出公開建置輸入及檢查項目。
