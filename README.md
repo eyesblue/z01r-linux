@@ -3,11 +3,11 @@
 > [!WARNING]
 > 這是測試用映像，系統可能仍有錯誤。請先確認你了解刷機步驟、影響範圍及復原方式，並備份重要資料。刷寫會清除手機的 `userdata` 分割區。使用本映像的風險由使用者自行承擔，作者對因刷寫或使用本映像造成的任何損失概不負責。
 
-## 14-r27 下載
+## 14-r27.1 下載
 
 ASUS ZenFone 5Z（ZS620KL／Z01R）的 Console 配對映像。刷寫前請先核對 SHA-256，再依 Release 的手動 Fastboot 步驟安裝到實體 A 槽。
 
-[手動 Fastboot 步驟與首次登入](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27) · [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27/boot.img) · [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27/asus-z01r.img) · [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27/SHA256SUMS)
+[手動 Fastboot 步驟與首次登入](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27.1) · [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.1/boot.img) · [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.1/asus-z01r.img) · [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r27.1/SHA256SUMS)
 
 ## 試開前先看
 
@@ -41,21 +41,23 @@ ASUS ZenFone 5Z（ZS620KL／Z01R）的 Console 配對映像。刷寫前請先核
 
 14-r26 的 pmbootstrap 自建映像已通過實體 A 槽冷開機、Console 與 75／78°C 負載降頻測試。14-r25 已驗證 Xfce／LightDM 圖形開機。[14-r26 實機驗收](docs/BUILD-R26.md#2026-12-02-自建映像實機驗收) · [預製包刷機說明](CONSOLE-R26.md#內部-a-槽安裝)
 
-### 從 ZenFone 5Z 的 Console 進入 Fastboot
+### 在手機上進入 Fastboot
 
-若使用 14-r27 Release 映像，先把專案現成的手機端指令複製到 ZenFone，在手機上安裝一次。若映像已有這個指令，即可直接使用。[手機端 fastboot 腳本](https://raw.githubusercontent.com/eyesblue/z01r-linux/main/tools/fastboot)
-
-```sh
-sudo install -Dm755 ./fastboot /usr/local/bin/fastboot
-```
-
-之後在 **手機的 Nura Console** 直接輸入：
+14-r27.1 已內建捷徑。在 **ZenFone 5Z 的 Nura Console** 直接輸入：
 
 ```sh
 fastboot
 ```
 
-手機會重開進 bootloader Fastboot。接著在電腦執行 `fastboot devices -l` 核對序號，再照 Release 的手動 Fastboot 步驟刷寫。手機端指令沿用 systemd 的 bootloader 重開機功能。[systemd 參數說明](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#--reboot-argument=)
+手機會重開進 bootloader。若系統提示 sudo 驗證，請輸入手機密碼。接著在電腦執行 `fastboot devices -l` 核對序號，再照 Release 的手動刷寫步驟操作。
+
+### 更新套件索引
+
+```sh
+sudo apk update
+```
+
+這會連到 Z01R 簽署套件庫及 Nura／Alpine，下載並驗證套件索引。再用 `apk add` 或 `apk upgrade` 下載和安裝所需套件。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 
 ### 檔案系統
 
