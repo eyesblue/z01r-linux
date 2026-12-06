@@ -1,7 +1,7 @@
 # Based on Nura swclock-offset 0.3.0-r0 and its systemd units.
 pkgname=swclock-offset
 pkgver=0.3.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Keep system time at an offset to a non-writable RTC"
 url="https://gitlab.postmarketos.org/postmarketOS/swclock-offset"
 arch="aarch64"
@@ -40,7 +40,7 @@ z01r() {
 sha512sums="
 645398b1aa1c1643d7be38f4c160fb481463f252c119663ceca94b60ceab3435ae9d4d07c1d325904d75c50f9954af9e1d5cf3ea7c186fd190a271cf9be81765  swclock-offset-boot
 cd7d3a87609aa12428b865c40f2b3ec9042e96c89515a75d69ce24ea86a801141a4aa6f82898471e6e3a49e9a6f4a9b806f084576c3557876138145b16c8f15d  swclock-offset-shutdown
-f31664ae477a77a9600d4e90b9f0110f8e20f3f9fcfaf89045cf15116ad778b63d5010a6c1c3d4fb097dc66c625bdb69e195f326e35c798e666accd33efbb564  swclock-offset-boot.service
+5257b75039cfef3f9e3e3409106164d0c87f0ea51d8c1c5a7afcba88a43943bc5a429f7236e49667ea7be8d6d66cd9eb5813440a56ce3ed235d5d37f85e243c4  swclock-offset-boot.service
 b578c126ab6718de6be1440ea2bd35aa31834b87e559959e410de7162aa1f9e57aab3d0ba91f6a170b293e221909feedf07187ac2ac702abcb20829bbdf67701  swclock-offset-shutdown.service
 72eaa4fc7ea9793b94a602c6425f6a7d67310c06d6380fd4120e0273b9d3322d90e3d1293e2af01370321429ab02ad4f3fd380d79dea529ec925affa7b482c9c  swclock-offset.target
 113202f69454823713c8e6d8919145c0f05399fc3118379f7cc0c46adafce67534ae464945f19f3d49215b97244f22738bf8e13da60eb7232d40c2c1d605d6d2  10-z01r-rtc-first.conf
