@@ -1,0 +1,53 @@
+#!/usr/bin/env sh
+# SPDX-FileCopyrightText: 2021 Jakob Hauser <jahau@rocketmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+export LC_ALL=C
+rtc_sys_node=/sys/class/rtc/rtc0/since_epoch
+offset_file=/var/cache/swclock-offset/offset-storage
+
+skip() {
+    printf 'swclock-offset: %s, leaving system time unchanged\n' "$1"
+    exit 0
+}
+
+is_epoch() {
+    case "$1" in
+        ''|*[!0-9]*|0[0-9]*) return 1 ;;
+    esac
+    [ "${#1}" -le 10 ] && [ "$1" -le 4294967295 ]
+}
+
+[ -r "$rtc_sys_node" ] || skip 'RTC unavailable'
+[ -r "$offset_file" ] || skip 'no saved state'
+[ "$(wc -c < "$offset_file")" -le 100 ] || skip 'oversize saved state'
+{
+    IFS=' ' read -r version saved_rtc saved_system digest extra ||
+        skip 'incomplete saved state'
+    trailing=
+    if IFS= read -r trailing || [ -n "$trailing" ]; then
+        skip 'unexpected trailing data'
+    fi
+} < "$offset_file"
+
+[ "$version" = v1 ] && [ -z "$extra" ] &&
+    is_epoch "$saved_rtc" && is_epoch "$saved_system" ||
+    skip 'unrecognized or malformed saved state'
+[ "$saved_rtc" -gt 0 ] && [ "$saved_system" -ge 1704067200 ] ||
+    skip 'invalid saved time'
+
+payload="v1 $saved_rtc $saved_system"
+checksum=$(printf '%s\n' "$payload" | sha256sum)
+[ "$digest" = "${checksum%% *}" ] || skip 'saved state checksum mismatch'
+
+rtc=$(cat "$rtc_sys_node")
+is_epoch "$rtc" && [ "$rtc" -gt 0 ] && [ "$rtc" -ge "$saved_rtc" ] ||
+    skip 'RTC reset or moved backwards'
+
+restored=$((saved_system + rtc - saved_rtc))
+[ "$restored" -le 4294967295 ] || skip 'restored time outside the supported range'
+now=$(date -u +%s)
+is_epoch "$now" || skip 'invalid current system time'
+[ "$restored" -gt "$now" ] || skip 'saved state would not advance the clock'
+date -u -s "@$restored" >/dev/null
+printf 'swclock-offset: restored system time from RTC (saved=%s rtc=%s restored=%s)\n'     "$saved_system" "$rtc" "$restored"

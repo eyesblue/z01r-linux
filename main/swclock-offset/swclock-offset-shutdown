@@ -1,0 +1,33 @@
+#!/usr/bin/env sh
+# SPDX-FileCopyrightText: 2021 Jakob Hauser <jahau@rocketmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+export LC_ALL=C
+rtc_sys_node=/sys/class/rtc/rtc0/since_epoch
+offset_directory=/var/cache/swclock-offset
+
+is_epoch() {
+    case "$1" in
+        ''|*[!0-9]*|0[0-9]*) return 1 ;;
+    esac
+    [ "${#1}" -le 10 ] && [ "$1" -le 4294967295 ]
+}
+
+[ -r "$rtc_sys_node" ] || exit 0
+rtc=$(cat "$rtc_sys_node")
+now=$(date -u +%s)
+if ! is_epoch "$rtc" || ! is_epoch "$now" ||
+    [ "$rtc" -eq 0 ] || [ "$now" -lt 1704067200 ]; then
+    echo 'swclock-offset: clock invalid, retaining previous saved state'
+    exit 0
+fi
+
+umask 077
+mkdir -p "$offset_directory"
+tmp=$(mktemp "$offset_directory/.offset-storage.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+payload="v1 $rtc $now"
+checksum=$(printf '%s\n' "$payload" | sha256sum)
+printf '%s %s\n' "$payload" "${checksum%% *}" > "$tmp"
+mv -f "$tmp" "$offset_directory/offset-storage"
+sync
