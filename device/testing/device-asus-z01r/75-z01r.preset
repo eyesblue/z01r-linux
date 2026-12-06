@@ -1,5 +1,6 @@
 disable qbootctl.service
 enable bluetooth.service
+enable z01r-battery-thermal.service
 enable z01r-bluetooth-reconnect.timer
 enable z01r-board-data.service
 enable z01r-wifi-wait.service

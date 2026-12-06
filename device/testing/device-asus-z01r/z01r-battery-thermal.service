@@ -1,0 +1,12 @@
+[Unit]
+Description=ASUS Z01R battery temperature protection
+After=systemd-udevd.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 /usr/libexec/z01r-battery-thermal.py
+Restart=always
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

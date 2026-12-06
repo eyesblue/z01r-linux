@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=27
+pkgrel=28
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -89,6 +89,8 @@ source="
 	50-z01r-clock.sh
 	90-z01r-zram.conf
 	30-z01r-usb-gadget.conf
+	z01r-battery-thermal.py
+	z01r-battery-thermal.service
 	"
 options="!archcheck !check"
 install="$pkgname-openrc.post-install $pkgname-openrc.post-upgrade"
@@ -132,6 +134,7 @@ package() {
 	install -Dm644 "$srcdir/90-z01r-power-key.conf" -t "$pkgdir/usr/lib/systemd/logind.conf.d"
 	install -Dm644 "$srcdir/z01r-power-key.service" -t "$pkgdir/usr/lib/systemd/system"
 	install -Dm644 "$srcdir/30-z01r-usb-gadget.conf" "$pkgdir/etc/NetworkManager/conf.d/30-z01r-usb-gadget.conf"
+	install -Dm755 "$srcdir/z01r-battery-thermal.py" "$pkgdir/usr/libexec/z01r-battery-thermal.py"
 	for helper in z01r-modem z01r-wifi-wait z01r-persistent-time z01r-usb-gadget; do
 		install -Dm755 "$srcdir/$helper" -t "$pkgdir/usr/libexec"
 		install -Dm644 "$srcdir/$helper.service" -t "$pkgdir/usr/lib/systemd/system"
@@ -213,6 +216,7 @@ systemd() {
 		-t "$subpkgdir/usr/lib/systemd/system/serial-getty@ttyGS0.service.d"
 	install -Dm644 "$srcdir/90-z01r-installed-boot.conf" \
 		-t "$subpkgdir/usr/lib/systemd/system/qbootctl.service.d"
+	install -Dm644 "$srcdir/z01r-battery-thermal.service" -t "$subpkgdir/usr/lib/systemd/system"
 	install -Dm644 "$srcdir/90-z01r-acm.rules" "$srcdir/90-z01r-cpu-thermal.rules" \
 		-t "$subpkgdir/usr/lib/udev/rules.d"
 	install -Dm644 "$srcdir/90-z01r-usb-dhcp.conf" \
@@ -257,7 +261,7 @@ e64284f3d6267fa6d9935941c8a2da528f7e1ca228283332f24fff9012d2186bd7b3fb2fbcf5ba5f
 e5933804e94c2b84839036f5ac46f0f75755e29d3fc63c1ad0a87c8dc3ab9a443afaab1bf493f9544943046a1058ccd6359fe0463c0a6a6cbc1ec5648d1ec092  z01r-wifi-wait.initd
 9745084790783131c3161c099bc4e01fe48020a17fc428ef07bc6688ce59b98ca210e3443dc1fc4aea73488b7b9e4251f3a88f870a7ebc9725f2b878c3e3e276  z01r-wifi-wait
 bd81e0f973f3ea5bd3c029fdb4d77207e7f41412e5d71e1da30b5cb9232b6ef90d9cce53abb8d1251c34c5487ed6c8eff2b7a6dc92a530fb1c463b40257f63ca  z01r-wifi-wait.service
-c541ee5277a322ca8f10d191885f8368b0a623b7cf916fac03d4708b99dd55a8a63484ef9e042137d54ba92ecf9d664b3e3a5c7db9da7d02749f0909b8c5fa62  75-z01r.preset
+7c84723b686fc7a61d788c20846cc34dc3ba9bc7057f7c3d444cf25e174f84ec6e4380c28ab638470eb3ee9a2c8e7b66a46f84fbf7f64bfb89f6afebdf56fdbc  75-z01r.preset
 ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d761581a9aed3b28d086988790479a49685b971383f1ac919c5d0f  z01r-wifi-factory-mac
 537a7fcd413ee9fd98bca1d03cdbf0c8ea8b19bb48666f76c11e131ca34b21fc4606f9a0206bfe3bf6c080491c502be160d049df6728af7f58f2f24c75bb435b  85-z01r-factory-mac.rules
 4bdae6b526fd2522cd8cc6ba4645d445de244f3c9dd14cd577feaa03ec8e3958612fa4b56a2b43b0a9be7224431f01b5a9e511cf1b2ecac458be371d688640de  20-factory-wifi-mac.conf
@@ -268,4 +272,6 @@ ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d76158
 0180d7621e7dba773dfa05b9216ed3776ee1130e4caff204ea0d932de2ff24043d9ef0c63b8ffed2ba43383e95ac2d9f8ffaa619946baedc5b6dba6004afc2d8  50-z01r-clock.sh
 9fab48670c63c5376cd6b6651410497ffefd488662985715f8ca1032afddf76e5fa7c22b63eceb3a16acf7262bc0f18440855710cc8091be5348006ef4586e45  90-z01r-zram.conf
 335a666f780ccc47373592882956d6d4cc2086c71b8c08625de3785f8f4e4aa1fc1a0544b0f17625a15fb09261a2fbeb2cd583e423ce1a05a8132c23525ab658  30-z01r-usb-gadget.conf
+a50cf83b935bb721f2ade58051bbfe5e27dc638133584a7315be96d4c504ba4c915100f6bdd77549848cec3ed4725ddeb22065677ab7c6ac0ec4955285337de2  z01r-battery-thermal.py
+5304d2fce5d7f922c437b943b652e423404bf61875eb977e46e13ab82fe0a5323cd83f1df7290be7a8c7f47ac1b1ade03a031ab0b97e036e968f7a35bae1f094  z01r-battery-thermal.service
 "
