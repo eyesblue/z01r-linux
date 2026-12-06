@@ -1667,7 +1667,14 @@ static void vdec_inst_init(struct venus_inst *inst)
 	inst->fw_min_cnt = 8;
 	inst->out_width = frame_width_min(inst);
 	inst->out_height = frame_height_min(inst);
-	inst->fps = 30;
+	/*
+	 * inst->fps only feeds the clock, bandwidth and core-load estimates.
+	 * Common clients (FFmpeg v4l2m2m, GStreamer v4l2codecs) never call
+	 * S_PARM, so assume 60 fps until told otherwise: with 30 fps a
+	 * 1080p60 stream is clocked at the lowest OPP and cannot keep up.
+	 * The reported timeperframe stays 1/30.
+	 */
+	inst->fps = 60;
 	inst->timeperframe.numerator = 1;
 	inst->timeperframe.denominator = 30;
 	inst->opb_buftype = HFI_BUFFER_OUTPUT;
