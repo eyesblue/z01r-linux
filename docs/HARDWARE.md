@@ -11,7 +11,7 @@
 | USB 2.0 OTG | 7.4 #35 實測鍵盤、滑鼠、隨身碟直連、手機供電 Hub（Host／Source）及外供電 Hub（Host／Sink）。隨身碟、卡片資料寫入及讀回一致。讀卡機正常，RTL8153 取得 IP 並連到閘道。#48 在 A 槽安裝版從手機供電 Hub 切回 Mac，Device／Sink、充電和 USB SSH 在同次開機恢復。 | USB 2.0 High-Speed。USB 3 裝置可退回 USB 2，USB-C 無原生 DisplayPort／HDMI。 |
 | USB 網路及串列 | ECM 網路／SSH、ACM 串列可用，另有同台手機和 Mac 的 NCM 實測。 | USB 枚舉、主機網卡、IP 和 SSH 需分別判定。 |
 | USB-C 充電與接頭保護 | 基本充電、OTG 後回到 Sink 曾實測。手機上的軟體故障案例確認 Source 關閉且維持鎖定，乾燥回復後 Sink 可充電、ECM 可用。5 V／1.5 A 設定已帶低功耗滑鼠。 | 實體過熱、進水、短路／過流及持續 1.5 A 實際負載尚未驗證。 |
-| 電池溫度保護 | 讀回 PMI8998 硬體 hard JEITA，SMBX 實作六區軟體 JEITA。手機中斷 Fuel Gauge 時停充、重綁後恢復。7.4 #31 另實測三次 PM stop／readback／restore。 | 尚未量測電池真實冷／熱門檻或休眠全程持續充電。 |
+| 電池溫度保護 | 讀回 PMI8998 硬體 hard JEITA，SMBX 實作六區軟體 JEITA。手機中斷 Fuel Gauge 時停充、重綁後恢復。7.4 #31 另實測三次 PM stop／readback／restore。 device 14-r30 另加使用者空間保護：41°C 停充、43／45／47°C 限制 CPU／GPU、60°C 關機，已用假溫度檔實機驗證。 | 尚未量測電池真實冷／熱門檻或休眠全程持續充電。 |
 | SoC 溫控 | 14-r26 實際 CPU 負載驗證 75／78°C 降頻、110°C 臨界門檻仍保留。早期實機以軟體溫度驗證 CPU／DDR、GPU 上下兩區；GPU 上限 710→675 MHz 後回復。PMIC、UFS 和 RF PA 溫度已讀回。 | UFS／PA 65°C 是通知事件。GPU 長時間真實負載和完整電源組合另驗。 |
 | 休眠、實體鍵 | RTC 與電源鍵喚醒曾實測。選定 s2idle 案例復測觸控／BLE、Wi-Fi、USB SSH、SSC、充電及外供電 Hub。短按息屏／喚亮、長按關機及 Xfce 音量鍵已測。 | 長時間待機、全部 Hub 與 charging 組合、watchdog 觸發重啟及恢復外電另驗。 |
 
@@ -22,7 +22,7 @@
 | 功能 | 手機實機驗收 | 適用範圍 |
 | --- | --- | --- |
 | 螢幕、觸控與桌面 | DSI 螢幕、背光、FT8716 觸控、Console／BuffyBoard、Xfce／LightDM、X11 四向螢幕及觸控對齊。 | 14-r27 手動 Xfce 安裝須補 `xf86-input-libinput`，補裝後觸控恢復。 |
-| 圖形與影片 | Adreno 630 的 Freedreno GBM 與 Turnip Vulkan 通過。Venus 另有 30 幀 2560×1440 H.264 實機硬解，以 `v4l2m2m-copy` 輸出 NV12。 | 測試版本的 mpv 預設軟解，須明確啟用。長時間硬解和其他編碼另驗。 |
+| 圖形與影片 | Adreno 630 的 Freedreno GBM 與 Turnip Vulkan 通過。Venus 另有 30 幀 2560×1440 H.264 實機硬解，以 `v4l2m2m-copy` 輸出 NV12。 p61-r6 起，1080p60 H.264 在 Parole（GStreamer `v4l2h264dec`、`xvimagesink`）播放流暢，Venus 200 MHz。4K30 H.264 以免複製 DMABuf 可解到 37.6 fps，但測過的顯示路徑（xvimagesink、glimagesink、mpv `v4l2m2m-copy`）都只有 10–18 fps。 | 測試版本的 mpv 預設軟解，須明確啟用。長時間硬解和其他編碼另驗。 |
 | UFS、microSD | 已驗證配對的內部 A 槽與獨立 microSD 開機。內建 microSD 槽已寫入、同步並直接讀回校驗。 | 基本資料比對和整碟／長時間壓測分開。 |
 | 內建 Wi-Fi | WCN3990、2.4／5 GHz、本機一般使用者 `nmtui`、區網 SSH、DHCP／DNS／HTTPS 和重開後自動連線。已核對工廠 MAC 及校正資料。 | 法規域及頻道受地區和 AP 影響，USB 串列授權和本機 seat 不同。 |
 | 藍牙鍵鼠及耳機 | Logitech M585／M590、Apple 巧控鍵盤有實際輸入與重連。QCY AilyPods 入盒取出可用 A2DP 播放，14-r27 標準包測過無登入重開及短 s2idle 回復出聲。 | 耳機麥克風及 PAN 資料面尚待驗收。 |

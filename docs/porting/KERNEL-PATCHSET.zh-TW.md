@@ -32,6 +32,7 @@
 | [0024](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/0024-usb-gadget-preserve-console-request-ownership.patch) | USB 串列斷線期間保留在途 request 的所有權。 |
 | [0025](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/0025-usb-gadget-cancel-pending-console-io.patch) | 關閉 gadget 時取消在途的主控台 I/O。 |
 | [0026](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/0026-rpmsg-qcom-glink-replace-v1-with-author-v2.patch) | 用作者 v2 GLINK RX 喚醒取代較早實作。 |
+| [0027](https://github.com/eyesblue/z01r-linux/blob/5c6e05d95577957ff6f262c99b3e65352e2c7210/device/testing/linux-asus-z01r/0027-media-venus-vdec-assume-60-fps-for-clock-scaling.patch) | p61-r6：播放程式沒設定 fps 時，Venus 解碼器改以 60 fps 估算時脈與頻寬；回報的 timeperframe 仍為 1/30。 |
 
 ## 來源與驗收的界線
 

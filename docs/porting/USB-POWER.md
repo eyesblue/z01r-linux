@@ -47,6 +47,22 @@ The driver's recovery hysteresis uses 3/13/23°C on the cold side and 47/57°C o
 - **Driver tests and 7.4 follow-up.** The historical software suite exercised 21 band/hysteresis and 19 worker cases. 7.4 #31 separately passed nine mocked error-path tests, three handset PM prepare/complete cycles with stop/readback/restore, and a normal internal boot reporting JEITA band 3 with charging enabled. Wake callbacks establish that operation, while charging throughout suspend and physical battery temperature extremes remain to be measured.
 - **Reading the result.** `thermal_protection` shows the policy, limits and last commanded enable state. Actual charging is checked with the power-supply `status`, voltage/current and input readings. A register access failure can prevent software from confirming the stop command; the independent hardware limit stays enabled. Hardware hard JEITA status, six-band software behavior, and USB connector protection each use separate evidence. [SMBX implementation][smbx] · [Historical test sequence](HISTORY.md)
 
+## Userspace battery temperature protection (14-r30)
+
+The `qcom-battery` thermal zone has no trip points, so JEITA only acts while charging. `z01r-battery-thermal.service` (device 14-r28, thresholds revised in 14-r30) reads the battery temperature every 5 s, or every second at level 2 and above:
+
+| Battery temperature | Action |
+| --- | --- |
+| ≥41°C | Pause charging by suspending USB input (only above 25 %; always resumed at 20 %, because the aged battery can brown out when low) |
+| ≥43°C | Big cores ≤1.9968 GHz, GPU ≤596 MHz |
+| ≥45°C | Big ≤1.4592 GHz, little ≤1.3248 GHz, GPU ≤414 MHz |
+| ≥47°C | Big ≤1.056 GHz, little ≤0.9792 GHz, GPU ≤257 MHz |
+| ≥60°C on three readings | Power off |
+
+Each step releases 2°C below its entry point. Three unreadable readings apply the 45°C caps as a fail-safe, never a shutdown or charge pause. A flag in `/run/z01r-battery-thermal` keeps a charge pause across daemon restarts; stopping the service restores clocks and charging. Current state: `cat /run/z01r-battery-thermal/state`.
+
+Handset test (2026-12-07, fake sensor file): 42°C paused charging, a daemon killed with SIGKILL and restarted at 37°C resumed it, 48°C applied the 47°C caps, and stopping the service restored clocks and charging. A unit test covered the 25 %/20 % capacity hysteresis.
+
 ## CPU, DDR, GPU, UFS and RF temperatures
 
 | Path | Verified result and open boundary |

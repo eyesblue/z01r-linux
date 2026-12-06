@@ -32,6 +32,7 @@ The public 14-r27 `linux-asus-z01r` recipe fetches GitHub source snapshot `50a83
 | [0024](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/0024-usb-gadget-preserve-console-request-ownership.patch) | Preserve USB serial request ownership through disconnect. |
 | [0025](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/0025-usb-gadget-cancel-pending-console-io.patch) | Cancel pending console I/O when disabling the gadget. |
 | [0026](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/0026-rpmsg-qcom-glink-replace-v1-with-author-v2.patch) | Use the GLINK author's v2 RX wakeup handling in place of the earlier local implementation. |
+| [0027](https://github.com/eyesblue/z01r-linux/blob/5c6e05d95577957ff6f262c99b3e65352e2c7210/device/testing/linux-asus-z01r/0027-media-venus-vdec-assume-60-fps-for-clock-scaling.patch) | p61-r6: Venus vdec assumes 60 fps for clock and bandwidth scaling when the player does not set a frame rate; reported timeperframe stays 1/30. |
 
 ## Source and evidence
 

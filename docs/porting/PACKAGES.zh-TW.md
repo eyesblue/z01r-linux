@@ -49,6 +49,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 - mkinitfs 和 Go vendor 來源封存需符合配方 SHA-512。Nura／Alpine 通用套件由已簽署版本提供，不同時間的 edge 索引可能解出不同版本。
 - 14-r27.1 將手機端 Fastboot 捷徑、`@z01r` 套件庫與公鑰放入映像。初始 GitHub Pages 索引包含 33 個已驗簽 APK，microSD 驗證索引與選裝套件；完整映像則由 Releases 發布。核心原地升級、initramfs 重建、A 槽冷開和回退仍需獨立驗收。
 - 14-r27.2 調整公開映像內的首次登入密碼，沿用 14-r27.1 的開機映像。已核對匯出的帳密、檔案系統和配對，整套映像尚待重新刷機驗收。[映像發布](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27.2) · [已簽署 APK 索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+- `linux-asus-z01r` p61-r6 與 `device-asus-z01r` 14-r30（2026-12-07，只上 `@z01r`，沒有新映像）：Venus 解碼依 60 fps 估算時脈（補丁 0027），並加入使用者空間電池溫度保護，先暫停充電、再限制 CPU／GPU。[配方](https://github.com/eyesblue/z01r-linux/tree/z01r/battery-thermal/device/testing) · [電池保護](USB-POWER.zh-TW.md#使用者空間電池溫度保護14-r30)
 [ports]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b
 [device]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r
 [profile]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r-board-profile
