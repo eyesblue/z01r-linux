@@ -1,0 +1,45 @@
+From 213b1dd74daa27067ac3207c14d531eb28f7cc85 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 14:39:44 +0000
+Subject: [PATCH] media: venus: vdec: assume 60 fps for clock scaling until
+ S_PARM
+
+inst->fps only feeds the clock, bandwidth and core-load estimates.
+FFmpeg v4l2m2m and GStreamer never call VIDIOC_S_PARM on the decoder,
+so the default of 30 fps is used.  On SDM845 a 1080p stream then asks
+for 8160 * 30 * 200 * 1.05 = 51 MHz, the core runs at the lowest
+100 MHz OPP and decodes 1080p60 H.264 at about 54 fps, so playback
+stutters.
+
+Assume 60 fps until userspace sets a frame rate.  1080p60 then selects
+the 200 MHz OPP.  The timeperframe reported to userspace stays 1/30,
+and 4K at 60 fps is still below the SDM845 max_load.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/media/platform/qcom/venus/vdec.c | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/venus/vdec.c b/drivers/media/platform/qcom/venus/vdec.c
+index ae6c2fc65404..44f7ab1088e6 100644
+--- a/drivers/media/platform/qcom/venus/vdec.c
++++ b/drivers/media/platform/qcom/venus/vdec.c
+@@ -1667,7 +1667,14 @@ static void vdec_inst_init(struct venus_inst *inst)
+ 	inst->fw_min_cnt = 8;
+ 	inst->out_width = frame_width_min(inst);
+ 	inst->out_height = frame_height_min(inst);
+-	inst->fps = 30;
++	/*
++	 * inst->fps only feeds the clock, bandwidth and core-load estimates.
++	 * Common clients (FFmpeg v4l2m2m, GStreamer v4l2codecs) never call
++	 * S_PARM, so assume 60 fps until told otherwise: with 30 fps a
++	 * 1080p60 stream is clocked at the lowest OPP and cannot keep up.
++	 * The reported timeperframe stays 1/30.
++	 */
++	inst->fps = 60;
+ 	inst->timeperframe.numerator = 1;
+ 	inst->timeperframe.denominator = 30;
+ 	inst->opb_buftype = HFI_BUFFER_OUTPUT;
+-- 
+2.43.0
+

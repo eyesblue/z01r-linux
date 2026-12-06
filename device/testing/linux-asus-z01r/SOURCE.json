@@ -1,11 +1,11 @@
 {
   "commit": "8061504e4e0e7a7e45630c8755eb46f07ed9d35d",
-  "patched_commit": "a2aa00a384b9ffa714c0c851d62efba1bff4129b",
+  "patched_commit": "213b1dd74daa27067ac3207c14d531eb28f7cc85",
   "base": "87d1a9fef48ac4d05d9cc1caca5ff81e74f87076",
   "archive": "linux-z01r-8061504e4e0e.tar.gz",
   "archive_sha256": "b7277fd7d21d890fc119ce7cb00c93b5acc8359263aa0444879122d2771204da",
   "format": "git archive --prefix=linux-8061504e4e0e/ 8061504e4e0e7a7e45630c8755eb46f07ed9d35d | gzip -n",
-  "build_version": "61-usb-wifi-audit-r5-btf",
+  "build_version": "61-usb-wifi-audit-r6-venus",
   "local_patches": [
     "0001-iio-z01r-optical-wait-for-fresh-samples.patch",
     "0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch",
@@ -32,7 +32,8 @@
     "0023-z01r-load-factory-wlan-data-and-correct-gpu-and-ipa.patch",
     "0024-usb-gadget-preserve-console-request-ownership.patch",
     "0025-usb-gadget-cancel-pending-console-io.patch",
-    "0026-rpmsg-qcom-glink-replace-v1-with-author-v2.patch"
+    "0026-rpmsg-qcom-glink-replace-v1-with-author-v2.patch",
+    "0027-media-venus-vdec-assume-60-fps-for-clock-scaling.patch"
   ],
   "release": "7.4.0-rc1-next-20261102-z01r-codeberg-port2-audit-btf+",
   "archive_build_toolchain": "LLVM 18 on Ubuntu arm64",
@@ -47,7 +48,7 @@
   },
   "baseline_p61_r3_commit": "32a562aea251b6baf5dd8935fce26064f221e62b",
   "baseline_systemd_console_commit": "0d451f250abe6fca21c7bd095b8ddc17d77189d3",
-  "baseline_kernel_apk": "linux-asus-z01r-7.4_rc1_git20261102_p61-r4",
+  "baseline_kernel_apk": "linux-asus-z01r-7.4_rc1_git20261102_p61-r5",
   "btf": {
     "nura_pmaports_reference": "3badde948db18ce8af8adb6afd84aaad395ccdfa",
     "host_pahole_version": "1.25",
