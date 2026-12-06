@@ -7,14 +7,23 @@ but the qcom-battery thermal zone has no trip points, so nothing throttles
 the SoC or shuts the phone down when the battery itself gets hot (for
 example while discharging under load).  This daemon adds that:
 
-  level 1  >= 43 C : big cores <= 1.9968 GHz, GPU <= 596 MHz
-  level 2  >= 46 C : big <= 1.4592 GHz, little <= 1.3248 GHz, GPU <= 414 MHz
-  level 3  >= 50 C : big <= 1.056 GHz, little <= 0.9792 GHz, GPU <= 257 MHz
-  shutdown >= 60 C on three consecutive readings (same as the JEITA hot limit)
+  charge pause >= 41 C : USB input suspended (only above 25 %; resumes at 20 %)
+  level 1      >= 43 C : big cores <= 1.9968 GHz, GPU <= 596 MHz
+  level 2      >= 45 C : big <= 1.4592 GHz, little <= 1.3248 GHz, GPU <= 414 MHz
+  level 3      >= 47 C : big <= 1.056 GHz, little <= 0.9792 GHz, GPU <= 257 MHz
+  shutdown     >= 60 C on three consecutive readings (the JEITA hot limit)
 
-Each level is left 2 C below where it was entered.  Unreadable or
-implausible readings three times in a row apply level 2 as a fail-safe;
-they never trigger a shutdown.  Limits are restored on exit.
+Pausing the charge comes first because it costs no performance.  The CPU
+and GPU caps stay: when the phone runs on battery under load, nothing else
+limits the battery temperature.  Each step is left 2 C below where it was
+entered.  Charging is not paused at or below 25 % and always resumes at
+20 %, because this aged battery can brown out when it carries the whole
+load while low.
+
+Unreadable or implausible readings three times in a row apply level 2 as a
+fail-safe; they never trigger a shutdown or a charge pause.  Limits and
+charging are restored on exit.  A pause survives a daemon restart through
+a flag file in /run, so a crash cannot leave charging off for good.
 """
 
 import argparse
@@ -27,20 +36,25 @@ import time
 SENSOR = "/sys/class/power_supply/qcom-battery/temp"  # 0.1 C
 CPUFREQ = "/sys/devices/system/cpu/cpufreq"
 GPU_MAX = "/sys/class/devfreq/5000000.gpu/max_freq"
+CHARGER_STATUS = "/sys/class/power_supply/pmi8998-charger/status"
+CAPACITY = "/sys/class/power_supply/qcom-battery/capacity"
 STATE_DIR = "/run/z01r-battery-thermal"
+PAUSE_FLAG = os.path.join(STATE_DIR, "charge-paused")
 
 HYSTERESIS = 20  # 0.1 C
 SHUTDOWN_TEMP = 600
 SHUTDOWN_COUNT = 3
 FAILSAFE_LEVEL = 2
 FAILSAFE_COUNT = 3
+CHARGE_PAUSE_TEMP = 410
+CHARGE_PAUSE_MIN_CAPACITY = 20  # percent
 
 # (enter temperature in 0.1 C, little kHz, big kHz, GPU Hz); None = no cap
 LEVELS = [
     (None, None, None, None),
     (430, None, 1996800, 596000000),
-    (460, 1324800, 1459200, 414000000),
-    (500, 979200, 1056000, 257000000),
+    (450, 1324800, 1459200, 414000000),
+    (470, 979200, 1056000, 257000000),
 ]
 
 
@@ -97,6 +111,37 @@ class Protector:
         self.bad = 0
         self.hot = 0
         self.temp = None
+        # A previous instance may have paused charging before it died.
+        self.paused = os.path.exists(PAUSE_FLAG)
+
+    def set_charge_paused(self, paused):
+        # The charger driver suspends USB input for status=Unknown (0) and
+        # resumes it for any other value.
+        if not write(CHARGER_STATUS, "Unknown" if paused else "Charging"):
+            return
+        self.paused = paused
+        try:
+            if paused:
+                os.makedirs(STATE_DIR, exist_ok=True)
+                open(PAUSE_FLAG, "w").close()
+            elif os.path.exists(PAUSE_FLAG):
+                os.remove(PAUSE_FLAG)
+        except OSError:
+            pass
+
+    def update_charging(self, temp):
+        try:
+            capacity = read_int(CAPACITY)
+        except (OSError, ValueError):
+            capacity = 0  # unknown: treat as low, never pause
+        if (not self.paused and temp >= CHARGE_PAUSE_TEMP
+                and capacity > CHARGE_PAUSE_MIN_CAPACITY + 5):
+            log(f"battery {temp / 10:.1f} C, {capacity} %: pausing charge")
+            self.set_charge_paused(True)
+        elif self.paused and (temp < CHARGE_PAUSE_TEMP - HYSTERESIS
+                              or capacity <= CHARGE_PAUSE_MIN_CAPACITY):
+            log(f"battery {temp / 10:.1f} C, {capacity} %: resuming charge")
+            self.set_charge_paused(False)
 
     def apply(self, level):
         _, little, big, gpu = LEVELS[level]
@@ -124,6 +169,7 @@ class Protector:
             tmp = os.path.join(STATE_DIR, ".state")
             with open(tmp, "w") as f:
                 f.write(f"temp_decic={self.temp}\nlevel={self.level}\n"
+                        f"charge_paused={int(self.paused)}\n"
                         f"bad_reads={self.bad}\nhot_reads={self.hot}\n")
             os.replace(tmp, os.path.join(STATE_DIR, "state"))
         except OSError:
@@ -168,12 +214,16 @@ class Protector:
             self.level = level
         # Re-apply every cycle: cpufreq limits reset when CPUs go offline.
         self.apply(self.level)
+        self.update_charging(temp)
         self.save_state()
         if self.hot >= SHUTDOWN_COUNT:
             self.shutdown(temp)
 
     def restore(self):
         self.apply(0)
+        if self.paused:
+            self.set_charge_paused(False)
+        self.save_state()
 
 
 def main():
