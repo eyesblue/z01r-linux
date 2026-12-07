@@ -1,11 +1,11 @@
 {
   "commit": "8061504e4e0e7a7e45630c8755eb46f07ed9d35d",
-  "patched_commit": "213b1dd74daa27067ac3207c14d531eb28f7cc85",
+  "patched_commit": "14814cd0d7ea23fdadedb817360312186dad9d65",
   "base": "87d1a9fef48ac4d05d9cc1caca5ff81e74f87076",
   "archive": "linux-z01r-8061504e4e0e.tar.gz",
   "archive_sha256": "b7277fd7d21d890fc119ce7cb00c93b5acc8359263aa0444879122d2771204da",
   "format": "git archive --prefix=linux-8061504e4e0e/ 8061504e4e0e7a7e45630c8755eb46f07ed9d35d | gzip -n",
-  "build_version": "61-usb-wifi-audit-r6-venus",
+  "build_version": "61-usb-wifi-audit-r7-fixes",
   "local_patches": [
     "0001-iio-z01r-optical-wait-for-fresh-samples.patch",
     "0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch",
@@ -33,7 +33,19 @@
     "0024-usb-gadget-preserve-console-request-ownership.patch",
     "0025-usb-gadget-cancel-pending-console-io.patch",
     "0026-rpmsg-qcom-glink-replace-v1-with-author-v2.patch",
-    "0027-media-venus-vdec-assume-60-fps-for-clock-scaling.patch"
+    "0027-media-venus-vdec-assume-60-fps-for-clock-scaling.patch",
+    "0028-soc-qcom-smp2p-Fix-possible-out-of-bounds-read-with-.patch",
+    "0029-soc-qcom-smp2p-Fix-out-of-bounds-with-incorrect-DTB-.patch",
+    "0030-soc-qcom-smp2p-Fix-use-after-free-of-irq-domain-on-r.patch",
+    "0031-soc-qcom-apr-Reject-packets-with-header-size-larger-.patch",
+    "0032-soc-qcom-apr-Fix-theoretical-use-after-free-of-GPR-p.patch",
+    "0033-soc-qcom-smem-add-IN_PARTITION_RANGE-helper.patch",
+    "0034-soc-qcom-smem-validate-private-entry-list-walks.patch",
+    "0035-soc-qcom-smem-validate-private-item-payloads.patch",
+    "0036-soc-qcom-mdt_loader-fix-off-by-one-heap-overflow-in-.patch",
+    "0037-arm64-dts-qcom-sdm845-Route-the-SPMI-interrupt-throu.patch",
+    "0038-arm64-dts-qcom-z01r-route-the-SPMI-interrupt-through.patch",
+    "0039-rpmsg-char-wake-the-system-on-endpoint-rx.patch"
   ],
   "release": "7.4.0-rc1-next-20261102-z01r-codeberg-port2-audit-btf+",
   "archive_build_toolchain": "LLVM 18 on Ubuntu arm64",
@@ -44,11 +56,12 @@
   "reviewed_upstream": {
     "qrtr": "743b5c86276b1c3241e6f0f395b55f98f0756ef0",
     "smbx-charger-state-irq": "275c40e43b0d3671d79fa143e664eb4fc0bed96f",
-    "glink_v2": "https://lore.kernel.org/all/20261122-rpmsg-qcom-glink-v2-1-d60419793095@ixit.cz/"
+    "glink_v2": "https://lore.kernel.org/all/20261122-rpmsg-qcom-glink-v2-1-d60419793095@ixit.cz/",
+    "sdm845-next-20261207": "b4b7eca0bd6a (next-20261120 base 909ef7a9a30f)"
   },
   "baseline_p61_r3_commit": "32a562aea251b6baf5dd8935fce26064f221e62b",
   "baseline_systemd_console_commit": "0d451f250abe6fca21c7bd095b8ddc17d77189d3",
-  "baseline_kernel_apk": "linux-asus-z01r-7.4_rc1_git20261102_p61-r5",
+  "baseline_kernel_apk": "linux-asus-z01r-7.4_rc1_git20261102_p61-r6",
   "btf": {
     "nura_pmaports_reference": "3badde948db18ce8af8adb6afd84aaad395ccdfa",
     "host_pahole_version": "1.25",
@@ -61,5 +74,6 @@
     "tree": "767c03eaabd014c57fa5630564e665e93a278af4",
     "url": "https://codeload.github.com/kingofeyesblue/z01r-linux/tar.gz/50a83d6b0525f8bffc1bb34edb25199fc02d03db",
     "sha512": "5375602d8bab4b45b0a5daee69dca0b573b6159f4d6cac1fc277fff84314dd86bb5c164685306795922087150068a62cf541c2ee38dfe3a88fbc7e1189314239"
-  }
+  },
+  "haptics_config": "CONFIG_INPUT_QCOM_PMI8998_HAPTICS=m (renamed from INPUT_QCOM_SPMI_HAPTICS; lost in the 7.4 config migration)"
 }

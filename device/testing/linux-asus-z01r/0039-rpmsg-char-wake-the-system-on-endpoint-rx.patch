@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: David Heidelberg <david@ixit.cz>
+Date: Mon, 7 Dec 2026 03:57:58 +0000
+Subject: [PATCH 39/39] rpmsg: char: wake the system on endpoint rx
+
+Mark rpmsg_char endpoint devices wakeup capable and report a hard wakeup
+event when a message arrives, so userspace reading an endpoint (for
+example a modem or sensor service) is woken from s2idle.  The glink side
+of this already comes from the author v2 patch (0026); this is the
+rpmsg_char part that v3 adds.
+
+Taken from the v3 series in codeberg.org/sdm845/linux sdm845-next,
+commit 17350735112e ("[PATCH v3] heads/b4/rpmsg-qcom-glink").
+
+Link: https://lore.kernel.org/all/20261122-rpmsg-qcom-glink-v2-1-d60419793095@ixit.cz/
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/rpmsg/rpmsg_char.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/rpmsg/rpmsg_char.c b/drivers/rpmsg/rpmsg_char.c
+index 550fda217da4..77583900af39 100644
+--- a/drivers/rpmsg/rpmsg_char.c
++++ b/drivers/rpmsg/rpmsg_char.c
+@@ -124,6 +124,7 @@ static int rpmsg_ept_cb(struct rpmsg_device *rpdev, void *buf, int len,
+ 
+ 	/* wake up any blocking processes, waiting for new data */
+ 	wake_up_interruptible(&eptdev->readq);
++	pm_wakeup_hard_event(&eptdev->dev);
+ 
+ 	return 0;
+ }
+@@ -438,6 +439,7 @@ static struct rpmsg_eptdev *rpmsg_chrdev_eptdev_alloc(struct rpmsg_device *rpdev
+ 	dev->parent = parent;
+ 	dev->groups = rpmsg_eptdev_groups;
+ 	dev_set_drvdata(dev, eptdev);
++	device_set_wakeup_capable(dev, true);
+ 
+ 	cdev_init(&eptdev->cdev, &rpmsg_eptdev_fops);
+ 	eptdev->cdev.owner = THIS_MODULE;
+-- 
+2.43.0
+

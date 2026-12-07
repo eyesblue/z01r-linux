@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 03:57:51 +0000
+Subject: [PATCH 38/39] arm64: dts: qcom: z01r: route the SPMI interrupt
+ through the PDC
+
+The Z01R device tree is flattened, so it does not pick up the sdm845.dtsi
+change from commit a1a11f5f5e9b ("arm64: dts: qcom: sdm845: Route the
+SPMI interrupt through the PDC").  Apply the same change by hand.
+
+The SPMI arbiter interrupt (power key, RTC alarm, charger) is GIC SPI
+481, which is PDC pin 1 (PDC phandle 0x8c, range 0 -> SPI 480).  In CX
+collapse the GIC sees no interrupts, so only a PDC-routed interrupt can
+wake the SoC from s2idle.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+index 85e7716516ec..8773d0c7b6df 100644
+--- a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
++++ b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+@@ -5728,7 +5728,7 @@ spmi@c440000 {
+ 			reg = <0x00 0xc440000 0x00 0x1100 0x00 0xc600000 0x00 0x2000000 0x00 0xe600000 0x00 0x100000 0x00 0xe700000 0x00 0xa0000 0x00 0xc40a000 0x00 0x26000>;
+ 			reg-names = "core\0chnls\0obsrvr\0intr\0cnfg";
+ 			interrupt-names = "periph_irq";
+-			interrupts = <0x00 0x1e1 0x04>;
++			interrupts-extended = <0x8c 0x01 0x04>;
+ 			qcom,ee = <0x00>;
+ 			qcom,channel = <0x00>;
+ 			#address-cells = <0x02>;
+-- 
+2.43.0
+

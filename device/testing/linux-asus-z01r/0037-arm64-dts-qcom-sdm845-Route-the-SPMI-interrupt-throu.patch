@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Michael Auer <mick@yoxcu.de>
+Date: Tue, 13 Oct 2026 22:37:49 +0200
+Subject: [PATCH 37/39] arm64: dts: qcom: sdm845: Route the SPMI interrupt
+ through the PDC
+
+The SPMI arbiter interrupt (PMIC RTC alarm, power key, charger) goes
+directly to GIC SPI 481. In CX collapse the GIC does not detect
+interrupts, so only interrupts routed through the PDC can wake the SoC.
+
+SPI 481 is PDC pin 1. Route the interrupt through the PDC, as sc7180,
+sm8250 and sc8280xp already do.
+
+On a OnePlus 6 in CX collapse, a 60 s RTC alarm did not end s2idle. The
+phone slept for 456 s, until the modem woke it. With this change the
+alarm wakes it on time (after 62 s), and the power key wakes it too.
+
+Signed-off-by: Michael Auer <mick@yoxcu.de>
+Reviewed-by: Abel Vesa <abel.vesa@oss.qualcomm.com>
+Reviewed-by: Konrad Dybcio <konrad.dybcio@oss.qualcomm.com>
+Link: https://patch.msgid.link/20261013203749.3078262-1-mick@yoxcu.de
+Signed-off-by: Bjorn Andersson <andersson@kernel.org>
+(cherry picked from commit a1a11f5f5e9b9dbc7048810b837d7d1fecebad34)
+---
+ arch/arm64/boot/dts/qcom/sdm845.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm845.dtsi b/arch/arm64/boot/dts/qcom/sdm845.dtsi
+index 5f2dab2d961f..00e4a80899c2 100644
+--- a/arch/arm64/boot/dts/qcom/sdm845.dtsi
++++ b/arch/arm64/boot/dts/qcom/sdm845.dtsi
+@@ -5210,7 +5210,7 @@ spmi_bus: spmi@c440000 {
+ 			      <0 0x0c40a000 0 0x26000>;
+ 			reg-names = "core", "chnls", "obsrvr", "intr", "cnfg";
+ 			interrupt-names = "periph_irq";
+-			interrupts = <GIC_SPI 481 IRQ_TYPE_LEVEL_HIGH>;
++			interrupts-extended = <&pdc_intc 1 IRQ_TYPE_LEVEL_HIGH>;
+ 			qcom,ee = <0>;
+ 			qcom,channel = <0>;
+ 			#address-cells = <2>;
+-- 
+2.43.0
+
