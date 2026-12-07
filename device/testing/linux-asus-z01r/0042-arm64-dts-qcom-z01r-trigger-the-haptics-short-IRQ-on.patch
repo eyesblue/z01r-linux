@@ -1,0 +1,32 @@
+From a8f257b859d2b02bf86915800c4c19b6dbdd3b2d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 11:31:03 +0000
+Subject: [PATCH 42/42] arm64: dts: qcom: z01r: trigger the haptics short IRQ
+ on the rising edge
+
+With IRQ_TYPE_EDGE_BOTH the falling edge read STATUS_1 without the
+short-circuit flag, which reset the counter, so the protection could
+never trip. Match the pending upstream pmi8998.dtsi: short is rising
+edge, play stays both edges.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+index 8773d0c7b6df..a3b8cbab2d90 100644
+--- a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
++++ b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+@@ -6074,7 +6074,7 @@ leds@d800 {
+ 				haptics@c000 {
+ 					compatible = "qcom,pmi8998-haptics";
+ 					reg = <0xc000>;
+-					interrupts = <0x03 0xc0 0x00 0x03 0x03 0xc0 0x01 0x03>;
++					interrupts = <0x03 0xc0 0x00 0x01 0x03 0xc0 0x01 0x03>;
+ 					interrupt-names = "short\0play";
+ 					qcom,wave-shape = <0x00>;
+ 					qcom,play-mode = <0x01>;
+-- 
+2.43.0
+

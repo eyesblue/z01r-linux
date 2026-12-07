@@ -1,0 +1,41 @@
+From 4235c7fa615814573c9ee3c9d90633550909941d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 11:46:04 +0000
+Subject: [PATCH] soc: qcom: smem: fix the end check after a cached list walk
+
+cached_end (offset_free_cached) is the data start of the last cached
+item. A walk that does not find the item ends at the next header
+position, cached_end - ALIGN(sizeof(*e), cacheline), which is always
+below cached_end. The check added in "validate private entry list
+walks" therefore warned and returned -EINVAL instead of -ENOENT for
+every missed lookup in a partition with cached items. Allow that one
+header slot.
+
+Fixes: 4f893ca418b2 ("soc: qcom: smem: validate private entry list walks")
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/soc/qcom/smem.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/soc/qcom/smem.c b/drivers/soc/qcom/smem.c
+index 92a00a826591..33b32fb2033c 100644
+--- a/drivers/soc/qcom/smem.c
++++ b/drivers/soc/qcom/smem.c
+@@ -704,7 +704,12 @@ static void *qcom_smem_get_private(struct qcom_smem *smem,
+ 		e = next_e;
+ 	}
+ 
+-	if (WARN_ON((void *)e < (void *)cached_end))
++	/*
++	 * cached_end is the data start of the last cached item, so a complete
++	 * walk stops one header slot below it.
++	 */
++	if (WARN_ON((void *)e + ALIGN(sizeof(*e), part->cacheline) <
++		    (void *)cached_end))
+ 		return ERR_PTR(-EINVAL);
+ 
+ 	return ERR_PTR(-ENOENT);
+-- 
+2.43.0
+

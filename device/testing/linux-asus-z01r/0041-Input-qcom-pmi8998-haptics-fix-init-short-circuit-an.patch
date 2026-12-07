@@ -1,0 +1,299 @@
+From cef93f4fd59473240e0beddc6b5f3873c443a020 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 11:31:03 +0000
+Subject: [PATCH 41/42] Input: qcom-pmi8998-haptics: fix init, short-circuit
+ and teardown bugs
+
+- Initialise play_lock (it was never initialised) and the work item
+  before the IRQs are requested and before any error path that cancels
+  the work.
+- Read qcom,brake-pattern as the uint32-array the binding defines. The
+  u8 read turned <3 3 2 1> into {0 0 0 3}, so BRAKE was 0xc0, not 0x6f.
+- Program the short-circuit debounce as 8 cycles (field value 1). The
+  old value 32 does not fit the 3-bit field and became 0, no debounce.
+- Do not reset the short-circuit count on an interrupt without the
+  flag, count from 1, trip at SC_MAX_COUNT, and keep the block off
+  after a persistent short. Take play_lock in the handler.
+- Scale strength over the full 16-bit rumble range instead of treating
+  strong>>8 as a percentage, which saturated above about 25 %.
+- Write vmax from the work item under play_lock, not from the
+  ff-memless callback.
+- Check the LRA auto-resonance write.
+- remove(): unregister the input device before cancelling the work, and
+  stop the hardware, since close and the FF flush can queue the work.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/input/misc/qcom-pmi8998-haptics.c | 117 +++++++++++++++-------
+ 1 file changed, 81 insertions(+), 36 deletions(-)
+
+diff --git a/drivers/input/misc/qcom-pmi8998-haptics.c b/drivers/input/misc/qcom-pmi8998-haptics.c
+index 00426542c92b..2c09ab0fdd74 100644
+--- a/drivers/input/misc/qcom-pmi8998-haptics.c
++++ b/drivers/input/misc/qcom-pmi8998-haptics.c
+@@ -77,6 +77,8 @@
+ #define HAP_SC_DEB_CYCLES_MIN		0
+ #define HAP_DEF_SC_DEB_CYCLES		8
+ #define HAP_SC_DEB_CYCLES_MAX		32
++/* Field encoding: 0 = no debounce, 1 = 8, 2 = 16, 3 = 32 cycles */
++#define HAP_SC_DEB_8_CYCLES		1
+ 
+ #define HAP_RATE_CFG1_REG		0x54
+ #define HAP_RATE_CFG1_MASK		GENMASK(7, 0)
+@@ -155,6 +157,7 @@ enum hap_play_control {
+  * @sc_irq: Short circuit irq.
+  * @last_sc_time: Time since the short circuit IRQ last fired.
+  * @sc_count: Number of times the short circuit IRQ has fired in this interval.
++ * @perm_disable: Set once a persistent short circuit has been detected.
+  * @actuator_type: The type of actuator in use.
+  * @wave_shape: The shape of the waves to use (sine or square).
+  * @play_mode: The play mode to use (direct, buffer, pwm, audio).
+@@ -179,6 +182,7 @@ struct spmi_haptics {
+ 	int sc_irq;
+ 	ktime_t last_sc_time;
+ 	u8 sc_count;
++	bool perm_disable;
+ 
+ 	u8 actuator_type;
+ 	u8 wave_shape;
+@@ -459,12 +463,9 @@ static irqreturn_t spmi_haptics_play_irq_handler(int irq, void *data)
+ }
+ 
+ /*
+- * Fires every ~50ms whilst the haptics are active.
+- * If the SC_FLAG_BIT is set then that means there isn't a short circuit
+- * and we just need to clear the IRQ to indicate that the device should
+- * keep vibrating.
+- *
+- * Otherwise, it means a short circuit situation has occurred.
++ * Short-circuit interrupt. SC_FLAG_BIT in STATUS_1 means the hardware saw
++ * a short circuit; clear it and count it. If it keeps firing within
++ * SC_COUNT_RST_DELAY_US, disable the haptics until the next boot.
+  */
+ static irqreturn_t spmi_haptics_sc_irq_handler(int irq, void *data)
+ {
+@@ -474,21 +475,29 @@ static irqreturn_t spmi_haptics_sc_irq_handler(int irq, void *data)
+ 	s64 sc_delta_time_us;
+ 	ktime_t temp;
+ 
++	mutex_lock(&haptics->play_lock);
++
++	if (haptics->perm_disable)
++		goto out;
++
+ 	ret = spmi_haptics_read(haptics, haptics->base + HAP_STATUS_1_REG, &val, 1);
+ 	if (ret < 0)
+-		return IRQ_HANDLED;
++		goto out;
+ 
+-	if (!(val & SC_FLAG_BIT)) {
+-		haptics->sc_count = 0;
+-		return IRQ_HANDLED;
+-	}
++	/*
++	 * A falling edge or a spurious interrupt reads back without the
++	 * flag; it must not reset the count, or a persistent short circuit
++	 * would never be detected.
++	 */
++	if (!(val & SC_FLAG_BIT))
++		goto out;
+ 
+ 	temp = ktime_get();
+ 	sc_delta_time_us = ktime_us_delta(temp, haptics->last_sc_time);
+ 	haptics->last_sc_time = temp;
+ 
+-	if (sc_delta_time_us > SC_COUNT_RST_DELAY_US)
+-		haptics->sc_count = 0;
++	if (!haptics->sc_count || sc_delta_time_us > SC_COUNT_RST_DELAY_US)
++		haptics->sc_count = 1;
+ 	else
+ 		haptics->sc_count++;
+ 
+@@ -496,15 +505,21 @@ static irqreturn_t spmi_haptics_sc_irq_handler(int irq, void *data)
+ 	val = SC_CLR_BIT;
+ 	ret = spmi_haptics_write(haptics, haptics->base + HAP_SC_CLR_REG, &val, 1);
+ 	if (ret < 0)
+-		return IRQ_HANDLED;
++		dev_err(haptics->dev, "Error clearing short circuit flag, rc=%d\n", ret);
+ 
+-	if (haptics->sc_count > SC_MAX_COUNT) {
++	if (haptics->sc_count >= SC_MAX_COUNT) {
+ 		dev_crit(haptics->dev, "Short circuit persists, disabling haptics\n");
++		haptics->perm_disable = true;
++		ret = spmi_haptics_write_play_control(haptics, HAP_STOP);
++		if (ret < 0)
++			dev_err(haptics->dev, "Error stopping play, rc=%d\n", ret);
+ 		ret = spmi_haptics_module_enable(haptics, false);
+ 		if (ret < 0)
+ 			dev_err(haptics->dev, "Error disabling module, rc=%d\n", ret);
+ 	}
+ 
++out:
++	mutex_unlock(&haptics->play_lock);
+ 	return IRQ_HANDLED;
+ }
+ 
+@@ -538,6 +553,8 @@ static int spmi_haptics_init(struct spmi_haptics *haptics)
+ 
+ 	ret = spmi_haptics_write_masked(haptics, haptics->base + HAP_LRA_AUTO_RES_REG,
+ 			mask, val);
++	if (ret < 0)
++		return ret;
+ 
+ 	/* Configure the PLAY MODE register */
+ 	ret = spmi_haptics_write_play_mode(haptics);
+@@ -555,7 +572,7 @@ static int spmi_haptics_init(struct spmi_haptics *haptics)
+ 
+ 	// Configure the debounce for short-circuit detection.
+ 	ret = spmi_haptics_write_masked(haptics, haptics->base + HAP_SC_DEB_REG,
+-			HAP_SC_DEB_MASK, HAP_SC_DEB_CYCLES_MAX);
++			HAP_SC_DEB_MASK, HAP_SC_DEB_8_CYCLES);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -634,11 +651,18 @@ static int spmi_haptics_enable(struct spmi_haptics *haptics)
+ 	int ret;
+ 
+ 	mutex_lock(&haptics->play_lock);
+-	if (haptics->sc_count > SC_MAX_COUNT) {
+-		dev_err(haptics->dev, "Can't play while in short circuit");
+-		ret = -1;
++	if (haptics->perm_disable) {
++		dev_err_ratelimited(haptics->dev, "Can't play after a short circuit\n");
++		ret = -EIO;
++		goto out;
++	}
++
++	ret = spmi_haptics_write_vmax(haptics);
++	if (ret < 0) {
++		dev_err(haptics->dev, "Error writing vmax, ret=%d\n", ret);
+ 		goto out;
+ 	}
++
+ 	ret = spmi_haptics_set_auto_res(haptics, false);
+ 	if (ret < 0) {
+ 		dev_err(haptics->dev, "Error disabling auto_res, ret=%d\n", ret);
+@@ -749,24 +773,24 @@ static int spmi_haptics_play_effect(struct input_dev *dev, void *data,
+ 	dev_dbg(haptics->dev, "%s: Rumbling with strong: %d and weak: %d", __func__,
+ 		effect->u.rumble.strong_magnitude, effect->u.rumble.weak_magnitude);
+ 
+-	haptics->magnitude = effect->u.rumble.strong_magnitude >> 8;
+-	if (!haptics->magnitude)
+-		haptics->magnitude = effect->u.rumble.weak_magnitude >> 10;
++	/* Full 16-bit range: 0xffff maps to Vmax; the weak motor counts half. */
++	haptics->magnitude = max_t(u32, effect->u.rumble.strong_magnitude,
++				   effect->u.rumble.weak_magnitude / 2);
+ 
+ 	if (!haptics->magnitude) {
+ 		atomic_set(&haptics->active, 0);
+ 		goto end;
+ 	}
+ 
+-	atomic_set(&haptics->active, 1);
+-
+-	haptics->vmax = ((HAP_VMAX_MAX_MV - HAP_VMAX_MIN_MV) * haptics->magnitude) / 100 +
+-					HAP_VMAX_MIN_MV;
++	/* vmax is written to the hardware by the work item under play_lock. */
++	WRITE_ONCE(haptics->vmax, HAP_VMAX_MIN_MV +
++		   mult_frac(HAP_VMAX_MAX_MV - HAP_VMAX_MIN_MV,
++			     haptics->magnitude, U16_MAX));
+ 
+ 	dev_dbg(haptics->dev, "%s: magnitude: %d, vmax: %d", __func__,
+ 		haptics->magnitude, haptics->vmax);
+ 
+-	spmi_haptics_write_vmax(haptics);
++	atomic_set(&haptics->active, 1);
+ 
+ end:
+ 	schedule_work(&haptics->work);
+@@ -780,6 +804,7 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 	struct device_node *node;
+ 	struct input_dev *input_dev;
+ 	int ret;
++	u32 brake_pat[HAP_BRAKE_PAT_LEN];
+ 	u32 val;
+ 	int i;
+ 
+@@ -795,6 +820,12 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 
+ 	haptics->dev = &pdev->dev;
+ 
++	ret = devm_mutex_init(&pdev->dev, &haptics->play_lock);
++	if (ret)
++		return ret;
++
++	INIT_WORK(&haptics->work, spmi_haptics_work);
++
+ 	ret = of_property_read_u32(node, "reg", &haptics->base);
+ 	if (ret < 0) {
+ 		dev_err(haptics->dev, "Couldn't find reg in node = %s ret = %d\n",
+@@ -863,17 +894,29 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 		haptics->wave_shape = val;
+ 	}
+ 
+-	haptics->brake_pat[0] = 0x3;
+-	haptics->brake_pat[1] = 0x3;
+-	haptics->brake_pat[2] = 0x2;
+-	haptics->brake_pat[3] = 0x1;
++	brake_pat[0] = 0x3;
++	brake_pat[1] = 0x3;
++	brake_pat[2] = 0x2;
++	brake_pat[3] = 0x1;
+ 
+-	ret = of_property_read_u8_array(node, "qcom,brake-pattern", haptics->brake_pat, 4);
++	/* The binding defines qcom,brake-pattern as a uint32-array. */
++	ret = of_property_read_u32_array(node, "qcom,brake-pattern", brake_pat,
++					 HAP_BRAKE_PAT_LEN);
+ 	if (ret < 0 && ret != -EINVAL) {
+ 		dev_err(&pdev->dev, "qcom,brake-pattern is invalid, ret = %d\n", ret);
+ 		goto register_fail;
+ 	}
+ 
++	for (i = 0; i < HAP_BRAKE_PAT_LEN; i++) {
++		if (brake_pat[i] > HAP_BRAKE_PAT_MASK) {
++			dev_err(&pdev->dev, "qcom,brake-pattern value %u out of range\n",
++				brake_pat[i]);
++			ret = -EINVAL;
++			goto register_fail;
++		}
++		haptics->brake_pat[i] = brake_pat[i];
++	}
++
+ 	haptics->current_limit = HAP_ILIM_400_MA;
+ 
+ 	for (i = 0; i < HAP_WAVE_SAMP_LEN; i++)
+@@ -892,7 +935,6 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 	if (!input_dev)
+ 		return -ENOMEM;
+ 
+-	INIT_WORK(&haptics->work, spmi_haptics_work);
+ 	haptics->haptics_input_dev = input_dev;
+ 
+ 	input_dev->name = "spmi_haptics";
+@@ -920,7 +962,6 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 
+ register_fail:
+ 	cancel_work_sync(&haptics->work);
+-	mutex_destroy(&haptics->play_lock);
+ 
+ 	return ret;
+ }
+@@ -941,9 +982,13 @@ static void spmi_haptics_remove(struct platform_device *pdev)
+ {
+ 	struct spmi_haptics *haptics = dev_get_drvdata(&pdev->dev);
+ 
+-	cancel_work_sync(&haptics->work);
+-	mutex_destroy(&haptics->play_lock);
++	/*
++	 * Unregistering may call ->close() or flush FF effects, both of
++	 * which queue the work, so cancel it only afterwards.
++	 */
+ 	input_unregister_device(haptics->haptics_input_dev);
++	cancel_work_sync(&haptics->work);
++	spmi_haptics_disable(haptics);
+ }
+ 
+ static void spmi_haptics_shutdown(struct platform_device *pdev)
+-- 
+2.43.0
+
