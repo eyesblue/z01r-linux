@@ -2625,6 +2625,11 @@ static const struct of_device_id fastrpc_poll_supported_machines[] __maybe_unuse
 	{},
 };
 
+/* SDSP reserved region already handed to the DSP VMs during this boot */
+static DEFINE_MUTEX(fastrpc_sdsp_mem_lock);
+static struct resource fastrpc_sdsp_mem;
+static bool fastrpc_sdsp_mem_assigned;
+
 static int fastrpc_init_reserved_mem(struct fastrpc_channel_ctx *cctx,
 				     struct device *rdev, u32 domain_id)
 {
@@ -2658,6 +2663,35 @@ static int fastrpc_init_reserved_mem(struct fastrpc_channel_ctx *cctx,
 
 	if (!cctx->vmcount)
 		return 0;
+
+	/*
+	 * The SDSP region is never handed back (remove only returns the
+	 * Audio PD heap), and ownership may change while the DSP runs, so it
+	 * cannot be reclaimed safely when the channel goes away. After an
+	 * SLPI restart it is still assigned: asking SCM to move it from HLOS
+	 * again fails with -EINVAL, the probe fails, and the rpmsg channel
+	 * is torn down and re-created in a tight loop. Assign it once per
+	 * boot instead.
+	 */
+	if (domain_id == SDSP_DOMAIN_ID) {
+		guard(mutex)(&fastrpc_sdsp_mem_lock);
+
+		if (fastrpc_sdsp_mem_assigned &&
+		    fastrpc_sdsp_mem.start == res.start &&
+		    resource_size(&fastrpc_sdsp_mem) == resource_size(&res))
+			return 0;
+
+		src_perms = BIT(QCOM_SCM_VMID_HLOS);
+		err = qcom_scm_assign_mem(res.start, resource_size(&res),
+					  &src_perms, cctx->vmperms,
+					  cctx->vmcount);
+		if (err)
+			return err;
+
+		fastrpc_sdsp_mem = res;
+		fastrpc_sdsp_mem_assigned = true;
+		return 0;
+	}
 
 	src_perms = BIT(QCOM_SCM_VMID_HLOS);
 	return qcom_scm_assign_mem(res.start, resource_size(&res), &src_perms,
