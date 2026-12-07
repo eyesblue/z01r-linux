@@ -1,0 +1,123 @@
+From 05ef400ac8cd8eac03ddc1e57066ffc2b9903480 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 13:42:48 +0000
+Subject: [PATCH] misc: fastrpc: return the SDSP reserved region on remove
+
+fastrpc_init_reserved_mem() hands the reserved region of the SDSP and
+ADSP channels from HLOS to the DSP VMs, but only the ADSP region was
+recorded, so remove only returned that one. After an SLPI restart the
+next probe asked SCM to move SDSP memory that HLOS no longer owned, got
+-EINVAL and failed. The rpmsg channel was then removed and re-added in
+a tight loop, about 1100 uevents per second, which starved udevd until
+reboot (USB hotplug stopped working).
+
+Record whatever region was actually assigned and give it back on
+remove and on the probe error path. The ADSP remote heap fields keep
+their Audio PD role.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/misc/fastrpc.c | 65 +++++++++++++++++++++++++++++-------------
+ 1 file changed, 45 insertions(+), 20 deletions(-)
+
+diff --git a/drivers/misc/fastrpc.c b/drivers/misc/fastrpc.c
+index af18ff1992ee..fd416eb6142c 100644
+--- a/drivers/misc/fastrpc.c
++++ b/drivers/misc/fastrpc.c
+@@ -317,6 +317,9 @@ struct fastrpc_channel_ctx {
+ 	/* Audio PD reserved remote heap region */
+ 	phys_addr_t remote_heap_addr;
+ 	u64 remote_heap_size;
++	/* Reserved region handed to vmperms[] at probe, returned on remove */
++	phys_addr_t vm_mem_addr;
++	u64 vm_mem_size;
+ 	u32 dsp_attributes[FASTRPC_MAX_DSP_ATTRIBUTES];
+ 	struct fastrpc_device *secure_fdevice;
+ 	struct fastrpc_device *fdevice;
+@@ -2538,8 +2541,47 @@ static int fastrpc_init_reserved_mem(struct fastrpc_channel_ctx *cctx,
+ 		return 0;
+ 
+ 	src_perms = BIT(QCOM_SCM_VMID_HLOS);
+-	return qcom_scm_assign_mem(res.start, resource_size(&res), &src_perms,
++	err = qcom_scm_assign_mem(res.start, resource_size(&res), &src_perms,
+ 				  cctx->vmperms, cctx->vmcount);
++	if (err)
++		return err;
++
++	/*
++	 * Remember what was handed over, for SDSP as well as ADSP, so that
++	 * remove can give it back. Otherwise the next probe after a DSP
++	 * restart asks for HLOS-owned memory that the DSP VM still owns and
++	 * fails with -EINVAL.
++	 */
++	cctx->vm_mem_addr = res.start;
++	cctx->vm_mem_size = resource_size(&res);
++
++	return 0;
++}
++
++static void fastrpc_reclaim_reserved_mem(struct fastrpc_channel_ctx *cctx,
++					 struct device *dev)
++{
++	struct qcom_scm_vmperm dst_perms;
++	u64 src_perms = 0;
++	int err, i;
++
++	if (!cctx->vm_mem_size || !cctx->vmcount)
++		return;
++
++	for (i = 0; i < cctx->vmcount; i++)
++		src_perms |= BIT(cctx->vmperms[i].vmid);
++
++	dst_perms.vmid = QCOM_SCM_VMID_HLOS;
++	dst_perms.perm = QCOM_SCM_PERM_RWX;
++
++	err = qcom_scm_assign_mem(cctx->vm_mem_addr, cctx->vm_mem_size,
++				  &src_perms, &dst_perms, 1);
++	if (err)
++		dev_err(dev,
++			"Failed to assign memory back to HLOS: addr %pa size %#llx err %d\n",
++			&cctx->vm_mem_addr, cctx->vm_mem_size, err);
++	else
++		cctx->vm_mem_size = 0;
+ }
+ 
+ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
+@@ -2652,6 +2694,7 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
+ 		misc_deregister(&data->secure_fdevice->miscdev);
+ 
+ err_free_data:
++	fastrpc_reclaim_reserved_mem(data, rdev);
+ 	kfree(data);
+ 	return err;
+ }
+@@ -2691,25 +2734,7 @@ static void fastrpc_rpmsg_remove(struct rpmsg_device *rpdev)
+ 	list_for_each_entry_safe(buf, b, &cctx->invoke_interrupted_mmaps, node)
+ 		list_del(&buf->node);
+ 
+-	if (cctx->remote_heap_size && cctx->vmcount) {
+-		u64 src_perms = 0;
+-		int err, i;
+-		struct qcom_scm_vmperm dst_perms;
+-
+-		for (i = 0; i < cctx->vmcount; i++)
+-			src_perms |= BIT(cctx->vmperms[i].vmid);
+-
+-		dst_perms.vmid = QCOM_SCM_VMID_HLOS;
+-		dst_perms.perm = QCOM_SCM_PERM_RWX;
+-
+-		err = qcom_scm_assign_mem(cctx->remote_heap_addr,
+-					  cctx->remote_heap_size, &src_perms,
+-					  &dst_perms, 1);
+-		if (err)
+-			dev_err(&rpdev->dev,
+-				"Failed to assign memory back to HLOS: addr %pa size %#llx err %d\n",
+-				&cctx->remote_heap_addr, cctx->remote_heap_size, err);
+-	}
++	fastrpc_reclaim_reserved_mem(cctx, &rpdev->dev);
+ 
+ 	of_platform_depopulate(&rpdev->dev);
+ 
+-- 
+2.43.0
+

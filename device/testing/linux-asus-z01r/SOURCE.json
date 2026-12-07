@@ -1,11 +1,11 @@
 {
   "commit": "8061504e4e0e7a7e45630c8755eb46f07ed9d35d",
-  "patched_commit": "4235c7fa615814573c9ee3c9d90633550909941d",
+  "patched_commit": "05ef400ac8cd8eac03ddc1e57066ffc2b9903480",
   "base": "87d1a9fef48ac4d05d9cc1caca5ff81e74f87076",
   "archive": "linux-z01r-8061504e4e0e.tar.gz",
   "archive_sha256": "b7277fd7d21d890fc119ce7cb00c93b5acc8359263aa0444879122d2771204da",
   "format": "git archive --prefix=linux-8061504e4e0e/ 8061504e4e0e7a7e45630c8755eb46f07ed9d35d | gzip -n",
-  "build_version": "61-usb-wifi-audit-r9-fixes",
+  "build_version": "61-usb-wifi-audit-r10-fixes",
   "local_patches": [
     "0001-iio-z01r-optical-wait-for-fresh-samples.patch",
     "0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch",
@@ -49,7 +49,8 @@
     "0040-soc-qcom-apr-accept-packets-without-payload.patch",
     "0041-Input-qcom-pmi8998-haptics-fix-init-short-circuit-an.patch",
     "0042-arm64-dts-qcom-z01r-trigger-the-haptics-short-IRQ-on.patch",
-    "0043-soc-qcom-smem-fix-the-end-check-after-a-cached-list-.patch"
+    "0043-soc-qcom-smem-fix-the-end-check-after-a-cached-list-.patch",
+    "0044-misc-fastrpc-return-the-SDSP-reserved-region-on-remo.patch"
   ],
   "release": "7.4.0-rc1-next-20261102-z01r-codeberg-port2-audit-btf+",
   "archive_build_toolchain": "LLVM 18 on Ubuntu arm64",
@@ -82,5 +83,6 @@
   "haptics_config": "CONFIG_INPUT_QCOM_PMI8998_HAPTICS=m (renamed from INPUT_QCOM_SPMI_HAPTICS; lost in the 7.4 config migration)",
   "apr_payloadless_fix": "0040 = linux-next 4fca1bf7c924 (Fixes e6f64f9b76d5, our 0031). Without it the DSP's header-only packets such as ASM_DATA_EVENT_RENDERED_EOS are dropped with \"APR: Wrong packet size\"; seen on Z01R r7 speaker playback.",
   "haptics_fix": "0041/0042 (p61-r9): play_lock was never initialised; brake pattern read as u8 (BRAKE reg 0xc0 instead of 0x6f); SC debounce 32 overflowed the 3-bit field (0 = none); SC counter reset on every falling edge so the protection never tripped (DT short IRQ now rising edge); strength saturated above ~25 %; remove() cancelled work before unregistering. Aligned with David Heidelberg v10 (sdm845-next b38fb786d55f) where it applies.",
-  "smem_cached_walk_fix": "0043 (p61-r9): our 0034 (upstream eafcc97814ae, also in sdm845-next) checks e < cached_end after the cached walk, but a complete walk always ends one header slot below cached_end, so every missed lookup in a partition with cached items WARNed and returned -EINVAL. Not triggered on Z01R so far (qcom_stats reads go to the global partition, which has no cached items)."
+  "smem_cached_walk_fix": "0043 (p61-r9): our 0034 (upstream eafcc97814ae, also in sdm845-next) checks e < cached_end after the cached walk, but a complete walk always ends one header slot below cached_end, so every missed lookup in a partition with cached items WARNed and returned -EINVAL. Not triggered on Z01R so far (qcom_stats reads go to the global partition, which has no cached items).",
+  "fastrpc_sdsp_reclaim": "0044 (p61-r10): fastrpc gave the SDSP reserved region to the DSP VMs at probe but never returned it, so the probe after an SLPI restart failed with SCM -22 and the rpmsg channel looped add/remove (~1100 uevents/s), starving udevd. Not fixed in linux-next or sdm845-next as of 2026-12-07."
 }
