@@ -1,11 +1,11 @@
 {
   "commit": "8061504e4e0e7a7e45630c8755eb46f07ed9d35d",
-  "patched_commit": "14814cd0d7ea23fdadedb817360312186dad9d65",
+  "patched_commit": "e6e3a9eec9e3c2b3bc04ad51b0eb4fbb36e9fd35",
   "base": "87d1a9fef48ac4d05d9cc1caca5ff81e74f87076",
   "archive": "linux-z01r-8061504e4e0e.tar.gz",
   "archive_sha256": "b7277fd7d21d890fc119ce7cb00c93b5acc8359263aa0444879122d2771204da",
   "format": "git archive --prefix=linux-8061504e4e0e/ 8061504e4e0e7a7e45630c8755eb46f07ed9d35d | gzip -n",
-  "build_version": "61-usb-wifi-audit-r7-fixes",
+  "build_version": "61-usb-wifi-audit-r8-fixes",
   "local_patches": [
     "0001-iio-z01r-optical-wait-for-fresh-samples.patch",
     "0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch",
@@ -45,7 +45,8 @@
     "0036-soc-qcom-mdt_loader-fix-off-by-one-heap-overflow-in-.patch",
     "0037-arm64-dts-qcom-sdm845-Route-the-SPMI-interrupt-throu.patch",
     "0038-arm64-dts-qcom-z01r-route-the-SPMI-interrupt-through.patch",
-    "0039-rpmsg-char-wake-the-system-on-endpoint-rx.patch"
+    "0039-rpmsg-char-wake-the-system-on-endpoint-rx.patch",
+    "0040-soc-qcom-apr-accept-packets-without-payload.patch"
   ],
   "release": "7.4.0-rc1-next-20261102-z01r-codeberg-port2-audit-btf+",
   "archive_build_toolchain": "LLVM 18 on Ubuntu arm64",
@@ -75,5 +76,6 @@
     "url": "https://codeload.github.com/kingofeyesblue/z01r-linux/tar.gz/50a83d6b0525f8bffc1bb34edb25199fc02d03db",
     "sha512": "5375602d8bab4b45b0a5daee69dca0b573b6159f4d6cac1fc277fff84314dd86bb5c164685306795922087150068a62cf541c2ee38dfe3a88fbc7e1189314239"
   },
-  "haptics_config": "CONFIG_INPUT_QCOM_PMI8998_HAPTICS=m (renamed from INPUT_QCOM_SPMI_HAPTICS; lost in the 7.4 config migration)"
+  "haptics_config": "CONFIG_INPUT_QCOM_PMI8998_HAPTICS=m (renamed from INPUT_QCOM_SPMI_HAPTICS; lost in the 7.4 config migration)",
+  "apr_payloadless_fix": "0040 = linux-next 4fca1bf7c924 (Fixes e6f64f9b76d5, our 0031). Without it the DSP's header-only packets such as ASM_DATA_EVENT_RENDERED_EOS are dropped with \"APR: Wrong packet size\"; seen on Z01R r7 speaker playback."
 }
