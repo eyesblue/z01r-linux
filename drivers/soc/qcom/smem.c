@@ -704,7 +704,12 @@ static void *qcom_smem_get_private(struct qcom_smem *smem,
 		e = next_e;
 	}
 
-	if (WARN_ON((void *)e < (void *)cached_end))
+	/*
+	 * cached_end is the data start of the last cached item, so a complete
+	 * walk stops one header slot below it.
+	 */
+	if (WARN_ON((void *)e + ALIGN(sizeof(*e), part->cacheline) <
+		    (void *)cached_end))
 		return ERR_PTR(-EINVAL);
 
 	return ERR_PTR(-ENOENT);
