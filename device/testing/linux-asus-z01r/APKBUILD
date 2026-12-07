@@ -3,7 +3,7 @@ maintainer="eyesblue <kinofeyesblue@gmail.com>"
 _flavor="asus-z01r"
 pkgname="linux-$_flavor"
 pkgver=7.4_rc1_git20261102_p61
-pkgrel=10
+pkgrel=11
 pkgdesc="SDM845 7.4 kernel with ASUS ZenFone 5Z support"
 arch="aarch64"
 _carch="arm64"
@@ -12,7 +12,7 @@ license="GPL-2.0-only"
 options="!check !strip !tracedeps pmb:cross-native"
 makedepends="bison clang elfutils-dev findutils flex linux-headers lld llvm openssl-dev pahole perl postmarketos-installkernel python3 zstd"
 _sourcecommit="50a83d6b0525f8bffc1bb34edb25199fc02d03db"
-_build_version="61-usb-wifi-audit-r10-fixes"
+_build_version="61-usb-wifi-audit-r11-fixes"
 _localversion="-audit-btf+"
 source="
 	linux-z01r-$_sourcecommit.tar.gz::https://codeload.github.com/kingofeyesblue/z01r-linux/tar.gz/$_sourcecommit
@@ -61,7 +61,7 @@ source="
 	0041-Input-qcom-pmi8998-haptics-fix-init-short-circuit-an.patch
 	0042-arm64-dts-qcom-z01r-trigger-the-haptics-short-IRQ-on.patch
 	0043-soc-qcom-smem-fix-the-end-check-after-a-cached-list-.patch
-	0044-misc-fastrpc-return-the-SDSP-reserved-region-on-remo.patch
+	0044-misc-fastrpc-assign-the-SDSP-reserved-region-once-pe.patch
 	"
 builddir="$srcdir/z01r-linux-$_sourcecommit"
 
@@ -97,7 +97,7 @@ package() {
 sha512sums="
 5375602d8bab4b45b0a5daee69dca0b573b6159f4d6cac1fc277fff84314dd86bb5c164685306795922087150068a62cf541c2ee38dfe3a88fbc7e1189314239  linux-z01r-50a83d6b0525f8bffc1bb34edb25199fc02d03db.tar.gz
 141b513e6fb0bc69b82cd13f2f662b1b679ae93b649980fc24ceb9420e0f59233e9085196ec82b5b3e48ee2a2593af35023a05aa8a3369825053bcbb6757a273  config-asus-z01r.aarch64
-c0d685ef2b026044340234a8fc2975a2a98164d09c0c145ed2189cc3a74a7053776a895e99dcb65978b71db1dd1176da4dce107880b458a6f5fdf87b2b3af5f1  SOURCE.json
+a33dcd32d788531df32ac43ce688f0926ffd21c1588a8c61fbac9adc44c90cbc9018ffc0352c715ed74d537a6e3526d78875d24eb70679eb6b0cd04809ab3809  SOURCE.json
 f32a92933845fa23a41b6e5823060bb2aed60c085e1ca3767a6f24b75c581c493961b029d626d8feb8c7915d61c93de716bfe2764d7066b66726d2ab82dce631  0001-iio-z01r-optical-wait-for-fresh-samples.patch
 96c4c653fe4e8ea45357c3770ccf7dad7512a379d91e1025997dc8c1b3f959f69125270541e6377ceec5f682d71dabf6040d5f05153cdc9ba63f3fe30318d943  0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch
 c1d69d1078822cc5892b859398aed76393cb94dea424d025841f6cb651233c4403dc54276680f008c9a59bb8c250d7c83fcce49880f52bbc63bf81b1f30a7648  0003-regulator-qcom-usb-vbus-serialize-connector-recovery.patch
@@ -141,5 +141,5 @@ fda3e03fe1a56c5c8724d5fbfebcfa61f289540b0e55197dc776d9fa51890b50f16675e1d18a9c83
 dbc275b63e00a186bc9231f6ec7b5bd846875a84557583daaf01031bea667ab54af65730f63ecaeaa537bf54ea73b518503791e3b6f085577b03b6ca1e586914  0041-Input-qcom-pmi8998-haptics-fix-init-short-circuit-an.patch
 85166c97250ba9020c2f263e3573fcc58a73408cc69878a148ad70b67714899796fbd15b046b265aa01eb1c50fbfd71aa30de19b0c0a40c343c2857306fa06a6  0042-arm64-dts-qcom-z01r-trigger-the-haptics-short-IRQ-on.patch
 d8a48449ffd367ecef436743719a8393c6638f439bb71498e13a7266d097a98132f91f41fd02afb79111aae32877dcf2f791e0c68e11d519d7b8c22a4d3981c7  0043-soc-qcom-smem-fix-the-end-check-after-a-cached-list-.patch
-ef4f6e74b46a7857050b627ab023309086c6cb66437906204cd3a00d963fdeaab23968e9defdebd04e9abd8655883bc8f53c3a3af4e6e017ac0d55dd3efdbf5c  0044-misc-fastrpc-return-the-SDSP-reserved-region-on-remo.patch
+0d2e76ae707f7f0413726e52f833c1759e73e5097ae9e83bfa66e4e8e89b6c88412e8d8aa7e5e5fe30893012f12cd50ffe194ac91a09dbdc5811c75df94b02ff  0044-misc-fastrpc-assign-the-SDSP-reserved-region-once-pe.patch
 "
