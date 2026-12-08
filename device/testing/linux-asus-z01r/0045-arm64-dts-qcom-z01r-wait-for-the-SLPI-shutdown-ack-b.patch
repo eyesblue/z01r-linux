@@ -1,0 +1,45 @@
+From 534f02fc3f0e0e025dbe23901db97f05c9b3b9fb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 00:33:19 +0000
+Subject: [PATCH] arm64: dts: qcom: z01r: wait for the SLPI shutdown-ack before
+ powering it off
+
+The SLPI answers the SSCTL shutdown request at once, but it is only ready
+to be powered off about 8 ms later, when it raises SMP2P bit 7
+(shutdown-ack). Without that interrupt in the DT, sysmon treats the QMI
+response as the final ack and PAS powers the SLPI down while it is still
+shutting down. About 15% of the following starts then hang after
+auth_and_reset (start timed out, -110) and the SLPI stays dead until
+reboot.
+
+Wire bit 7 as shutdown-ack, like the modem, so sysmon waits for it.
+Measured on Z01R: 0/40 failed restarts with the interrupt versus 6/40
+without; shutdown-ack arrives 8-9 ms after the shutdown response.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+index a3b8cbab2d90..d4595844f894 100644
+--- a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
++++ b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+@@ -4230,8 +4230,12 @@ clock-controller@5090000 {
+ 		remoteproc@5c00000 {
+ 			compatible = "qcom,sdm845-slpi-pas";
+ 			reg = <0x00 0x5c00000 0x00 0x4000>;
+-			interrupts-extended = <0x01 0x00 0x1ee 0x01 0x95 0x00 0x01 0x95 0x01 0x01 0x95 0x02 0x01 0x95 0x03 0x01>;
+-			interrupt-names = "wdog\0fatal\0ready\0handover\0stop-ack";
++			/*
++			 * shutdown-ack (SMP2P bit 7): wait for the SLPI to finish
++			 * its graceful shutdown before PAS powers it down.
++			 */
++			interrupts-extended = <0x01 0x00 0x1ee 0x01 0x95 0x00 0x01 0x95 0x01 0x01 0x95 0x02 0x01 0x95 0x03 0x01 0x95 0x07 0x01>;
++			interrupt-names = "wdog\0fatal\0ready\0handover\0stop-ack\0shutdown-ack";
+ 			clocks = <0x2d 0x00>;
+ 			clock-names = "xo";
+ 			qcom,qmp = <0x2f>;
+-- 
+2.43.0
+
