@@ -1,0 +1,4 @@
+# Start the USB gadget whenever the controller enters device mode and stop it
+# when it leaves (host mode with a dock), so the console comes back by itself.
+ACTION=="add", SUBSYSTEM=="udc", KERNEL=="a600000.usb", TAG+="systemd", ENV{SYSTEMD_WANTS}+="z01r-usb-gadget.service"
+ACTION=="remove", SUBSYSTEM=="udc", KERNEL=="a600000.usb", RUN+="/usr/bin/systemctl --no-block stop z01r-usb-gadget.service"

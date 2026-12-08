@@ -114,7 +114,9 @@ start() {
 stop() {
 	ebegin "Stopping ZenFone 5Z USB gadget"
 	local gadget="/sys/kernel/config/usb_gadget/g1"
-	[ ! -e "$gadget/UDC" ] || printf '\n' > "$gadget/UDC"
+	# The controller disappears in host mode, which already unbinds the gadget.
+	[ -n "$(cat "$gadget/UDC" 2>/dev/null)" ] || { eend 0; return 0; }
+	printf '\n' > "$gadget/UDC"
 	eend $?
 }
 

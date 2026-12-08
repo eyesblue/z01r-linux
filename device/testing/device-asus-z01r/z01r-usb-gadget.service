@@ -2,6 +2,10 @@
 Description=ASUS Z01R USB network and ACM console
 After=systemd-modules-load.service sys-kernel-config.mount
 Before=unudhcpd@usb0.service
+# In host mode (dock attached) the device controller does not exist; skip
+# instead of failing. 90-z01r-usb-gadget.rules starts and stops this unit
+# when the controller appears or goes away.
+ConditionPathExists=/sys/class/udc/a600000.usb
 
 [Service]
 Type=oneshot

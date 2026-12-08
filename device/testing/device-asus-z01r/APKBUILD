@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=42
+pkgrel=43
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -69,6 +69,7 @@ source="
 	90-z01r-installed-boot.conf
 	90-z01r-acm.rules
 	90-z01r-cpu-thermal.rules
+	90-z01r-usb-gadget.rules
 	90-z01r-usb-dhcp.conf
 	z01r-usb-console
 	z01r-usb-policy
@@ -224,7 +225,7 @@ systemd() {
 		-t "$subpkgdir/usr/lib/systemd/system/qbootctl.service.d"
 	install -Dm644 "$srcdir/z01r-battery-thermal.service" -t "$subpkgdir/usr/lib/systemd/system"
 	install -Dm644 "$srcdir/90-z01r-acm.rules" "$srcdir/90-z01r-cpu-thermal.rules" \
-		-t "$subpkgdir/usr/lib/udev/rules.d"
+		"$srcdir/90-z01r-usb-gadget.rules" -t "$subpkgdir/usr/lib/udev/rules.d"
 	install -Dm644 "$srcdir/90-z01r-usb-dhcp.conf" \
 		"$subpkgdir/usr/lib/systemd/system/unudhcpd@usb0.service.d/90-z01r.conf"
 }
@@ -251,13 +252,14 @@ f4fe51a00c56c30ad2b2a3234f26b4d8ca43e2283967d287e4666956cc945795f3269f6865d2c9e2
 6a1bf2a1c5357c2b18dde17c70504b44028ef7b1931566a4a16056d16d9fdc28256403e726a16a6c57c04b79ea4e197ad3bdb43db488a5b25c70285757e99178  z01r-persistent-time.initd
 42ed84b7c1026e91883005905c308ed882c0cfe516fb10823215d234786801262662d1f78c52b591ded9e53c24605ca42775fb132d9e17264e83b516d2aeb7f1  z01r-persistent-time
 65ea8b6d0c9629665e9ba517dbaca60763152a3a0aa8c78215ad46a3a1d002e3f54fc9838dd80be5e9408512db4d17827d42d499cb23187479d5e2d4b0e99586  z01r-usb-gadget.initd
-185630d8538b06ee1c7aa2da472b025876f4fff5e52f9a57124df21ac585cfa060954b14203f336c8b07db78570cb5efdbe749583fda7df82db11b1653cba935  z01r-usb-gadget
-52ae7e2a587a91f0de10ee3c9af78ffbfc70742462eb36a4356231741b0db16ef946cc0f9ff79f4deefb8859ea6961f89020c085eadadf22c7170621de40b602  z01r-usb-gadget.service
+1c59a98adea0daadd87ee7908368a6867a150803c8b16c5f22358235283bd1a67e1f5be88bb6eeee11031e67cb5a312e00571c68a1101ecd76d9723b9cc8c08a  z01r-usb-gadget
+533d55c99c662fd394e0b263a75fce23cec2611ebac22f94bc6d3ff06902ee93c2d1ef3ccf74e0c61b334340bbb77e4ea64be897001483cf0ba4ce2adc3cf246  z01r-usb-gadget.service
 775bb60b6c199d1c7f32ee30833d70ce41b5868eb25ed0db3ee06337d015824f68be49cf9eac253fb9a3999372a2f13a5a168390d476bd6790d08da296d6ad9d  20-z01r-getty.conf
 d7700b9683671860c7140cccd32eadde8cd382b17b1f81ca408053f1c45fc598a9f7d0574fa4b5ed3565bc262b6cbd24d4f281d88fdcd36a2642e629934b81c6  20-z01r-acm.conf
 aaffdb203a5280738aff85010424ff43a99a97eb97fae5a044459a78f0594efabceb9f840187dc1d2f7112c331eacdd2ba2091ed1cca908e791ee83dca6aa10c  90-z01r-installed-boot.conf
 8996a6166759e951a74220a5580f70cc0d2b01a78882ccc0019d54e263224c31580ca836b3e13295f90ed0aeed21b18fd2cf7af515971286c381df1b4f854654  90-z01r-acm.rules
 e64284f3d6267fa6d9935941c8a2da528f7e1ca228283332f24fff9012d2186bd7b3fb2fbcf5ba5f79776c0b07bdeef86464c7e145ffe17f049e50a7ee08e9ba  90-z01r-cpu-thermal.rules
+f89ac4e165a5e3c29ef50684135a326d22a4327ade54c1afbdd6a2985726952e6552854af91e0f9384482fad238060fe7f0f43c43516f4d55040303192d64bfd  90-z01r-usb-gadget.rules
 709a83952752e00dcd50d437e303a41e70a907ccb3c4b1a31eaada7353f1194b1b397fd12ad34b67dac77cca0ea68363351cec672332584b9d8857e9be42bb04  90-z01r-usb-dhcp.conf
 7b6747e61e13ef681cf38b2225c72a384c0d578f6a482bd9d9ef8596da2f120795a05898ce9d1a9366210ca38228a5b572f2cc9f19fab872cb06e1b722d9f65c  z01r-usb-console
 93e3ade949eaf3fa6c231351c414f5016b7f28b3e652a31136c2b7be462599ab2975e70ec15733b5c24b01727ea90fa5134205d99105c5eef6164bc0188cbe88  z01r-usb-policy
