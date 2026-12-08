@@ -63,6 +63,14 @@ PMI8998 OTG 故障 IRQ、ASP1690 接頭溫度與 PM8998 VADC 進水偵測參與�
 
 實機測試（2026-12-07，以假溫度檔）：42°C 暫停充電；以 SIGKILL 結束後在 37°C 重啟會恢復充電；48°C 套用 47°C 那一段限制；停止服務後時脈與充電都恢復。電量 25 %／20 % 遲滯另以單元測試驗證。
 
+## USB PD 供電合約（p61-r15）
+
+p61-r14 以前，接頭宣告的 sink PDO 是 5 V／500 mA，這是最早移植 TCPM 時的暫時值，協商版本為 PD 3.0。接 Mac 的 USB-C 埠時，Mac 會在每次 PS_RDY 後約 36 ms 送出 Soft_Reset，接頭每秒重新協商約 12 次，`tcpm-source-psy` 每秒產生約 23 個 uevent。這段時間 PMI8998 PD PHY 沒有收到任何訊息（每輪 `msg-rx` 固定 4 次，`msg-rx-discarded` 沒有增加），而先前用同一台 Mac 測試 PD 2.0 時合約是穩定的。
+
+補丁 0046 設定 `pd-revision = [02 00 01 00]`，並改為要求 5 V／3 A、操作功率 15 W，也就是原廠 ASUS `qcom,default-sink-caps`（5 V/3 A、9 V/3 A、12 V/2.25 A；原廠策略把 9 V 限制在 1.67 A）的第一組。更新後接 Mac 的合約為 `rev2`、5 V／3 A，不再重置，`tcpm-source-psy` 也沒有 uevent；接 VIA USB-C 擴充座同樣穩定。
+
+SMBX 充電器依 APSD 設定輸入限流（SDP 500 mA；擴充座測試時 DCP 約 1.15 A），不會讀取 PD 合約。要先有輸入電流仲裁機制，才能要求更高電壓，因此目前不要求 9 V 和 12 V。
+
 ## CPU、DDR、GPU、UFS 與 RF 溫度
 
 | 路徑 | 已驗證與界線 |

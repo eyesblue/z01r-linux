@@ -50,6 +50,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 - 14-r27.1 將手機端 Fastboot 捷徑、`@z01r` 套件庫與公鑰放入映像。初始 GitHub Pages 索引包含 33 個已驗簽 APK，microSD 驗證索引與選裝套件；完整映像則由 Releases 發布。核心原地升級、initramfs 重建、A 槽冷開和回退仍需獨立驗收。
 - 14-r27.2 調整公開映像內的首次登入密碼，沿用 14-r27.1 的開機映像。已核對匯出的帳密、檔案系統和配對，整套映像尚待重新刷機驗收。[映像發布](https://github.com/eyesblue/z01r-linux/releases/tag/14-r27.2) · [已簽署 APK 索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 - `linux-asus-z01r` p61-r6 與 `device-asus-z01r` 14-r30（2026-12-07，只上 `@z01r`，沒有新映像）：Venus 解碼依 60 fps 估算時脈（補丁 0027），並加入使用者空間電池溫度保護，先暫停充電、再限制 CPU／GPU。[配方](https://github.com/eyesblue/z01r-linux/tree/z01r/battery-thermal/device/testing) · [電池保護](USB-POWER.zh-TW.md#使用者空間電池溫度保護14-r30)
+- `linux-asus-z01r` p61-r15 與 `device-asus-z01r` 14-r41（2026-12-08，只上 `@z01r`，沒有新映像）：補丁 0028–0046（取自 next-20261120 的 SoC 強化、SPMI 經 PDC 喚醒、震動馬達驅動與 DT 修正、APR 只有標頭的封包、FastRPC 每次開機只指派一次 SDSP 保留區、SLPI shutdown-ack、USB PD 2.0 並要求 5 V／3 A），並恢復 `CONFIG_INPUT_QCOM_PMI8998_HAPTICS=m`，震動馬達重新可用。device 14-r41 讓 rmtfs 不帶 `-s`，關機時不再停止數據機。[配方](https://github.com/eyesblue/z01r-linux/tree/z01r/battery-thermal/device/testing) · [補丁清單](KERNEL-PATCHSET.zh-TW.md) · [USB PD](USB-POWER.zh-TW.md#usb-pd-供電合約p61-r15)
 [ports]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b
 [device]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r
 [profile]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r-board-profile

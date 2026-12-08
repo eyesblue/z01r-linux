@@ -63,6 +63,14 @@ Each step releases 2°C below its entry point. Three unreadable readings apply t
 
 Handset test (2026-12-07, fake sensor file): 42°C paused charging, a daemon killed with SIGKILL and restarted at 37°C resumed it, 48°C applied the 47°C caps, and stopping the service restored clocks and charging. A unit test covered the 25 %/20 % capacity hysteresis.
 
+## USB Power Delivery contract (p61-r15)
+
+Up to p61-r14 the connector advertised a 5 V / 500 mA sink PDO, a placeholder from the first TCPM port, and negotiated PD 3.0. On a Mac USB-C port the source sent Soft_Reset about 36 ms after every PS_RDY, so the port renegotiated about 12 times a second and `tcpm-source-psy` produced about 23 uevents a second. The PMI8998 PD PHY received no message in that window (`msg-rx` stayed at four per cycle, `msg-rx-discarded` did not grow), and an earlier PD 2.0 test with the same Mac gave a stable contract.
+
+Patch 0046 sets `pd-revision = [02 00 01 00]` and requests 5 V / 3 A with 15 W operating power, the first PDO of the stock ASUS `qcom,default-sink-caps` (5 V/3 A, 9 V/3 A, 12 V/2.25 A; the stock policy caps 9 V at 1.67 A). After the update the Mac contract is `rev2`, 5 V / 3 A, with no further resets and no `tcpm-source-psy` uevents; a VIA USB-C dock also stays stable.
+
+The SMBX charger sets its input limit from APSD (SDP 500 mA, DCP about 1.15 A in the dock test) and does not read the PD contract. Higher-voltage PDOs need an input-current arbiter first, so 9 V and 12 V are not requested.
+
 ## CPU, DDR, GPU, UFS and RF temperatures
 
 | Path | Verified result and open boundary |

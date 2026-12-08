@@ -9,7 +9,7 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 
 ## Table of contents
 
-- **Download and install** · [Download 14-r27.4](#download-14-r274) · [Installation and first login](#installation-and-first-login) · [Step-by-step installation guide](docs/INSTALL.en.md)
+- **Download and install** · [Download 14-r27.4](#download-14-r274) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) · [Step-by-step installation guide](docs/INSTALL.en.md)
 - **Hardware and testing** · [Verified hardware](#verified-hardware) · [Hardware support by version](docs/HARDWARE.en.md) · [USB OTG, charging and thermal protection](docs/porting/USB-POWER.md)
 - **Porting history** · [Complete chronology](docs/porting/HISTORY.md) · [Technical chapters by subsystem](docs/porting/README.md) · [Userspace packages and dependencies](docs/porting/PACKAGES.md)
 - **Build and source code** · [Build with pmbootstrap](docs/BUILD-R27.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27) · [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [Kernel patch inventory](docs/porting/KERNEL-PATCHSET.md)
@@ -30,6 +30,18 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 Installing requires an unlocked bootloader, a USB data cable, and Android Fastboot. The installation erases all data on the phone's internal `userdata` partition. Back up your data before proceeding.
 
 The first-login username is **`user`** and the initial password is **`00000000`** (eight zeros). Use `passwd` after signing in to change the password.
+
+## Optional packages
+
+The image boots to Nura Console. The packages below are optional. Connect to the network and run `sudo apk update` first. Packages marked `@z01r` come from this project's signed index, which the image already trusts; the rest come from the Nura and Alpine repositories.
+
+| Package | What it does | Install |
+| --- | --- | --- |
+| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce on Xorg with LightDM. `xf86-input-libinput` is required, otherwise the touchscreen does nothing at the login screen. After installing, run `sudo systemctl set-default graphical.target` and reboot; set `multi-user.target` to return to the console. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
+| `device-asus-z01r-board-profile-xfce4` (`@z01r`, 1-r4) | Makes the Xfce screen and the touchscreen follow the phone. `z01r-xfce-autorotate.py` reads the accelerometer through iio-sensor-proxy and rotates the display with XRandR in all four orientations; `z01r-xfce-touch-rotation.py` listens for RandR events and re-maps the touchscreen to the rotated display with `xinput map-to-output`. Both start through XDG autostart in the Xfce session. | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
+| `swclock-offset`, `swclock-offset-systemd`, `swclock-offset-z01r` (`@z01r`, 0.3.0-r2) | Keeps the system time across reboots. The Z01R RTC cannot be written, so the time is stored as an offset from it and restored early in boot, then corrected by NTP. Preinstalled from 14-r27.4; older images need all three at the same version. | `sudo apk add swclock-offset@z01r swclock-offset-systemd@z01r swclock-offset-z01r@z01r` |
+| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently p61-r15 and 14-r41. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
+| [`tools/z01r-health-snapshot.sh`](tools/z01r-health-snapshot.sh) (script, not a package) | Read-only 30-second health snapshot: interrupt and uevent rates, programs started, DSP state, service restarts, memory and file-descriptor counts, PD contract, temperatures and new kernel messages. [What to look for (Chinese)](docs/porting/MONITORING.zh-TW.md) | Copy it to the phone and run `sh z01r-health-snapshot.sh 30` |
 
 ## Verified hardware
 
