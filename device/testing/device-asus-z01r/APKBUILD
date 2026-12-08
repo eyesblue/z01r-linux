@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=39
+pkgrel=40
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -86,6 +86,7 @@ source="
 	z01r-power-key.service
 	z01r-power-key.py
 	90-z01r-power-key.conf
+	90-z01r-rmtfs.conf
 	50-z01r-clock.sh
 	90-z01r-zram.conf
 	30-z01r-usb-gadget.conf
@@ -182,6 +183,7 @@ systemd() {
 	install -Dm644 "$srcdir/90-z01r-console-bluetooth.conf" \
 		-t "$subpkgdir/usr/share/z01r-console"
 	install -Dm644 "$srcdir/90-z01r-plymouth.conf" -t "$subpkgdir/usr/lib/systemd/system/lightdm.service.d"
+	install -Dm644 "$srcdir/90-z01r-rmtfs.conf" -t "$subpkgdir/usr/lib/systemd/system/rmtfs.service.d"
 	install -Dm644 "$srcdir/90-z01r-console-boot.conf" -t "$subpkgdir/usr/lib/kernel-cmdline.d"
 	depends="
 		$pkgname=$pkgver-r$pkgrel
@@ -269,6 +271,7 @@ ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d76158
 4ce4260523c0e83ae663b5c86bfd71c7cdfca2192e74fe6875935708f3c776792036957f61fd9e7bae4c8230f35203710b49dc8f812741ea5c8ba280803b6bf8  z01r-power-key.service
 5973d24238497c901bfe279e4ab5d8c00ce3187f9e433b41676200117b7af5f0484e49aa7148e0b127b1514da1f159894a76eb7ec9979a0650d45477df529058  z01r-power-key.py
 50a84d36fe44af305adecd7b585e66e84bb28c5487de1d67be59b56db3131b95a42ef5bdd7b3c7520780d0a85ab99dabf939cd5183dc73cb105989a8399f3199  90-z01r-power-key.conf
+0158e159ea7fb196b2e2b1ff0bd690f549f69080164038ce318cb7b4e520779e1cd81517545e4695532b8d103804a42eaad92dcd8c58c9d39823c0044ffa40a0  90-z01r-rmtfs.conf
 0180d7621e7dba773dfa05b9216ed3776ee1130e4caff204ea0d932de2ff24043d9ef0c63b8ffed2ba43383e95ac2d9f8ffaa619946baedc5b6dba6004afc2d8  50-z01r-clock.sh
 9fab48670c63c5376cd6b6651410497ffefd488662985715f8ca1032afddf76e5fa7c22b63eceb3a16acf7262bc0f18440855710cc8091be5348006ef4586e45  90-z01r-zram.conf
 335a666f780ccc47373592882956d6d4cc2086c71b8c08625de3785f8f4e4aa1fc1a0544b0f17625a15fb09261a2fbeb2cd583e423ce1a05a8132c23525ab658  30-z01r-usb-gadget.conf
