@@ -1,0 +1,62 @@
+From 9da4e47e06f4492b34f9a90afbed33e220b169eb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 15:46:18 +0000
+Subject: [PATCH] power: supply: qcom_smbx: use high-current mode for the
+ PMI8998 input limit
+
+PMI8998 only applies USBIN_CURRENT_LIMIT_CFG in high-current mode. The
+init sequence leaves USBIN_ICL_OPTIONS in USB 2.0 mode, so the charger
+never drew more than 500 mA, whatever limit software programmed for a
+DCP, a Type-C current or a PD contract.
+
+Set USBIN_MODE_CHG and keep ICL_OVERRIDE_AFTER_APSD whenever the driver
+programs the limit, as the downstream driver does. AICL still lowers the
+limit when the source voltage sags.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/power/supply/qcom_smbx.c | 21 +++++++++++++++++++--
+ 1 file changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index 2091c7c47678..fe2bf1caaf2a 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -712,6 +712,7 @@ static inline int smb_get_current_limit(struct smb_chip *chip,
+ static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
+ {
+ 	unsigned char val_raw;
++	int rc;
+ 
+ 	if (val > chip->icl_max_ua) {
+ 		dev_err(chip->dev,
+@@ -721,8 +722,24 @@ static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
+ 	}
+ 	val_raw = val / chip->icl_step_ua;
+ 
+-	return regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG,
+-			    val_raw);
++	rc = regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG,
++			  val_raw);
++	if (rc || chip->gen != SMB2)
++		return rc;
++
++	/*
++	 * Outside high-current mode PMI8998 ignores USBIN_CURRENT_LIMIT_CFG and
++	 * applies the USB 2.0 100/500 mA limit, so nothing above 500 mA ever
++	 * took effect. Downstream switches to high-current mode and keeps the
++	 * ICL override after APSD whenever software owns the limit.
++	 */
++	rc = regmap_update_bits(chip->regmap, chip->base + USBIN_LOAD_CFG,
++				ICL_OVERRIDE_AFTER_APSD_BIT,
++				ICL_OVERRIDE_AFTER_APSD_BIT);
++	if (rc)
++		return rc;
++	return regmap_update_bits(chip->regmap, chip->base + USBIN_ICL_OPTIONS,
++				  USBIN_MODE_CHG_BIT, USBIN_MODE_CHG_BIT);
+ }
+ 
+ struct smb_typec_limit {
+-- 
+2.43.0
+

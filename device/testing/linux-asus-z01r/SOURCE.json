@@ -1,11 +1,11 @@
 {
   "commit": "8061504e4e0e7a7e45630c8755eb46f07ed9d35d",
-  "patched_commit": "ca51eb2603f289797421d2f3b40a6193ec7fe16d",
+  "patched_commit": "9da4e47e06f4492b34f9a90afbed33e220b169eb",
   "base": "87d1a9fef48ac4d05d9cc1caca5ff81e74f87076",
   "archive": "linux-z01r-8061504e4e0e.tar.gz",
   "archive_sha256": "b7277fd7d21d890fc119ce7cb00c93b5acc8359263aa0444879122d2771204da",
   "format": "git archive --prefix=linux-8061504e4e0e/ 8061504e4e0e7a7e45630c8755eb46f07ed9d35d | gzip -n",
-  "build_version": "61-usb-wifi-audit-r16-fixes",
+  "build_version": "61-usb-wifi-audit-r18-fixes",
   "local_patches": [
     "0001-iio-z01r-optical-wait-for-fresh-samples.patch",
     "0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch",
@@ -53,7 +53,9 @@
     "0044-misc-fastrpc-assign-the-SDSP-reserved-region-once-pe.patch",
     "0045-arm64-dts-qcom-z01r-wait-for-the-SLPI-shutdown-ack-b.patch",
     "0046-arm64-dts-qcom-z01r-negotiate-USB-PD-2.0-and-request.patch",
-    "0047-ASoC-codecs-scope-the-tas255x-DEBUG-define-to-its-ow.patch"
+    "0047-ASoC-codecs-scope-the-tas255x-DEBUG-define-to-its-ow.patch",
+    "0048-power-supply-qcom_smbx-take-the-input-limit-from-Typ.patch",
+    "0049-power-supply-qcom_smbx-use-high-current-mode-for-the.patch"
   ],
   "release": "7.4.0-rc1-next-20261102-z01r-codeberg-port2-audit-btf+",
   "archive_build_toolchain": "LLVM 18 on Ubuntu arm64",
