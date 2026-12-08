@@ -1,0 +1,40 @@
+From ca51eb2603f289797421d2f3b40a6193ec7fe16d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 09:36:19 +0000
+Subject: [PATCH] ASoC: codecs: scope the tas255x DEBUG define to its own
+ objects
+
+The tas2557 and tas2559 entries added ccflags-y += -DDEBUG, which applies
+to every object in sound/soc/codecs. All codec modules on the Z01R
+(tfa98xx, wcd934x, wcd-mbhc, wcd-clsh, rt5663, rl6231) were built with
+DEBUG, so their dev_dbg() calls were enabled by default; tfa98xx alone
+printed about 380 register read/write lines each time playback started.
+
+Use CFLAGS_<obj>.o so only the tas255x objects keep DEBUG.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ sound/soc/codecs/Makefile | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/sound/soc/codecs/Makefile b/sound/soc/codecs/Makefile
+index bf43ea55b717..ba35ce13eb9b 100644
+--- a/sound/soc/codecs/Makefile
++++ b/sound/soc/codecs/Makefile
+@@ -451,11 +451,11 @@ snd-soc-tas2780-y := tas2780.o
+ snd-soc-simple-mux-y := simple-mux.o
+ 
+ snd-soc-tas2557-objs := tas2557.o
+-ccflags-y += -DDEBUG
++CFLAGS_tas2557.o += -DDEBUG
+ obj-$(CONFIG_SND_SOC_TAS2557)	+= snd-soc-tas2557.o
+ 
+ snd-soc-tas2559-objs := tas2559.o
+-ccflags-y += -DDEBUG
++CFLAGS_tas2559.o += -DDEBUG
+ obj-$(CONFIG_SND_SOC_TAS2559) += snd-soc-tas2559.o
+ 
+ obj-$(CONFIG_SND_SOC_88PM860X)	+= snd-soc-88pm860x.o
+-- 
+2.43.0
+
