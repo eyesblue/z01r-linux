@@ -5893,8 +5893,20 @@
 					connector {
 						vbus-supply = <0x118>;
 						source-pdos = <0x26019096>;
-						op-sink-microwatt = <0x2625a0>;
-						sink-pdos = <0x6019032>;
+						/*
+						 * Negotiate PD 2.0. With PD 3.0 a Mac source
+						 * soft-resets the contract about 36 ms after
+						 * every PS_RDY, so the port renegotiates about
+						 * 12 times a second; PD 2.0 contracts are stable.
+						 */
+						pd-revision = [02 00 01 00];
+						/*
+						 * Stock ASUS firmware asks for 5 V / 3 A first.
+						 * The charger still sets its own input limit
+						 * from APSD; this is only the PD request.
+						 */
+						op-sink-microwatt = <15000000>;
+						sink-pdos = <0x601912c>;
 						self-powered;
 						data-role = "dual";
 						power-role = "dual";
