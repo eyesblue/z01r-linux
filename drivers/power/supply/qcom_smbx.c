@@ -712,6 +712,7 @@ static inline int smb_get_current_limit(struct smb_chip *chip,
 static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
 {
 	unsigned char val_raw;
+	int rc;
 
 	if (val > chip->icl_max_ua) {
 		dev_err(chip->dev,
@@ -721,8 +722,24 @@ static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
 	}
 	val_raw = val / chip->icl_step_ua;
 
-	return regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG,
-			    val_raw);
+	rc = regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG,
+			  val_raw);
+	if (rc || chip->gen != SMB2)
+		return rc;
+
+	/*
+	 * Outside high-current mode PMI8998 ignores USBIN_CURRENT_LIMIT_CFG and
+	 * applies the USB 2.0 100/500 mA limit, so nothing above 500 mA ever
+	 * took effect. Downstream switches to high-current mode and keeps the
+	 * ICL override after APSD whenever software owns the limit.
+	 */
+	rc = regmap_update_bits(chip->regmap, chip->base + USBIN_LOAD_CFG,
+				ICL_OVERRIDE_AFTER_APSD_BIT,
+				ICL_OVERRIDE_AFTER_APSD_BIT);
+	if (rc)
+		return rc;
+	return regmap_update_bits(chip->regmap, chip->base + USBIN_ICL_OPTIONS,
+				  USBIN_MODE_CHG_BIT, USBIN_MODE_CHG_BIT);
 }
 
 struct smb_typec_limit {
