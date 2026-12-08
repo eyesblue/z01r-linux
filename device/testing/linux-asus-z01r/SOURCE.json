@@ -1,11 +1,11 @@
 {
   "commit": "8061504e4e0e7a7e45630c8755eb46f07ed9d35d",
-  "patched_commit": "534f02fc3f0e0e025dbe23901db97f05c9b3b9fb",
+  "patched_commit": "b8e71bcb33174fee7cdc9e44eb72c55a5f8fe1e9",
   "base": "87d1a9fef48ac4d05d9cc1caca5ff81e74f87076",
   "archive": "linux-z01r-8061504e4e0e.tar.gz",
   "archive_sha256": "b7277fd7d21d890fc119ce7cb00c93b5acc8359263aa0444879122d2771204da",
   "format": "git archive --prefix=linux-8061504e4e0e/ 8061504e4e0e7a7e45630c8755eb46f07ed9d35d | gzip -n",
-  "build_version": "61-usb-wifi-audit-r14-fixes",
+  "build_version": "61-usb-wifi-audit-r15-fixes",
   "local_patches": [
     "0001-iio-z01r-optical-wait-for-fresh-samples.patch",
     "0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch",
@@ -51,7 +51,8 @@
     "0042-arm64-dts-qcom-z01r-trigger-the-haptics-short-IRQ-on.patch",
     "0043-soc-qcom-smem-fix-the-end-check-after-a-cached-list-.patch",
     "0044-misc-fastrpc-assign-the-SDSP-reserved-region-once-pe.patch",
-    "0045-arm64-dts-qcom-z01r-wait-for-the-SLPI-shutdown-ack-b.patch"
+    "0045-arm64-dts-qcom-z01r-wait-for-the-SLPI-shutdown-ack-b.patch",
+    "0046-arm64-dts-qcom-z01r-negotiate-USB-PD-2.0-and-request.patch"
   ],
   "release": "7.4.0-rc1-next-20261102-z01r-codeberg-port2-audit-btf+",
   "archive_build_toolchain": "LLVM 18 on Ubuntu arm64",
@@ -86,5 +87,6 @@
   "haptics_fix": "0041/0042 (p61-r9): play_lock was never initialised; brake pattern read as u8 (BRAKE reg 0xc0 instead of 0x6f); SC debounce 32 overflowed the 3-bit field (0 = none); SC counter reset on every falling edge so the protection never tripped (DT short IRQ now rising edge); strength saturated above ~25 %; remove() cancelled work before unregistering. Aligned with David Heidelberg v10 (sdm845-next b38fb786d55f) where it applies.",
   "smem_cached_walk_fix": "0043 (p61-r9): our 0034 (upstream eafcc97814ae, also in sdm845-next) checks e < cached_end after the cached walk, but a complete walk always ends one header slot below cached_end, so every missed lookup in a partition with cached items WARNed and returned -EINVAL. Not triggered on Z01R so far (qcom_stats reads go to the global partition, which has no cached items).",
   "fastrpc_sdsp_reclaim": "0044 (p61-r11): assign the SDSP reserved region once per boot. Before, the probe after an SLPI restart failed with SCM -22 and the rpmsg channel looped add/remove (~1100 uevents/s), starving udevd. r10 tried returning the region on remove instead; SCM rejected it (-22, remove runs before the SLPI stops) and the SLPI then failed to boot (start timed out), so r10 is withdrawn. Not fixed in linux-next or sdm845-next as of 2026-12-07.",
-  "slpi_shutdown_ack": "0045 (p61-r14): wire SMP2P bit 7 as the SLPI shutdown-ack in the Z01R DT. Without it PAS powered the SLPI down ~1 ms after the SSCTL shutdown response, before its shutdown finished (shutdown-ack comes 8-9 ms later); ~15% of later starts hung (start timed out) until reboot. Measured 6/40 failures without, 0/40 with. ADSP/CDSP restarts were 20/20 without it, so they are unchanged."
+  "slpi_shutdown_ack": "0045 (p61-r14): wire SMP2P bit 7 as the SLPI shutdown-ack in the Z01R DT. Without it PAS powered the SLPI down ~1 ms after the SSCTL shutdown response, before its shutdown finished (shutdown-ack comes 8-9 ms later); ~15% of later starts hung (start timed out) until reboot. Measured 6/40 failures without, 0/40 with. ADSP/CDSP restarts were 20/20 without it, so they are unchanged.",
+  "usb_pd_rev20_sink_3a": "0046 (p61-r15): pin the Type-C connector to USB PD 2.0 and request 5 V / 3 A. With PD 3.0 a Mac source soft-reset the contract ~36 ms after every PS_RDY (~12 renegotiations and ~23 power_supply uevents per second); PD 2.0 contracts are stable. The 5 V / 500 mA sink PDO was a porting placeholder; stock ASUS asks for 5 V / 3 A first. Charger input current still follows APSD."
 }
