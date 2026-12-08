@@ -9,7 +9,7 @@
 
 ## 目錄
 
-- **下載與安裝** · [下載 14-r27.4](#下載-14-r274) · [安裝與首次登入](#安裝與首次登入) · [選擇性安裝套件](#選擇性安裝套件) · [完整安裝指南](docs/INSTALL.md)
+- **下載與安裝** · [下載 14-r27.4](#下載-14-r274) · [安裝與首次登入](#安裝與首次登入) · [選擇性安裝套件](#選擇性安裝套件)（[安裝方法](#安裝方法)） · [完整安裝指南](docs/INSTALL.md)
 - **硬體支援與實測** · [硬體支援摘要](#硬體支援) · [各版本硬體驗收](docs/HARDWARE.md) · [USB OTG、充電與溫控](docs/porting/USB-POWER.zh-TW.md)
 - **移植歷程** · [完整時間線](docs/porting/HISTORY.zh-TW.md) · [依子系統查閱技術章節](docs/porting/README.zh-TW.md) · [使用者空間套件與相依](docs/porting/PACKAGES.zh-TW.md)
 - **建置與原始碼** · [使用 pmbootstrap 建置](docs/BUILD-R27.md) · [Nura 套件配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27) · [核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [核心補丁清單](docs/porting/KERNEL-PATCHSET.zh-TW.md)
@@ -33,7 +33,28 @@
 
 ## 選擇性安裝套件
 
-映像開機後進入 Nura Console，下列套件都是選裝。安裝前請先連上網路並執行 `sudo apk update`。標示 `@z01r` 的套件來自本專案的簽章套件庫，映像已預先信任；其餘來自 Nura 和 Alpine 套件庫。
+映像開機後進入 Nura Console，下列套件都是選裝。標示 `@z01r` 的套件來自本專案在 GitHub Pages 上的簽章套件庫，其餘來自 Nura 和 Alpine 套件庫。
+
+### 安裝方法
+
+在手機的終端機（Nura Console、SSH 或 Xfce 的終端機）依序執行：
+
+1. **連上網路。** Wi-Fi 用 `nmcli device wifi connect "<SSID>" --ask`，或接 USB 網路。用 `ping -c 3 eyesblue.github.io` 確認連得到。
+2. **確認信任本專案的簽章金鑰。** 這一步只要做一次。先檢查：`ls /etc/apk/keys/pmos@local-6b100e92.rsa.pub`。如果檔案不存在，執行：
+   ```sh
+   sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
+   ```
+3. **確認已加入 `@z01r` 套件庫。** 這一步也只要做一次。`grep @z01r /etc/apk/repositories` 沒有輸出時，執行：
+   ```sh
+   echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee -a /etc/apk/repositories
+   ```
+4. **更新索引。** 執行 `sudo apk update`。輸出應包含 `eyesblue.github.io/z01r-linux/apk`，而且不能出現 `UNTRUSTED signature`。
+5. **安裝。** 用下表的指令，例如 `sudo apk add device-asus-z01r-board-profile-xfce4@z01r`。套件名稱後的 `@z01r` 不能省略，否則 apk 會說找不到套件。
+6. **確認與移除。** 用 `apk info -v <套件名稱>` 查看已安裝的版本，用 `sudo apk del <套件名稱>` 移除，不必加 `@z01r`。核心和裝置套件安裝後要重開機才會生效。
+
+日後要更新全部套件，連上網路後執行 `sudo apk update && sudo apk upgrade`。
+
+### 套件一覽
 
 | 套件 | 功能 | 安裝指令 |
 | --- | --- | --- |
