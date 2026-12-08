@@ -9,7 +9,7 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 
 ## Table of contents
 
-- **Download and install** · [Download 14-r27.4](#download-14-r274) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) · [Step-by-step installation guide](docs/INSTALL.en.md)
+- **Download and install** · [Download 14-r27.4](#download-14-r274) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) ([how to install](#how-to-install)) · [Step-by-step installation guide](docs/INSTALL.en.md)
 - **Hardware and testing** · [Verified hardware](#verified-hardware) · [Hardware support by version](docs/HARDWARE.en.md) · [USB OTG, charging and thermal protection](docs/porting/USB-POWER.md)
 - **Porting history** · [Complete chronology](docs/porting/HISTORY.md) · [Technical chapters by subsystem](docs/porting/README.md) · [Userspace packages and dependencies](docs/porting/PACKAGES.md)
 - **Build and source code** · [Build with pmbootstrap](docs/BUILD-R27.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports-r27) · [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [Kernel patch inventory](docs/porting/KERNEL-PATCHSET.md)
@@ -33,7 +33,28 @@ The first-login username is **`user`** and the initial password is **`00000000`*
 
 ## Optional packages
 
-The image boots to Nura Console. The packages below are optional. Connect to the network and run `sudo apk update` first. Packages marked `@z01r` come from this project's signed index, which the image already trusts; the rest come from the Nura and Alpine repositories.
+The image boots to Nura Console. The packages below are optional. Packages marked `@z01r` come from this project's signed index on GitHub Pages; the rest come from the Nura and Alpine repositories.
+
+### How to install
+
+Run these in a terminal on the phone (Nura Console, SSH or the Xfce terminal):
+
+1. **Connect to the network.** For Wi-Fi use `nmcli device wifi connect "<SSID>" --ask`, or use USB networking. Check with `ping -c 3 eyesblue.github.io`.
+2. **Trust this project's signing key.** You only do this once. Check first with `ls /etc/apk/keys/pmos@local-6b100e92.rsa.pub`. If the file is missing, run:
+   ```sh
+   sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
+   ```
+3. **Add the `@z01r` repository.** You only do this once. If `grep @z01r /etc/apk/repositories` prints nothing, run:
+   ```sh
+   echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee -a /etc/apk/repositories
+   ```
+4. **Refresh the index.** Run `sudo apk update`. The output should list `eyesblue.github.io/z01r-linux/apk` and must not show `UNTRUSTED signature`.
+5. **Install.** Use the commands in the table, for example `sudo apk add device-asus-z01r-board-profile-xfce4@z01r`. Keep the `@z01r` after the package name, or apk will not find the package.
+6. **Check and remove.** `apk info -v <package>` shows the installed version. `sudo apk del <package>` removes it; you don't need `@z01r` there. Kernel and device packages take effect after a reboot.
+
+To update everything later, connect to the network and run `sudo apk update && sudo apk upgrade`.
+
+### Package list
 
 | Package | What it does | Install |
 | --- | --- | --- |
