@@ -44,9 +44,10 @@ Run these in a terminal on the phone (Nura Console, SSH or the Xfce terminal):
    ```sh
    sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
    ```
-3. **Add the `@z01r` repository.** You only do this once. If `grep @z01r /etc/apk/repositories` prints nothing, run:
+3. **Add the `@z01r` repository.** You only do this once. The 14-r27.4 image already has it in `/etc/apk/repositories.d/z01r.list`. If `grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` prints nothing, run:
    ```sh
-   echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee -a /etc/apk/repositories
+   sudo mkdir -p /etc/apk/repositories.d
+   echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee /etc/apk/repositories.d/z01r.list
    ```
 4. **Refresh the index.** Run `sudo apk update`. The output should list `eyesblue.github.io/z01r-linux/apk` and must not show `UNTRUSTED signature`.
 5. **Install.** Use the commands in the table, for example `sudo apk add device-asus-z01r-board-profile-xfce4@z01r`. Keep the `@z01r` after the package name, or apk will not find the package.
@@ -60,8 +61,8 @@ To update everything later, connect to the network and run `sudo apk update && s
 | --- | --- | --- |
 | Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce on Xorg with LightDM. `xf86-input-libinput` is required, otherwise the touchscreen does nothing at the login screen. After installing, run `sudo systemctl set-default graphical.target` and reboot; set `multi-user.target` to return to the console. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
 | `device-asus-z01r-board-profile-xfce4` (`@z01r`, 1-r4) | Makes the Xfce screen and the touchscreen follow the phone. `z01r-xfce-autorotate.py` reads the accelerometer through iio-sensor-proxy and rotates the display with XRandR in all four orientations; `z01r-xfce-touch-rotation.py` listens for RandR events and re-maps the touchscreen to the rotated display with `xinput map-to-output`. Both start through XDG autostart in the Xfce session. | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
-| `swclock-offset`, `swclock-offset-systemd`, `swclock-offset-z01r` (`@z01r`, 0.3.0-r2) | Keeps the system time across reboots. The Z01R RTC cannot be written, so the time is stored as an offset from it and restored early in boot, then corrected by NTP. Preinstalled from 14-r27.4; older images need all three at the same version. | `sudo apk add swclock-offset@z01r swclock-offset-systemd@z01r swclock-offset-z01r@z01r` |
-| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently p61-r15 and 14-r41. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
+| `swclock-offset`, `swclock-offset-systemd`, `swclock-offset-z01r` (`@z01r`, 0.3.0-r2) | Keeps the system time across reboots. The Z01R RTC cannot be written, so the time is stored as an offset from it and restored early in boot, then corrected by NTP. Preinstalled in the 14-r27.4 image. From `device-asus-z01r-systemd` 14-r42 the three packages come with the device package and are enabled automatically, and the old `z01r-persistent-time` service is removed; no separate install is needed. | Comes with 14-r42: `sudo apk upgrade` |
+| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently p61-r15 and 14-r42. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
 | [`tools/z01r-health-snapshot.sh`](tools/z01r-health-snapshot.sh) (script, not a package) | Read-only 30-second health snapshot: interrupt and uevent rates, programs started, DSP state, service restarts, memory and file-descriptor counts, PD contract, temperatures and new kernel messages. [What to look for (Chinese)](docs/porting/MONITORING.zh-TW.md) | Copy it to the phone and run `sh z01r-health-snapshot.sh 30` |
 
 ## Verified hardware
