@@ -5,7 +5,6 @@ enable z01r-bluetooth-reconnect.timer
 enable z01r-board-data.service
 enable z01r-wifi-wait.service
 enable z01r-console-display.service
-enable z01r-persistent-time.service
 enable z01r-power-key.service
 enable z01r-usb-gadget.service
 enable z01r-watchdog.service

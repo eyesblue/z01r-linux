@@ -1,6 +1,9 @@
 #!/bin/sh
 # mkinitfs cleanup hooks run with /sysroot mounted, before PID 1 starts on the mounted root.
 root=/sysroot
+# systemd images restore time with swclock-offset (RTC + saved offset);
+# the old saved-time file is no longer updated there.
+[ -x "$root/usr/bin/swclock-offset-boot" ] && exit 0
 clock="$root/var/lib/z01r-persistent-time/last-time"
 [ -r "$clock" ] || exit 0
 saved=$(cat "$clock" 2>/dev/null)

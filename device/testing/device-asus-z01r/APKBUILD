@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=41
+pkgrel=42
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -61,7 +61,6 @@ source="
 	z01r-bluetooth-reconnect.timer
 	z01r-persistent-time.initd
 	z01r-persistent-time
-	z01r-persistent-time.service
 	z01r-usb-gadget.initd
 	z01r-usb-gadget
 	z01r-usb-gadget.service
@@ -136,10 +135,12 @@ package() {
 	install -Dm644 "$srcdir/z01r-power-key.service" -t "$pkgdir/usr/lib/systemd/system"
 	install -Dm644 "$srcdir/30-z01r-usb-gadget.conf" "$pkgdir/etc/NetworkManager/conf.d/30-z01r-usb-gadget.conf"
 	install -Dm755 "$srcdir/z01r-battery-thermal.py" "$pkgdir/usr/libexec/z01r-battery-thermal.py"
-	for helper in z01r-modem z01r-wifi-wait z01r-persistent-time z01r-usb-gadget; do
+	for helper in z01r-modem z01r-wifi-wait z01r-usb-gadget; do
 		install -Dm755 "$srcdir/$helper" -t "$pkgdir/usr/libexec"
 		install -Dm644 "$srcdir/$helper.service" -t "$pkgdir/usr/lib/systemd/system"
 	done
+	# OpenRC only: the systemd variant uses swclock-offset (see systemd()).
+	install -Dm755 "$srcdir/z01r-persistent-time" -t "$pkgdir/usr/libexec"
 	install -Dm644 "$srcdir/75-z01r.preset" -t "$pkgdir/usr/lib/systemd/system-preset"
 
 	mkdir -p "$pkgdir/etc/runlevels/default"
@@ -211,6 +212,9 @@ systemd() {
 		tqftpserv-systemd=1.3-r0
 		wireless-regdb=2025.10.07-r0
 		z01r-server-recovery-systemd=2-r3
+		swclock-offset=0.3.0-r2
+		swclock-offset-systemd=0.3.0-r2
+		swclock-offset-z01r=0.3.0-r2
 	"
 	install -Dm644 "$srcdir/20-z01r-getty.conf" \
 		-t "$subpkgdir/usr/lib/systemd/system/getty@tty1.service.d"
@@ -246,7 +250,6 @@ f4fe51a00c56c30ad2b2a3234f26b4d8ca43e2283967d287e4666956cc945795f3269f6865d2c9e2
 8eea465786eb8296f9fb5c029c5b42c55762d490d9d6cd597b9c354a0a328d642e95cb5834866a538829d0b192549959466e4c51ba6ca42a5a88b76497fdc4ff  z01r-bluetooth-reconnect.timer
 6a1bf2a1c5357c2b18dde17c70504b44028ef7b1931566a4a16056d16d9fdc28256403e726a16a6c57c04b79ea4e197ad3bdb43db488a5b25c70285757e99178  z01r-persistent-time.initd
 42ed84b7c1026e91883005905c308ed882c0cfe516fb10823215d234786801262662d1f78c52b591ded9e53c24605ca42775fb132d9e17264e83b516d2aeb7f1  z01r-persistent-time
-2b3c8d300194aa7ded337ad1421c1e6d7583489a083166b5ee7c741fe331f48d9f4655a12068c5d8ad9a7ccafd301bd6d23d3f22969d870a8a757cec1a40b8d9  z01r-persistent-time.service
 65ea8b6d0c9629665e9ba517dbaca60763152a3a0aa8c78215ad46a3a1d002e3f54fc9838dd80be5e9408512db4d17827d42d499cb23187479d5e2d4b0e99586  z01r-usb-gadget.initd
 185630d8538b06ee1c7aa2da472b025876f4fff5e52f9a57124df21ac585cfa060954b14203f336c8b07db78570cb5efdbe749583fda7df82db11b1653cba935  z01r-usb-gadget
 52ae7e2a587a91f0de10ee3c9af78ffbfc70742462eb36a4356231741b0db16ef946cc0f9ff79f4deefb8859ea6961f89020c085eadadf22c7170621de40b602  z01r-usb-gadget.service
@@ -263,7 +266,7 @@ e64284f3d6267fa6d9935941c8a2da528f7e1ca228283332f24fff9012d2186bd7b3fb2fbcf5ba5f
 e5933804e94c2b84839036f5ac46f0f75755e29d3fc63c1ad0a87c8dc3ab9a443afaab1bf493f9544943046a1058ccd6359fe0463c0a6a6cbc1ec5648d1ec092  z01r-wifi-wait.initd
 9745084790783131c3161c099bc4e01fe48020a17fc428ef07bc6688ce59b98ca210e3443dc1fc4aea73488b7b9e4251f3a88f870a7ebc9725f2b878c3e3e276  z01r-wifi-wait
 bd81e0f973f3ea5bd3c029fdb4d77207e7f41412e5d71e1da30b5cb9232b6ef90d9cce53abb8d1251c34c5487ed6c8eff2b7a6dc92a530fb1c463b40257f63ca  z01r-wifi-wait.service
-7c84723b686fc7a61d788c20846cc34dc3ba9bc7057f7c3d444cf25e174f84ec6e4380c28ab638470eb3ee9a2c8e7b66a46f84fbf7f64bfb89f6afebdf56fdbc  75-z01r.preset
+854796f4e8eb12d993c0820b2ffbcc87792901282afd9d6f0616b0597c775ee6a802d9e6cd95eeb94d254c594498f6f117f9ff48bdbc4906eb8a7f93b0ceb64d  75-z01r.preset
 ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d761581a9aed3b28d086988790479a49685b971383f1ac919c5d0f  z01r-wifi-factory-mac
 537a7fcd413ee9fd98bca1d03cdbf0c8ea8b19bb48666f76c11e131ca34b21fc4606f9a0206bfe3bf6c080491c502be160d049df6728af7f58f2f24c75bb435b  85-z01r-factory-mac.rules
 4bdae6b526fd2522cd8cc6ba4645d445de244f3c9dd14cd577feaa03ec8e3958612fa4b56a2b43b0a9be7224431f01b5a9e511cf1b2ecac458be371d688640de  20-factory-wifi-mac.conf
@@ -272,7 +275,7 @@ ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d76158
 5973d24238497c901bfe279e4ab5d8c00ce3187f9e433b41676200117b7af5f0484e49aa7148e0b127b1514da1f159894a76eb7ec9979a0650d45477df529058  z01r-power-key.py
 50a84d36fe44af305adecd7b585e66e84bb28c5487de1d67be59b56db3131b95a42ef5bdd7b3c7520780d0a85ab99dabf939cd5183dc73cb105989a8399f3199  90-z01r-power-key.conf
 0158e159ea7fb196b2e2b1ff0bd690f549f69080164038ce318cb7b4e520779e1cd81517545e4695532b8d103804a42eaad92dcd8c58c9d39823c0044ffa40a0  90-z01r-rmtfs.conf
-0180d7621e7dba773dfa05b9216ed3776ee1130e4caff204ea0d932de2ff24043d9ef0c63b8ffed2ba43383e95ac2d9f8ffaa619946baedc5b6dba6004afc2d8  50-z01r-clock.sh
+44de65e3293d4a21bd60e70374ba7278c28ee2943c9138b810eef5be52c7dfdcffc3317409e7d0f5043e78bf82b89c032e38e3d45dc2a02e70c08ced8278e890  50-z01r-clock.sh
 9fab48670c63c5376cd6b6651410497ffefd488662985715f8ca1032afddf76e5fa7c22b63eceb3a16acf7262bc0f18440855710cc8091be5348006ef4586e45  90-z01r-zram.conf
 335a666f780ccc47373592882956d6d4cc2086c71b8c08625de3785f8f4e4aa1fc1a0544b0f17625a15fb09261a2fbeb2cd583e423ce1a05a8132c23525ab658  30-z01r-usb-gadget.conf
 569399b51b192f8c759bad396a02b8634f3948ba2a048762a8fc1215f1f5a559e9e0f390a47597d99a6a848219d5950f6701c93c69389df6fdaaa02f4fe5c84a  z01r-battery-thermal.py
