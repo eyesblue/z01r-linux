@@ -69,7 +69,7 @@ Up to p61-r14 the connector advertised a 5 V / 500 mA sink PDO, a placeholder fr
 
 Patch 0046 sets `pd-revision = [02 00 01 00]` and requests 5 V / 3 A with 15 W operating power, the first PDO of the stock ASUS `qcom,default-sink-caps` (5 V/3 A, 9 V/3 A, 12 V/2.25 A; the stock policy caps 9 V at 1.67 A). After the update the Mac contract is `rev2`, 5 V / 3 A, with no further resets and no `tcpm-source-psy` uevents; a VIA USB-C dock also stays stable.
 
-The SMBX charger sets its input limit from APSD (SDP 500 mA, DCP about 1.15 A in the dock test) and does not read the PD contract. Higher-voltage PDOs need an input-current arbiter first, so 9 V and 12 V are not requested.
+Since p61-r18 the SMBX charger takes its input limit from the PD contract, or from a 1.5 A / 3 A Type-C Rp when there is no PD, and otherwise from APSD (SDP 500 mA, DCP/CDP 1.5 A). Patch 0049 also puts the PMI8998 in high-current mode; before, the chip stayed in USB 2.0 mode and ignored any limit above 500 mA. AICL still lowers the limit when the source voltage sags. Handset results: a 5 V / 3 A PD charger gave a 3 A limit, AICL settled near 2.3 A and the battery charged at 1.5 A (the JEITA fast-charge cap); a charger offering 5 V / 0.5 A over PD stays at 500 mA; one USB-A charger (BC1.2 DCP) stopped at 325 mA by AICL. The charger log line `input current limit … (BC1.2 …, Type-C …)` shows each decision. 9 V and 12 V are still not requested.
 
 ## CPU, DDR, GPU, UFS and RF temperatures
 
