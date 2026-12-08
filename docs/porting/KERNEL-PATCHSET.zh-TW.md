@@ -53,6 +53,8 @@
 | [0045](https://github.com/eyesblue/z01r-linux/blob/e06c8e7bffe42d9da722268469febc49c0648981/device/testing/linux-asus-z01r/0045-arm64-dts-qcom-z01r-wait-for-the-SLPI-shutdown-ack-b.patch) | p61-r14：Z01R DT 把 SMP2P bit 7 接成 SLPI 的 shutdown-ack。之前 PAS 在 SSCTL 回應後約 1 ms 就斷電，比 SLPI 關機完成早 8–9 ms；約 15% 的下次啟動會卡死到重開機（修正前 6/40 失敗，修正後 0/40）。 |
 | [0046](https://github.com/eyesblue/z01r-linux/blob/e06c8e7bffe42d9da722268469febc49c0648981/device/testing/linux-asus-z01r/0046-arm64-dts-qcom-z01r-negotiate-USB-PD-2.0-and-request.patch) | p61-r15：Type-C 改以 USB PD 2.0 協商並要求 5 V／3 A。PD 3.0 時 Mac 會在每次 PS_RDY 後約 36 ms 送 Soft_Reset（每秒約 23 個 power_supply uevent）。舊的 5 V／500 mA 是移植時的暫時值；充電輸入電流仍依 APSD。 |
 | [0047](https://github.com/eyesblue/z01r-linux/blob/f629bd8e95519a4ce9a56a87ac5d510ac917a84d/device/testing/linux-asus-z01r/0047-ASoC-codecs-scope-the-tas255x-DEBUG-define-to-its-ow.patch) | p61-r16：`sound/soc/codecs/Makefile` 中 tas2557／tas2559 的 `-DDEBUG` 改用 `CFLAGS_<obj>.o`，不再用 `ccflags-y`，因此不會打開整個 codecs 目錄的 `dev_dbg`（tfa98xx 原本在播音時記錄每次暫存器存取）。需要時用 `/proc/dynamic_debug/control` 臨時打開。 |
+| [0048](https://github.com/eyesblue/z01r-linux/blob/c745f835e281f6d219138eb1f12b850b7ba95e92/device/testing/linux-asus-z01r/0048-power-supply-qcom_smbx-take-the-input-limit-from-Typ.patch) | p61-r18：`qcom_smbx` 讀取 TCPM 電源物件。有 PD 合約時，USB 輸入上限依合約；沒有 PD 時，Type-C Rp 1.5 A 或 3 A 會提高 BC1.2 的上限。最高 3 A，只在 5 V 時套用。 |
+| [0049](https://github.com/eyesblue/z01r-linux/blob/c745f835e281f6d219138eb1f12b850b7ba95e92/device/testing/linux-asus-z01r/0049-power-supply-qcom_smbx-use-high-current-mode-for-the.patch) | p61-r18：設定上限時開啟 PMI8998 高電流模式（`USBIN_ICL_OPTIONS` bit 0）並保留 `ICL_OVERRIDE_AFTER_APSD`。在 USB 2.0 模式下晶片不理會 `USBIN_CURRENT_LIMIT_CFG`，不會超過 500 mA。 |
 
 ## 來源與驗收的界線
 

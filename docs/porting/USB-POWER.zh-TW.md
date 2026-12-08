@@ -69,7 +69,7 @@ p61-r14 以前，接頭宣告的 sink PDO 是 5 V／500 mA，這是最早移植 
 
 補丁 0046 設定 `pd-revision = [02 00 01 00]`，並改為要求 5 V／3 A、操作功率 15 W，也就是原廠 ASUS `qcom,default-sink-caps`（5 V/3 A、9 V/3 A、12 V/2.25 A；原廠策略把 9 V 限制在 1.67 A）的第一組。更新後接 Mac 的合約為 `rev2`、5 V／3 A，不再重置，`tcpm-source-psy` 也沒有 uevent；接 VIA USB-C 擴充座同樣穩定。
 
-SMBX 充電器依 APSD 設定輸入限流（SDP 500 mA；擴充座測試時 DCP 約 1.15 A），不會讀取 PD 合約。要先有輸入電流仲裁機制，才能要求更高電壓，因此目前不要求 9 V 和 12 V。
+自 p61-r18 起，SMBX 充電器的輸入上限依 PD 合約設定；沒有 PD 時依 Type-C Rp 的 1.5 A／3 A；都沒有時才依 APSD（SDP 500 mA，DCP／CDP 1.5 A）。補丁 0049 同時開啟 PMI8998 高電流模式；原本晶片停在 USB 2.0 模式，任何高於 500 mA 的上限都不會生效。電源電壓下降時，AICL 仍會降低上限。手機實測：5 V／3 A 的 PD 充電頭上限 3 A，AICL 穩定在約 2.3 A，電池以 1.5 A 充電（JEITA 快充上限）；PD 只給 5 V／0.5 A 的充電頭維持 500 mA；一個 USB-A 充電頭（BC1.2 DCP）被 AICL 壓在 325 mA。充電器日誌的 `input current limit … (BC1.2 …, Type-C …)` 會記錄每次判斷。目前仍不要求 9 V 和 12 V。
 
 ## CPU、DDR、GPU、UFS 與 RF 溫度
 
