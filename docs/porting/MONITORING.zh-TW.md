@@ -1,6 +1,6 @@
 # Z01R 執行狀態監控指南（給在手機上定期巡檢的 Claude）
 
-適用版本：linux-asus-z01r p61-r15、device-asus-z01r 14-r43、swclock-offset 0.3.0-r2（2026-12-08）。
+適用版本：linux-asus-z01r p61-r16、device-asus-z01r 14-r44、swclock-offset 0.3.0-r2（2026-12-08）。
 這份文件說明要看什麼、正常值是多少、什麼情況算異常、可能是哪裡的資源沒有釋放。所有數字都是 2026-12-08 在這支手機上實測的基準（接 USB hub 擴充座、停在登入畫面、冷開機後 4 分鐘）。
 
 ---
@@ -170,7 +170,7 @@
 
 ### 3.13 除錯殘留
 - `grep -l '^1' /sys/kernel/tracing/events/*/*/enable` 應該是空的。
-- `/proc/dynamic_debug/control` 裡，typec、tcpm、q6v5、sysmon、fastrpc 等驅動不應有 `=p`。init/main.c 本來就是開的，不用管。
+- `/proc/dynamic_debug/control` 裡，typec、tcpm、q6v5、sysmon、fastrpc 等驅動不應有 `=p`。p61-r16 起 tfa98xx、rt5663、wcd934x 等音訊 codec 也不應有 `=p`；若在 p61-r15 以前的核心看到它們開著，那是舊版的已知問題，升級即可。init/main.c 本來就是開的，不用管。
 
 ---
 
