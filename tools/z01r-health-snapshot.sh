@@ -12,6 +12,8 @@ uptime
 cat /proc/sys/kernel/random/boot_id
 uname -v
 sudo qbootctl 2>/dev/null | head -8
+tr ' ' '\n' < /proc/cmdline | grep -E '^androidboot.mode=' || echo 'androidboot.mode=normal'
+journalctl --list-boots --no-pager 2>/dev/null | tail -3
 
 sec "rates over ${S}s (interrupts, uevents, exec)"
 cat /proc/interrupts > /tmp/.z01r-i1
@@ -58,7 +60,8 @@ tr '\0' ' ' < /proc/$(pidof rmtfs)/cmdline 2>/dev/null; echo
 sec "services"
 systemctl --failed --no-legend --no-pager
 for s in hexagonrpcd-sdsp rmtfs tqftpserv z01r-modem iio-sensor-proxy z01r-watchdog \
-         z01r-battery-thermal z01r-power-key rustdesk-prelogin rustdesk-focus-fix \
+         z01r-battery-thermal z01r-power-key z01r-usb-gadget swclock-offset-boot \
+         rustdesk-prelogin rustdesk-focus-fix \
          nura-console nura-ttyd tailscaled NetworkManager lightdm smbd systemd-udevd; do
     printf '%-22s %-9s NRestarts=%-3s Mem=%s\n' "$s" "$(systemctl is-active $s)" \
         "$(systemctl show -p NRestarts --value $s)" "$(systemctl show -p MemoryCurrent --value $s)"
@@ -92,6 +95,35 @@ grep -E 'msg-tx$|msg-rx$|msg-rx-discarded|msg-tx-failed|type-c-change' /proc/int
 L=$(sudo sh -c 'ls -d /sys/kernel/debug/usb/tcpm-*/log' 2>/dev/null | head -1)
 [ -n "$L" ] && sudo cat "$L" | grep -cE 'SOFT_RESET|HARD_RESET' | sed 's/^/tcpm resets since last read: /'
 ip -br a | grep -E 'wlan0|usb0|tailscale0'
+
+sec "time keeping (swclock-offset)"
+timedatectl 2>/dev/null | grep -E 'Local time|synchronized|NTP service'
+sudo journalctl -b -u swclock-offset-boot -o cat --no-pager 2>/dev/null | grep -E 'restored|refus|invalid|error' | tail -2
+sudo ls -l --time-style=+%F_%T /var/cache/swclock-offset/offset-storage 2>/dev/null | awk '{print "offset file:", $6}'
+echo "legacy z01r-persistent-time: $(systemctl is-enabled z01r-persistent-time 2>&1)"
+
+sec "USB role vs gadget (must agree)"
+ROLE=$(cat /sys/class/usb_role/*/role 2>/dev/null)
+UDC=$(cat /sys/kernel/config/usb_gadget/g1/UDC 2>/dev/null)
+STATE=$(cat /sys/class/udc/a600000.usb/state 2>/dev/null)
+UNIT=$(systemctl show -p ActiveState --value z01r-usb-gadget)
+echo "role=$ROLE udc_state=${STATE:-absent} gadget_udc=${UDC:-none} unit=$UNIT usb0=$(cat /sys/class/net/usb0/operstate 2>/dev/null || echo absent)"
+# In host mode the controller is absent; a gadget whose UDC name is still set
+# is only waiting for it and rebinds by itself, so that is not a leak.
+case "$ROLE" in
+    host)   [ "$UNIT" = active ] && echo "ANOMALY: z01r-usb-gadget active in host mode" || echo "OK host mode" ;;
+    device) [ "$UNIT" = active ] && [ -n "$UDC" ] && echo "OK device mode, gadget bound" ||
+                echo "ANOMALY: device mode but gadget not running (unit=$UNIT udc=${UDC:-none})" ;;
+esac
+[ "$(systemctl is-failed z01r-usb-gadget)" = failed ] && echo "ANOMALY: z01r-usb-gadget failed"
+
+sec "packages (no network; uses the last apk update)"
+echo "repositories: $(cat /etc/apk/repositories.d/*.list 2>/dev/null | tr '\n' ' ')"
+echo "checksum-pinned world entries (should be 0): $(grep -c '><' /etc/apk/world)"
+echo "untagged z01r packages in world (should be none): $(grep -E '^(device-asus-z01r|linux-asus-z01r)[^@]*$' /etc/apk/world | tr '\n' ' ')"
+apk info -v 2>/dev/null | grep -E '^(linux-asus-z01r|device-asus-z01r-systemd|swclock-offset-z01r)-[0-9]'
+echo "upgradable: $(apk upgrade --simulate 2>/dev/null | grep -cE 'Upgrading|Installing')"
+ls -l --time-style=+%F_%T /var/cache/apk/APKINDEX.*.tar.gz 2>/dev/null | awk '{print "index cache:", $6, $7}'
 
 sec "kernel messages after boot+120s (should be empty)"
 sudo dmesg | awk -F'[][]' '$2+0>120' | tail -40

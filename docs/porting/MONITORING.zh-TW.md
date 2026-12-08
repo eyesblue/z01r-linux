@@ -1,13 +1,14 @@
 # Z01R 執行狀態監控指南（給在手機上定期巡檢的 Claude）
 
-適用版本：linux-asus-z01r p61-r15、device-asus-z01r 14-r41（2026-12-08）。
-這份文件說明要看什麼、正常值是多少、什麼情況算異常、可能是哪裡的資源沒有釋放。所有數字都是 2026-12-08 在這支手機上實測的基準。
+適用版本：linux-asus-z01r p61-r15、device-asus-z01r 14-r43、swclock-offset 0.3.0-r2（2026-12-08）。
+這份文件說明要看什麼、正常值是多少、什麼情況算異常、可能是哪裡的資源沒有釋放。所有數字都是 2026-12-08 在這支手機上實測的基準（接 USB hub 擴充座、停在登入畫面、冷開機後 4 分鐘）。
 
 ---
 
 ## 0. 巡檢規則（先讀）
 
-1. **只讀不改**。巡檢時不要重開機、刷寫、安裝或移除套件，也不要停止或重啟服務。發現異常時，整理成報告交給使用者決定。
+1. **只讀不改**。巡檢時不要重開機、刷寫、安裝或移除套件（不要執行 `apk add`、`apk upgrade`、`apk del`），也不要停止或重啟服務。發現異常時，整理成報告交給使用者決定。
+   - 唯一允許的寫入：每天最多一次 `sudo apk update`，用來知道有沒有新版本。有新版時回報版本號，由使用者決定是否升級。
 2. **絕對不要做的事**：
    - 不要 `echo stop > /sys/class/remoteproc/*/state`，任何 DSP 都不行。
      - 停止數據機（4080000.remoteproc）會出現 `port failed halt`，曾有一半機率整機硬重開。
@@ -20,7 +21,9 @@
 5. **注意當下的使用狀態**，會影響數字：
    - 是否停在登入畫面（greeter）或已登入 XFCE；
    - 有沒有接 USB 線或擴充座；
-   - 有沒有 RustDesk 或 SSH 連線。
+   - 有沒有 RustDesk 或 SSH 連線；
+   - USB 角色：`cat /sys/class/usb_role/*/role`。接 hub 或擴充座時是 `host`，接電腦時是 `device`。
+   - 開機方式：手機關機時插上電源或 hub 會自動開機，開機參數會有 `androidboot.mode=charger`，這是正常的。
 6. **巡檢頻率建議**：
    - 每 30～60 分鐘跑一次快照；
    - 每天比較一次記憶體和 fd 趨勢；
@@ -30,7 +33,7 @@
 
 ## 1. 快照工具
 
-腳本在本 repo 的 [`tools/z01r-health-snapshot.sh`](../../tools/z01r-health-snapshot.sh)，請複製到手機的 `~/z01r-monitor/`。
+腳本在本 repo 的 [`tools/z01r-health-snapshot.sh`](../../tools/z01r-health-snapshot.sh)，請複製到手機的 `~/z01r-monitor/`。給手機上 AI 的啟動說明在 [MONITORING-START.zh-TW.md](MONITORING-START.zh-TW.md)，請複製成 `~/z01r-monitor/START-HERE.md`。
 
 ```sh
 ~/z01r-monitor/z01r-health-snapshot.sh 30 > ~/z01r-monitor/snap-$(date +%Y%m%d-%H%M).txt
@@ -42,7 +45,7 @@
 
 ---
 
-## 2. 基準值（登入畫面、接 Mac 或擴充座、待機）
+## 2. 基準值（登入畫面、接 USB hub 或 Mac、待機）
 
 | 項目 | 正常值 | 要回報的門檻 |
 |---|---|---|
@@ -51,6 +54,7 @@
 | PD 中斷 msg-rx / msg-tx | 合約建立後不再增加 | 30 秒內增加超過 4 |
 | tcpm log 的 SOFT_RESET | 只在插拔時出現 | 未插拔卻持續增加 |
 | arch_timer | 約 1600～1700/s（8 核合計） | 超過 4000/s |
+| apps_rsc、arch_mem_timer | 約 160/s、140/s | 超過 1000/s |
 | IPI1 Function call | 約 850～1050/s（大多來自 RustDesk 的輪詢） | 超過 3000/s |
 | IPI5 IRQ work | 約 150/s | 超過 1000/s |
 | a88000.i2c（接頭溫度和濕度保護，ASP1690） | 約 12/s | 超過 50/s，或變成 0（輪詢停止，保護失效） |
@@ -61,11 +65,14 @@
 | 每 30 秒啟動的程式 | flatpak-spawn 約 240、loginctl 約 60、sh 和 cat 各約 30，都來自 RustDesk 本體 | 出現新的高頻程式；focus-fix 相關的 xdotool、xprop 在非登入畫面時出現 |
 | systemd-udevd CPU | 低於 1% | 超過 10% |
 | rustdesk-focus-fix CPU | 約 0.1% | 超過 2% |
-| SUnreclaim | 約 80 MB | 每天成長超過 20 MB，或超過 200 MB |
-| MemAvailable | 約 4.6 GB（共 5.4 GB） | 低於 1 GB |
+| SUnreclaim | 約 72～80 MB | 每天成長超過 20 MB，或超過 200 MB |
+| MemAvailable | 約 4.6～4.7 GB（共 5.4 GB） | 低於 1 GB |
 | Swap（zram）使用量 | 0 | 待機時持續超過 500 MB |
-| 系統 file handles | 約 3450 | 每天成長超過 500 |
+| 系統 file handles | 約 3000～3450（剛開機較低） | 每天成長超過 500 |
+| PID 1（systemd）fd 數 | 約 250 | 持續成長超過 400 |
+| logind sessions | 每個 SSH 連線 1 個，加上 greeter | 只增不減 |
 | journal 容量 | 上限 1 GB，滿了會自動輪替 | `journalctl --disk-usage` 超過 1.1 GB |
+| `systemctl --failed` | 空的（插著 hub 開機也一樣） | 任何一項 |
 | 開機 120 秒後的核心訊息 | 只有 USB 插拔訊息（擴充座、滑鼠、r8152 等） | 任何 error、warn、call trace、`-22`、timed out |
 
 ---
@@ -137,7 +144,31 @@
 - lightdm 的 cgroup 記憶體約 240 MB，包含 greeter 和 Xorg。登入、登出多次後，如果每次都增加卻沒有回落，就要回報。
 - `loginctl list-sessions` 的數量：每個 SSH 連線都是一個 session，正常會隨連線增減。只增不減就要回報。
 
-### 3.10 除錯殘留
+### 3.10 時間保存（swclock-offset，14-r42 起隨裝置套件安裝）
+- Z01R 的 RTC 無法寫入，關機時把「系統時間與 RTC 的差值」存到 `/var/cache/swclock-offset/offset-storage`，開機時用 RTC 加上差值還原。
+- **檢查**：
+  - `journalctl -b -u swclock-offset-boot` 要有 `restored system time from RTC`，大約在開機第 6～7 秒。
+  - `offset-storage` 的修改時間應該等於上一次關機的時間。
+  - `timedatectl` 的 `System clock synchronized` 連上網路後要變成 `yes`。
+  - `systemctl is-enabled z01r-persistent-time` 應該是 `not-found`（舊服務已移除）。
+- **要回報**：開機後時間是 1970 年；log 出現 refuse、invalid、rollback；連網 10 分鐘後仍未同步。
+
+### 3.11 USB gadget 與角色（14-r43 起）
+- 接 hub 或擴充座時 USB 是主機模式，`/sys/class/udc/a600000.usb` 不存在，`z01r-usb-gadget` 會被略過，狀態是 `inactive`，**不是** failed。
+- 切回裝置模式（接電腦）時，udev 會自動啟動 gadget，`usb0` 會變成 UP、位址 172.16.42.1。
+- `/sys/kernel/config/usb_gadget/g1/UDC` 在主機模式下可能仍是 `a600000.usb`。這代表 gadget 在等控制器回來、會自動重新綁定，**不是外洩**。
+- **要回報**：
+  - 主機模式下 `z01r-usb-gadget` 是 active 或 failed；
+  - 裝置模式下 gadget 沒有執行、或 `usb0` 不存在；
+  - 快照的「USB role vs gadget」段落出現 `ANOMALY`。
+
+### 3.12 套件庫與更新
+- 手機從公開的 `@z01r` 套件庫更新：`/etc/apk/repositories.d/z01r.list` 是 `@z01r https://eyesblue.github.io/z01r-linux/apk`，金鑰是 `/etc/apk/keys/pmos@local-6b100e92.rsa.pub`。
+- `/etc/apk/world` 不應該有 `><`（以檔案雜湊釘選），本專案的套件要帶 `@z01r`。
+- `sudo apk update` 不能出現 `UNTRUSTED signature` 或 `ERROR`。
+- `apk upgrade --simulate` 列出可升級項目時，只回報名稱和版本，不要自行升級。升級 `linux-asus-z01r` 或 `device-asus-z01r` 會改寫開機分割區，一定要由使用者決定。
+
+### 3.13 除錯殘留
 - `grep -l '^1' /sys/kernel/tracing/events/*/*/enable` 應該是空的。
 - `/proc/dynamic_debug/control` 裡，typec、tcpm、q6v5、sysmon、fastrpc 等驅動不應有 `=p`。init/main.c 本來就是開的，不用管。
 
@@ -165,12 +196,16 @@
 - `no backend DAIs enabled for MultiMedia`
 - `EXT4-fs (loop0p2): mounting unchecked fs`
 - `rtl8153a-4.fw` 載入失敗（擴充座網卡會改用內建韌體）
+- `failed to announce new service`、`failed while handling packet from 0:-2`（QRTR，開機時各 1 次）
 
 ### 4.2 systemd 和 journal
 - `systemctl --failed` 必須是空的。
 - 重點服務的 `NRestarts` 和上次相比不能增加。
   - 唯一的例外是 `rustdesk-prelogin`：開機時重啟 1 次是已知的，因為它要等 Xorg 就緒。
-- `journalctl --since -1h -p err`：登入時出現 `gkr-pam: unable to locate daemon control file` 是已知的，可以忽略。
+- `journalctl --since -1h -p err` 裡已知可以忽略的項目：
+  - `gkr-pam: unable to locate daemon control file`、`gkr-pam: couldn't unlock the login keyring`（每次 SSH 登入都會有）。
+  - 關機過程中的 `Failed to set watchdog hardware timeout to 10min: Invalid argument`。
+  - 關機過程中的 `Couldn't initialize supplicant interface: Name owner lost`，以及 `Activation request for 'org.freedesktop.nm_dispatcher'`、`'org.freedesktop.Avahi'` failed。只在關機前 1～2 秒出現才算正常；平常運作時出現要回報。
 
 ### 4.3 溫度和電池
 - 電池 `TEMP`（單位 0.1 °C）：正常 30～40 °C。超過 45 °C 要回報，超過 50 °C 要立即回報。
@@ -180,7 +215,8 @@
 
 ### 4.4 網路
 - `wlan0` 是 UP 且有 IPv4；`tailscale0` 存在。
-- 接 Mac 時 `usb0` 是 UP，接擴充座時通常是 DOWN，這是正常的。
+- 裝置模式（接 Mac）時 `usb0` 是 UP；主機模式（接 hub 或擴充座）時 `usb0` 是 DOWN 或不存在，這是正常的。
+- 接 hub 時有線網卡 `enu1u4`（RTL8153）應該是 UP 且有 IPv4。
 - `systemctl is-active NetworkManager wpa_supplicant tailscaled` 都要是 active。
 
 ### 4.5 開機和關機
@@ -188,11 +224,22 @@
   - 如果 Successful 是 0，連續開機約 7 次後會退回 slot B 的舊測試系統，要立即回報。
 - 上一次關機：`journalctl -b -1 | tail` 應該以 `Journal stopped` 結束。
   - 如果最後幾行停在一般運作訊息，代表上次是異常斷電或硬重開，要回報並附上最後 50 行。
+- `journalctl --list-boots` 可以看開機次數。兩次巡檢之間如果多了沒預期的開機，要回報。
+- 讀取 tcpm log 會清空它。開機後第一次讀取會包含接上 hub 時的協商，看到幾次 reset 是正常的（冷開機實測 8 次）；之後每次應該是 0。
 - 關機時 DSP 不會被正常停止，會直接被 PSCI 斷電。這是刻意的設計，不是問題。
 
 ---
 
-## 5. 回報格式
+## 5. 每次醒來的巡檢步驟
+
+1. 執行快照並存檔：`~/z01r-monitor/z01r-health-snapshot.sh 30 > ~/z01r-monitor/snap-$(date +%Y%m%d-%H%M).txt`
+2. 對照第 2 節的基準和第 4 節的事件清單，逐段檢查快照。
+3. 和前一份快照比較趨勢：SUnreclaim、MemAvailable、file handles、前幾名 fd 數、RSS 前幾名、各服務的 NRestarts、開機次數。
+4. 確認「debug features left on」是空的，「USB role vs gadget」沒有 ANOMALY，`checksum-pinned world entries` 是 0。
+5. 照第 6 節的格式寫報告。全部正常時也要留一行簡短紀錄。
+6. 舊快照保留 7 天，之後可以刪除。只能刪 `~/z01r-monitor/snap-*.txt`。
+
+## 6. 回報格式
 
 ```
 [Z01R 巡檢] 2026-12-08 12:00 （uptime 5h，登入畫面，接 Mac）
