@@ -62,7 +62,7 @@
 | Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg 和 LightDM 執行的 Xfce 桌面。一定要裝 `xf86-input-libinput`，否則登入畫面的觸控沒有反應。安裝後執行 `sudo systemctl set-default graphical.target` 再重開；要回到文字主控台時改設 `multi-user.target`。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
 | `device-asus-z01r-board-profile-xfce4`（`@z01r`，1-r4） | 讓 Xfce 畫面和觸控跟著手機方向轉。`z01r-xfce-autorotate.py` 透過 iio-sensor-proxy 讀加速度計，用 XRandR 旋轉畫面，直向、左右橫向和倒轉都支援；`z01r-xfce-touch-rotation.py` 監聽 RandR 事件，用 `xinput map-to-output` 把觸控重新對應到旋轉後的畫面。兩者都在 Xfce 工作階段中由 XDG autostart 啟動。 | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
 | `swclock-offset`、`swclock-offset-systemd`、`swclock-offset-z01r`（`@z01r`，0.3.0-r2） | 重開機後保留系統時間。Z01R 的 RTC 無法寫入，所以改存與 RTC 的差值，開機早期還原，之後再由 NTP 校正。14-r27.4 映像已預裝；從 `device-asus-z01r-systemd` 14-r42 起，這三個套件會隨裝置套件自動安裝並啟用，舊的 `z01r-persistent-time` 服務同時移除，不必另外安裝。 | 升級到 14-r42 即自動帶入：`sudo apk upgrade` |
-| 核心與裝置更新：`linux-asus-z01r`、`device-asus-z01r`（`@z01r`） | 比映像更新的核心與裝置套件，目前是 p61-r15 和 14-r42。安裝時會改寫開機分割區，請接著電源，完成後重開機。[更新內容](docs/porting/PACKAGES.zh-TW.md) | `sudo apk upgrade` |
+| 核心與裝置更新：`linux-asus-z01r`、`device-asus-z01r`（`@z01r`） | 比映像更新的核心與裝置套件，目前是 p61-r15 和 14-r43。安裝時會改寫開機分割區，請接著電源，完成後重開機。[更新內容](docs/porting/PACKAGES.zh-TW.md) | `sudo apk upgrade` |
 | [`tools/z01r-health-snapshot.sh`](tools/z01r-health-snapshot.sh)（腳本，不是套件） | 唯讀的 30 秒健康快照：中斷與 uevent 速率、啟動了哪些程式、DSP 狀態、服務重啟次數、記憶體與 fd 數量、PD 合約、溫度，以及開機後新出現的核心訊息。[要看哪些項目](docs/porting/MONITORING.zh-TW.md) | 複製到手機後執行 `sh z01r-health-snapshot.sh 30` |
 
 ## 硬體支援
