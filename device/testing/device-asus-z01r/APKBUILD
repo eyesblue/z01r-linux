@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=48
+pkgrel=49
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -92,6 +92,8 @@ source="
 	30-z01r-usb-gadget.conf
 	z01r-battery-thermal.py
 	z01r-battery-thermal.service
+	50-z01r-netdev-networkmanager.rules
+	reboot-bootloader
 	"
 options="!archcheck !check"
 install="$pkgname-openrc.post-install $pkgname-openrc.post-upgrade"
@@ -136,6 +138,8 @@ package() {
 	install -Dm644 "$srcdir/z01r-power-key.service" -t "$pkgdir/usr/lib/systemd/system"
 	install -Dm644 "$srcdir/30-z01r-usb-gadget.conf" "$pkgdir/etc/NetworkManager/conf.d/30-z01r-usb-gadget.conf"
 	install -Dm755 "$srcdir/z01r-battery-thermal.py" "$pkgdir/usr/libexec/z01r-battery-thermal.py"
+	# Let netdev manage NetworkManager over SSH and the USB serial console too.
+	install -Dm644 "$srcdir/50-z01r-netdev-networkmanager.rules" -t "$pkgdir/usr/share/polkit-1/rules.d"
 	for helper in z01r-modem z01r-wifi-wait z01r-usb-gadget; do
 		install -Dm755 "$srcdir/$helper" -t "$pkgdir/usr/libexec"
 		install -Dm644 "$srcdir/$helper.service" -t "$pkgdir/usr/lib/systemd/system"
@@ -224,6 +228,7 @@ systemd() {
 	install -Dm644 "$srcdir/90-z01r-installed-boot.conf" \
 		-t "$subpkgdir/usr/lib/systemd/system/qbootctl.service.d"
 	install -Dm644 "$srcdir/z01r-battery-thermal.service" -t "$subpkgdir/usr/lib/systemd/system"
+	install -Dm755 "$srcdir/reboot-bootloader" -t "$subpkgdir/usr/bin"
 	install -Dm644 "$srcdir/90-z01r-acm.rules" "$srcdir/90-z01r-cpu-thermal.rules" \
 		"$srcdir/90-z01r-usb-gadget.rules" -t "$subpkgdir/usr/lib/udev/rules.d"
 	install -Dm644 "$srcdir/90-z01r-usb-dhcp.conf" \
@@ -282,4 +287,6 @@ ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d76158
 335a666f780ccc47373592882956d6d4cc2086c71b8c08625de3785f8f4e4aa1fc1a0544b0f17625a15fb09261a2fbeb2cd583e423ce1a05a8132c23525ab658  30-z01r-usb-gadget.conf
 569399b51b192f8c759bad396a02b8634f3948ba2a048762a8fc1215f1f5a559e9e0f390a47597d99a6a848219d5950f6701c93c69389df6fdaaa02f4fe5c84a  z01r-battery-thermal.py
 5304d2fce5d7f922c437b943b652e423404bf61875eb977e46e13ab82fe0a5323cd83f1df7290be7a8c7f47ac1b1ade03a031ab0b97e036e968f7a35bae1f094  z01r-battery-thermal.service
+22414a9f43299118a46937a9d0397f257f17e6bb9a8db695bf5a76dfe6077757930dc975d0863ba5d5d2bb432ed8c15dcf07c2b34862c2fca4423f114918d029  50-z01r-netdev-networkmanager.rules
+3a045e4d8fed987731a17c7e69cf392404c2488c7ce4eba261a550d711580b4351a5c81fe52e799867b539b41f795fc9b3d7e33e42f97b99048ee711d952bad3  reboot-bootloader
 "

@@ -1,0 +1,10 @@
+// Z01R: members of netdev may manage NetworkManager from any login.
+// SSH and the USB serial console have no local seat, so the default
+// NetworkManager policy asks for authorization there and nmtui, which
+// has no polkit agent, fails with "Not authorized to control networking".
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
+        subject.isInGroup("netdev")) {
+        return polkit.Result.YES;
+    }
+});
