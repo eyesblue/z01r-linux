@@ -2,7 +2,7 @@
 
 [English](BUILD.en.md) · [套件變更與相依](porting/PACKAGES.zh-TW.md) · [下載與刷機](INSTALL.md)
 
-本指南從 [`z01r/pmaports`](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) 分支建置 ASUS ZenFone 5Z（ZS620KL／Z01R）的最新版本。每次核心或裝置更新都會先提交到這個分支。目前分支編出的是核心 `p61-r18` 和裝置 `14-r48`。
+本指南從 [`z01r/pmaports`](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) 分支建置 ASUS ZenFone 5Z（ZS620KL／Z01R）的最新版本。每次核心或裝置更新都會先提交到這個分支。目前分支編出的是核心 `p61-r18` 和裝置 `14-r49`。
 
 GitHub 上的預製映像依這份流程製作，只有兩點不同：預製映像安裝的是 `@z01r` 已發布的同一批套件檔，不是本機重新編譯的版本；最後一次安裝後，`/etc/apk/world` 會再補上 `@z01r` 標記。自行建置時，帳號和密碼由你在 `pmb init`、`pmb install` 時自己設定；預製映像的 `user`／`00000000` 只適用於下載的映像。通用的 Nura／Alpine 套件來自持續更新的 edge 鏡像，不同時間建置的版本可能不同。
 
@@ -44,7 +44,7 @@ pmb build --lax firmware-asus-z01r z01r-server-recovery buffyboard postmarketos-
 先釘選 Z01R 套件版本，再把預設目標設為 Console，字型設為 12×24。
 
 ```sh
-extra='device-asus-z01r=14-r48,device-asus-z01r-board-profile=1-r4,linux-asus-z01r=7.4_rc1_git20261102_p61-r18,msm-firmware-loader=1.9.0-r2,postmarketos-mkinitfs=2.12.2-r1'
+extra='device-asus-z01r=14-r49,device-asus-z01r-board-profile=1-r4,linux-asus-z01r=7.4_rc1_git20261102_p61-r18,msm-firmware-loader=1.9.0-r2,postmarketos-mkinitfs=2.12.2-r1'
 pmb install --no-image --add "$extra"
 pmb chroot --rootfs -- systemctl --root=/ set-default multi-user.target
 pmb chroot --rootfs -- sh -c 'printf "%s\n" FONT=ter-v24n > /etc/vconsole.conf'
