@@ -47,10 +47,10 @@ sudo qbootctl
 findmnt -no SOURCE,FSTYPE,UUID /
 findmnt -no SOURCE,FSTYPE,UUID /boot
 systemctl is-active multi-user.target
-sudo head -c 33873920 /dev/disk/by-partlabel/boot_a | sha256sum
+sudo head -c 33878016 /dev/disk/by-partlabel/boot_a | sha256sum
 ```
 
-Check the serial, `androidboot.slot_suffix=_a`, current and active slot A, and an active `multi-user.target`. `/` should be the ext4 loop `p2` with UUID `996dbcab-6ab8-4387-983c-17dd9db4ff07`; `/boot` should be ext2 loop `p1` with UUID `d7c552db-8c88-40f0-af3a-b5c757e98095`. Both should be on the same loop device backed by internal `userdata`; `sudo losetup -l` shows the backing device. The last command must match the `boot.img` line in the downloaded checksum manifest.
+Check the serial, `androidboot.slot_suffix=_a`, current and active slot A, and an active `multi-user.target`. `/` should be the ext4 loop `p2` with UUID `4b39af27-9cb0-41aa-a3fe-acc1b1185679`; `/boot` should be ext2 loop `p1` with UUID `c6a68035-0517-4152-8bdb-43499de5f015`. Both should be on the same loop device backed by internal `userdata`; `sudo losetup -l` shows the backing device. The last command must match the `boot.img` line in the downloaded checksum manifest.
 
 If every check passes and `sudo qbootctl -n a` says A is not marked successful, run:
 
@@ -66,7 +66,7 @@ After confirming that A is marked successful, power the handset off and start it
 
 USB OTG, battery temperature protection and thermal limits have separate feature reports with the tested kernel and conditions. [Hardware support](HARDWARE.en.md) · [OTG and charging history](porting/USB-POWER.md)
 
-- Running `fastboot` on the handset reboots it into the bootloader. Run the flashing commands on the computer.
+- To enter Fastboot from the running system, run `sudo systemctl reboot --reboot-argument=bootloader` in the phone Console or over SSH. When the phone is off, hold Power and Volume Up instead. Run the flashing commands on the computer.
 - Computer-side `fastboot boot boot.img` loads the boot image for one session. Its root filesystem UUID still needs a matching image; after a normal reboot the phone selects its installed slot again.
 - **Future RTC updates.** 14-r48 comes with the RTC packages installed and enabled. When newer packages are released, connect to the network, run `sudo apk update` to refresh the index, then run `sudo apk upgrade`. All three RTC packages upgrade together from `@z01r`. [Z01R package index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 - The 14-r27 and 14-r27.1 public downloads use the earlier login password listed in their release notes. At the time, the eight-zero password on the homepage applied to a separate standard installer bundle. The 14-r27.2 image and guide both use `00000000`.
@@ -74,7 +74,7 @@ USB OTG, battery temperature protection and thermal limits have separate feature
 
 - The 14-r27.3 images passed checksum and pairing checks. Offline RTC restoration and Wi-Fi NTP handoff were tested on the ZenFone 5Z.
 
-- 14-r48 has the same kernel and packages as 14-r47, except that the device package pins `postmarketos-ui-buffyboard-systemd` as a minimum version so mirror updates cannot break installs. It passed the same offline checks plus the version-pin check. The full image has not been flashed yet; device package 14-r48 was installed on the phone with `apk upgrade`.
+- 14-r48 has the same kernel and packages as 14-r47, except that the device package pins `postmarketos-ui-buffyboard-systemd` as a minimum version so mirror updates cannot break installs. It passed the same offline checks plus the version-pin check. On 2026-12-09 it was flashed to internal slot A of a ZenFone 5Z: USB SSH login with `user` / `00000000` worked, the `boot_a` read-back hash matched, the root and `/boot` UUIDs matched the kernel command line, no units failed, and slot A was marked successful.
 
 - 14-r47 was rebuilt from the published `@z01r` packages (kernel p61-r18, device 14-r47). It passed offline checks for image pairing, SHA-256, filesystems, the `user` / `00000000` login, package checksums against the public index and `@z01r` world tags. The full image has not been flashed to a handset yet; kernel p61-r18 itself was tested on the phone with PD 5V/3A charging.
 

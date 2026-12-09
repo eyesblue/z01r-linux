@@ -29,6 +29,8 @@
 
 安裝需要已解鎖 bootloader 的 ZenFone 5Z、USB 資料線，以及電腦上的 Android Fastboot。安裝會清除手機內部 `userdata` 的所有資料。請先備份，並依照安裝指南核對映像及裝置型號。
 
+**進入 Fastboot**：系統執行中時，在手機 Console 或 SSH 執行 `sudo systemctl reboot --reboot-argument=bootloader`；手機關機時，按住電源鍵與音量增加鍵。之後在電腦上執行 `fastboot devices -l` 確認已連線。
+
 首次登入的帳號為 **`user`**，初始密碼為 **`00000000`**（八個數字 0）。登入後可執行 `passwd` 更改密碼。
 
 ## 選擇性安裝套件
