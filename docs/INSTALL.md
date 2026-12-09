@@ -2,7 +2,7 @@
 
 [English](INSTALL.en.md) · [專案首頁](../README.zh-TW.md)
 
-本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r48 安裝至手機內部儲存空間，並由 A 槽啟動。
+本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r49 安裝至手機內部儲存空間，並由 A 槽啟動。
 
 > [!WARNING]
 > 安裝測試映像會清除手機內部 `userdata` 的所有資料。開始前請備份資料並確認 bootloader 已解鎖。
@@ -11,9 +11,9 @@
 
 下載同一個版本的三個檔案，並將它們存放在電腦上的同一個目錄。
 
-- [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/boot.img)
-- [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/asus-z01r.img)
-- [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/SHA256SUMS)
+- [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r49/boot.img)
+- [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r49/asus-z01r.img)
+- [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r49/SHA256SUMS)
 
 在該目錄執行適用於電腦作業系統的指令。兩個映像都應顯示 `OK`。
 
@@ -76,12 +76,12 @@ findmnt -no SOURCE,FSTYPE,UUID /boot
 systemctl is-active multi-user.target
 ```
 
-確認序號相符、命令列有 `androidboot.slot_suffix=_a`，且 `qbootctl` 顯示目前和作用中的槽位都是 A。根檔案系統應為內部 `userdata` 上的 `/dev/loopNp2`（ext4，UUID `4b39af27-9cb0-41aa-a3fe-acc1b1185679`），`/boot` 應為同一組的 `/dev/loopNp1`（ext2，UUID `c6a68035-0517-4152-8bdb-43499de5f015`）。要查 loop 裝置對應的分割區，可用 `sudo losetup -l`。系統目標應顯示 `active`。
+確認序號相符、命令列有 `androidboot.slot_suffix=_a`，且 `qbootctl` 顯示目前和作用中的槽位都是 A。根檔案系統應為內部 `userdata` 上的 `/dev/loopNp2`（ext4，UUID `b2f546a5-dfc0-4a84-9e6a-5fd730c761a2`），`/boot` 應為同一組的 `/dev/loopNp1`（ext2，UUID `6b23ad3a-1470-48df-afb3-8fa3734ac2e7`）。要查 loop 裝置對應的分割區，可用 `sudo losetup -l`。系統目標應顯示 `active`。
 
 用下列指令讀回實體 `boot_a`，將結果和下載的 `SHA256SUMS` 裡 `boot.img` 的雜湊核對。
 
 ```sh
-sudo head -c 33878016 /dev/disk/by-partlabel/boot_a | sha256sum
+sudo head -c 33882112 /dev/disk/by-partlabel/boot_a | sha256sum
 ```
 
 以上核對通過後，執行 `sudo qbootctl -n a`。如果顯示 A 槽尚未標記成功，執行以下指令後再次確認。
@@ -98,9 +98,30 @@ sudo qbootctl -n a
 
 已驗證的 OTG 接法、電池溫度保護與 CPU 降頻，可依測試版本及條件查閱。[硬體支援](HARDWARE.md) · [OTG 與充電實測](porting/USB-POWER.zh-TW.md)
 
-- **從手機進入 Fastboot**。在手機 Console 或 SSH 執行 `sudo systemctl reboot --reboot-argument=bootloader`，手機就會重開到 bootloader。若要求 sudo 密碼，輸入手機目前的密碼。手機關機時，也可以按住電源鍵與音量增加鍵進入。接下來的 Fastboot 刷寫指令在電腦上執行。
+- **從手機進入 Fastboot**。在手機 Console 或 SSH 執行 `reboot-bootloader`，手機就會重開到 bootloader。一般使用者會經 sudo 執行，若要求密碼，輸入手機目前的密碼。14-r48 以前的映像沒有這個指令，請改用 `sudo systemctl reboot --reboot-argument=bootloader`。手機關機時，也可以按住電源鍵與音量增加鍵進入。接下來的 Fastboot 刷寫指令在電腦上執行。
+- **連上 Wi-Fi**。執行 `nmtui`，不需要 sudo。14-r49 起，`netdev` 群組（預設帳號已在其中）從手機 Console、SSH 或 USB 串列登入都能管理網路。要固定 IP 時，在 nmtui 把 IPv4 設定改成「手動」（Manual）；只填位址但保留「自動」，網卡會同時再拿到一個 DHCP 位址。
 - **暫時試開**。電腦端的 `fastboot boot boot.img` 只載入一次開機映像。它仍需要能找到配對的根檔案系統，正常重開後會回到內部槽位上的系統。microSD 測試需要獨立配對的映像。
-- **日後更新 RTC 套件**。14-r48 預裝已啟用的 RTC 套件，安裝完成即可使用。未來有新版時，連上網路後先直接執行 `sudo apk update` 更新索引，再執行 `sudo apk upgrade`。三個 RTC 套件會一起從 `@z01r` 升級。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+- **日後更新 RTC 套件**。14-r49 預裝已啟用的 RTC 套件，安裝完成即可使用。未來有新版時，連上網路後先直接執行 `sudo apk update` 更新索引，再執行 `sudo apk upgrade`。三個 RTC 套件會一起從 `@z01r` 升級。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+
+## 已知問題與解法
+
+### 手機上輸入 `fastboot` 顯示「not found」
+
+- **訊息**：`ash: line 0: fastboot: not found`（14-r48 實測）。
+- **原因**：14-r27.1 把手機端的 `fastboot` 短指令直接放進映像，沒有放進套件。14-r42 起映像改由套件產生，這個指令就消失了，但文件仍寫著它。另外，`fastboot` 和電腦端 Android 工具（android-tools）的 `fastboot` 同名，在手機上安裝 android-tools 時會檔名衝突，也容易混淆。
+- **解法**：14-r49 的 `device-asus-z01r-systemd` 內建 `/usr/bin/reboot-bootloader`，執行 `systemctl --reboot-argument=bootloader reboot`，一般使用者自動經 sudo 執行。舊映像請用 `sudo systemctl reboot --reboot-argument=bootloader`。
+
+### 不加 sudo 執行 nmtui，無法連上 Wi-Fi
+
+- **訊息**：nmtui 輸入 Wi-Fi 密碼後無法連線，加 sudo 才可以。NetworkManager 日誌：`audit: op="connection-add-activate" ... result="fail" reason="Not authorized to control networking."`。`nmcli general permissions` 顯示 `org.freedesktop.NetworkManager.network-control` 為 `auth`。
+- **原因**：NetworkManager 預設的 polkit 規則只讓本機座位上作用中的登入控制網路。SSH 與 USB 串列（`ttyGS0`）登入沒有座位，需要互動授權，而 nmtui 沒有 polkit 認證代理，於是直接失敗。postmarketOS 只放行修改系統連線設定，所以設定存得進去，啟用連線卻被拒。
+- **解法**：14-r49 的 `device-asus-z01r` 安裝 `/usr/share/polkit-1/rules.d/50-z01r-netdev-networkmanager.rules`，讓 `netdev` 群組成員從任何登入都能管理 NetworkManager。這表示 `netdev` 成員經 SSH 也能改網路設定；不想要的帳號請移出 `netdev`。14-r48 可手動建立同內容的 `/etc/polkit-1/rules.d/50-z01r-netdev-networkmanager.rules`，或改用 `sudo nmtui`。
+
+### 固定 IP 後網卡有兩個位址
+
+- **現象**：在 nmtui 填了固定位址，`ip addr` 卻同時看到這個位址和一個 DHCP 位址。
+- **原因**：IPv4 方式仍是「自動」。NetworkManager 會把手動位址當作額外位址，同時照常做 DHCP。
+- **解法**：IPv4 方式改成「手動」，或執行 `sudo nmcli connection modify <連線名稱> ipv4.method manual` 後重新啟用連線。
 
 ## 版本與驗證範圍
 
