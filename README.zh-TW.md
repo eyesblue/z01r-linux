@@ -9,21 +9,21 @@
 
 ## 目錄
 
-- **下載與安裝** · [下載 14-r47](#下載-14-r47) · [安裝與首次登入](#安裝與首次登入) · [選擇性安裝套件](#選擇性安裝套件)（[安裝方法](#安裝方法)） · [完整安裝指南](docs/INSTALL.md)
+- **下載與安裝** · [下載 14-r48](#下載-14-r48) · [安裝與首次登入](#安裝與首次登入) · [選擇性安裝套件](#選擇性安裝套件)（[安裝方法](#安裝方法)） · [完整安裝指南](docs/INSTALL.md)
 - **硬體支援與實測** · [硬體支援摘要](#硬體支援) · [各版本硬體驗收](docs/HARDWARE.md) · [USB OTG、充電與溫控](docs/porting/USB-POWER.zh-TW.md)
 - **移植歷程** · [完整時間線](docs/porting/HISTORY.zh-TW.md) · [依子系統查閱技術章節](docs/porting/README.zh-TW.md) · [使用者空間套件與相依](docs/porting/PACKAGES.zh-TW.md)
 - **建置與原始碼** · [使用 pmbootstrap 建置](docs/BUILD.md) · [Nura 套件配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) · [核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [核心補丁清單](docs/porting/KERNEL-PATCHSET.zh-TW.md)
 - **技術參考** · [核心建置與來源](docs/RELEASE.md) · [補丁來源](docs/PATCHES.md) · [AI 技術交接](docs/porting/AI-HANDOFF.md)
 
-## 下載 14-r47
+## 下載 14-r48
 
 | 檔案 | 大小 | 用途 |
 | --- | ---: | --- |
-| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r47/boot.img) | 33.9 MB | 核心與開機映像 |
-| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r47/asus-z01r.img) | 997.0 MB | Nura Console 系統映像 |
-| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r47/SHA256SUMS) | 155 B | 映像檔的 SHA-256 校驗值 |
+| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/boot.img) | 33.9 MB | 核心與開機映像 |
+| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/asus-z01r.img) | 996.7 MB | Nura Console 系統映像 |
+| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/SHA256SUMS) | 155 B | 映像檔的 SHA-256 校驗值 |
 
-[GitHub 發布頁](https://github.com/eyesblue/z01r-linux/releases/tag/14-r47) · [安裝指南](docs/INSTALL.md)
+[GitHub 發布頁](https://github.com/eyesblue/z01r-linux/releases/tag/14-r48) · [安裝指南](docs/INSTALL.md)
 
 ## 安裝與首次登入
 
@@ -44,7 +44,7 @@
    ```sh
    sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
    ```
-3. **確認已加入 `@z01r` 套件庫。** 這一步也只要做一次。14-r47 映像已寫在 `/etc/apk/repositories.d/z01r.list`。`grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` 沒有輸出時，執行：
+3. **確認已加入 `@z01r` 套件庫。** 這一步也只要做一次。14-r48 映像已寫在 `/etc/apk/repositories.d/z01r.list`。`grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` 沒有輸出時，執行：
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
    echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee /etc/apk/repositories.d/z01r.list
@@ -61,8 +61,8 @@
 | --- | --- | --- |
 | Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg 和 LightDM 執行的 Xfce 桌面。一定要裝 `xf86-input-libinput`，否則登入畫面的觸控沒有反應。安裝後執行 `sudo systemctl set-default graphical.target` 再重開；要回到文字主控台時改設 `multi-user.target`。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
 | `device-asus-z01r-board-profile-xfce4`（`@z01r`，1-r4） | 讓 Xfce 畫面和觸控跟著手機方向轉。`z01r-xfce-autorotate.py` 透過 iio-sensor-proxy 讀加速度計，用 XRandR 旋轉畫面，直向、左右橫向和倒轉都支援；`z01r-xfce-touch-rotation.py` 監聽 RandR 事件，用 `xinput map-to-output` 把觸控重新對應到旋轉後的畫面。兩者都在 Xfce 工作階段中由 XDG autostart 啟動。 | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
-| `swclock-offset`、`swclock-offset-systemd`、`swclock-offset-z01r`（`@z01r`，0.3.0-r2） | 重開機後保留系統時間。Z01R 的 RTC 無法寫入，所以改存與 RTC 的差值，開機早期還原，之後再由 NTP 校正。14-r47 映像已預裝；從 `device-asus-z01r-systemd` 14-r42 起，這三個套件會隨裝置套件自動安裝並啟用，舊的 `z01r-persistent-time` 服務同時移除，不必另外安裝。 | 升級到 14-r42 即自動帶入：`sudo apk upgrade` |
-| 核心與裝置更新：`linux-asus-z01r`、`device-asus-z01r`（`@z01r`） | 比映像更新的核心與裝置套件，目前是 p61-r18 和 14-r47。安裝時會改寫開機分割區，請接著電源，完成後重開機。[更新內容](docs/porting/PACKAGES.zh-TW.md) | `sudo apk upgrade` |
+| `swclock-offset`、`swclock-offset-systemd`、`swclock-offset-z01r`（`@z01r`，0.3.0-r2） | 重開機後保留系統時間。Z01R 的 RTC 無法寫入，所以改存與 RTC 的差值，開機早期還原，之後再由 NTP 校正。14-r48 映像已預裝；從 `device-asus-z01r-systemd` 14-r42 起，這三個套件會隨裝置套件自動安裝並啟用，舊的 `z01r-persistent-time` 服務同時移除，不必另外安裝。 | 升級到 14-r42 即自動帶入：`sudo apk upgrade` |
+| 核心與裝置更新：`linux-asus-z01r`、`device-asus-z01r`（`@z01r`） | 比映像更新的核心與裝置套件，目前是 p61-r18 和 14-r48。安裝時會改寫開機分割區，請接著電源，完成後重開機。[更新內容](docs/porting/PACKAGES.zh-TW.md) | `sudo apk upgrade` |
 | [`tools/z01r-health-snapshot.sh`](tools/z01r-health-snapshot.sh)（腳本，不是套件） | 唯讀的 30 秒健康快照：中斷與 uevent 速率、啟動了哪些程式、DSP 狀態、服務重啟次數、記憶體與 fd 數量、PD 合約、溫度，以及開機後新出現的核心訊息。[要看哪些項目](docs/porting/MONITORING.zh-TW.md) | 複製到手機後執行 `sh z01r-health-snapshot.sh 30` |
 
 ## 硬體支援

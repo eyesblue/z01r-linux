@@ -2,14 +2,14 @@
 
 [繁體中文](INSTALL.md) · [Project homepage](../README.md)
 
-This guide installs the 14-r47 test image on the internal storage of the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots from slot A. You need an unlocked bootloader, a USB data cable, and a computer with Android Platform-Tools.
+This guide installs the 14-r48 test image on the internal storage of the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots from slot A. You need an unlocked bootloader, a USB data cable, and a computer with Android Platform-Tools.
 
 > [!WARNING]
 > Installation erases all data on the phone's internal `userdata` partition. Back up your data first.
 
 ## 1. Download and verify the images
 
-Download [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r47/boot.img), [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r47/asus-z01r.img) and [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r47/SHA256SUMS) from the same release and place them in one directory. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Both image files must report `OK`.
+Download [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/boot.img), [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/asus-z01r.img) and [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/SHA256SUMS) from the same release and place them in one directory. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Both image files must report `OK`.
 
 ## 2. Flash with Fastboot
 
@@ -68,11 +68,13 @@ USB OTG, battery temperature protection and thermal limits have separate feature
 
 - Running `fastboot` on the handset reboots it into the bootloader. Run the flashing commands on the computer.
 - Computer-side `fastboot boot boot.img` loads the boot image for one session. Its root filesystem UUID still needs a matching image; after a normal reboot the phone selects its installed slot again.
-- **Future RTC updates.** 14-r47 comes with the RTC packages installed and enabled. When newer packages are released, connect to the network, run `sudo apk update` to refresh the index, then run `sudo apk upgrade`. All three RTC packages upgrade together from `@z01r`. [Z01R package index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+- **Future RTC updates.** 14-r48 comes with the RTC packages installed and enabled. When newer packages are released, connect to the network, run `sudo apk update` to refresh the index, then run `sudo apk upgrade`. All three RTC packages upgrade together from `@z01r`. [Z01R package index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 - The 14-r27 and 14-r27.1 public downloads use the earlier login password listed in their release notes. At the time, the eight-zero password on the homepage applied to a separate standard installer bundle. The 14-r27.2 image and guide both use `00000000`.
 - 14-r27 was booted and cold-booted from internal A. 14-r27.1 was tested from microSD for console, USB SSH, Fastboot entry and package index updates. 14-r27.2 has passed offline account, checksum, filesystem and boot-pairing checks; this image still awaits a new handset flash test. [Porting and verification](porting/README.md)
 
 - The 14-r27.3 images passed checksum and pairing checks. Offline RTC restoration and Wi-Fi NTP handoff were tested on the ZenFone 5Z.
+
+- 14-r48 has the same kernel and packages as 14-r47, except that the device package pins `postmarketos-ui-buffyboard-systemd` as a minimum version so mirror updates cannot break installs. It passed the same offline checks plus the version-pin check. The full image has not been flashed yet; device package 14-r48 was installed on the phone with `apk upgrade`.
 
 - 14-r47 was rebuilt from the published `@z01r` packages (kernel p61-r18, device 14-r47). It passed offline checks for image pairing, SHA-256, filesystems, the `user` / `00000000` login, package checksums against the public index and `@z01r` world tags. The full image has not been flashed to a handset yet; kernel p61-r18 itself was tested on the phone with PD 5V/3A charging.
 
