@@ -2,7 +2,7 @@
 
 [English](INSTALL.en.md) · [專案首頁](../README.zh-TW.md)
 
-本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r47 安裝至手機內部儲存空間，並由 A 槽啟動。
+本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r48 安裝至手機內部儲存空間，並由 A 槽啟動。
 
 > [!WARNING]
 > 安裝測試映像會清除手機內部 `userdata` 的所有資料。開始前請備份資料並確認 bootloader 已解鎖。
@@ -11,9 +11,9 @@
 
 下載同一個版本的三個檔案，並將它們存放在電腦上的同一個目錄。
 
-- [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r47/boot.img)
-- [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r47/asus-z01r.img)
-- [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r47/SHA256SUMS)
+- [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/boot.img)
+- [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/asus-z01r.img)
+- [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r48/SHA256SUMS)
 
 在該目錄執行適用於電腦作業系統的指令。兩個映像都應顯示 `OK`。
 
@@ -100,12 +100,13 @@ sudo qbootctl -n a
 
 - **從手機進入 Fastboot**。在手機 Console 輸入 `fastboot`，手機就會重開到 bootloader。若要求 sudo 密碼，輸入手機目前的密碼。接下來的 Fastboot 刷寫指令在電腦上執行。
 - **暫時試開**。電腦端的 `fastboot boot boot.img` 只載入一次開機映像。它仍需要能找到配對的根檔案系統，正常重開後會回到內部槽位上的系統。microSD 測試需要獨立配對的映像。
-- **日後更新 RTC 套件**。14-r47 預裝已啟用的 RTC 套件，安裝完成即可使用。未來有新版時，連上網路後先直接執行 `sudo apk update` 更新索引，再執行 `sudo apk upgrade`。三個 RTC 套件會一起從 `@z01r` 升級。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+- **日後更新 RTC 套件**。14-r48 預裝已啟用的 RTC 套件，安裝完成即可使用。未來有新版時，連上網路後先直接執行 `sudo apk update` 更新索引，再執行 `sudo apk upgrade`。三個 RTC 套件會一起從 `@z01r` 升級。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 
 ## 版本與驗證範圍
 
 | 版本 | 已完成的驗證 |
 | --- | --- |
+| 14-r48 | 與 14-r47 相同的核心與套件，僅裝置套件把 `postmarketos-ui-buffyboard-systemd` 改為最低版本相依，避免鏡像更新後無法安裝。驗證項目同 14-r47，並通過版本鎖定檢查；整套映像尚未實機刷寫，裝置套件 14-r48 已在手機上以 `apk upgrade` 安裝。 |
 | 14-r47 | 以公開 `@z01r` 套件重製（核心 p61-r18、裝置 14-r47）。離線核對映像配對、SHA-256、檔案系統、帳密 `user`／`00000000`、套件校驗值與公開索引一致、world 標記 `@z01r`；整套映像尚未實機刷寫。核心 p61-r18 已在手機上實測 PD 5V/3A 充電。 |
 | 14-r27.4 | 核對映像配對、SHA-256、套件索引及三個 RTC 套件的隔離升級模擬。 |
 | 14-r27.3 | 已核對映像配對及 SHA-256；ZenFone 5Z 實測 RTC 離線還原時間及 Wi‑Fi NTP 接手。 |

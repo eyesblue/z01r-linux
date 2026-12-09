@@ -2,7 +2,7 @@
 
 [English](BUILD.en.md) · [套件變更與相依](porting/PACKAGES.zh-TW.md) · [下載與刷機](INSTALL.md)
 
-本指南從 [`z01r/pmaports`](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) 分支建置 ASUS ZenFone 5Z（ZS620KL／Z01R）的最新版本。每次核心或裝置更新都會先提交到這個分支。目前分支編出的是核心 `p61-r18` 和裝置 `14-r47`。
+本指南從 [`z01r/pmaports`](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) 分支建置 ASUS ZenFone 5Z（ZS620KL／Z01R）的最新版本。每次核心或裝置更新都會先提交到這個分支。目前分支編出的是核心 `p61-r18` 和裝置 `14-r48`。
 
 GitHub 上的預製映像依這份流程製作，只有兩點不同：預製映像安裝的是 `@z01r` 已發布的同一批套件檔，不是本機重新編譯的版本；最後一次安裝後，`/etc/apk/world` 會再補上 `@z01r` 標記。自行建置時，帳號和密碼由你在 `pmb init`、`pmb install` 時自己設定；預製映像的 `user`／`00000000` 只適用於下載的映像。通用的 Nura／Alpine 套件來自持續更新的 edge 鏡像，不同時間建置的版本可能不同。
 
@@ -44,7 +44,7 @@ pmb build --lax firmware-asus-z01r z01r-server-recovery buffyboard postmarketos-
 先釘選 Z01R 套件版本，再把預設目標設為 Console，字型設為 12×24。
 
 ```sh
-extra='device-asus-z01r=14-r47,device-asus-z01r-board-profile=1-r4,linux-asus-z01r=7.4_rc1_git20261102_p61-r18,msm-firmware-loader=1.9.0-r2,postmarketos-mkinitfs=2.12.2-r1'
+extra='device-asus-z01r=14-r48,device-asus-z01r-board-profile=1-r4,linux-asus-z01r=7.4_rc1_git20261102_p61-r18,msm-firmware-loader=1.9.0-r2,postmarketos-mkinitfs=2.12.2-r1'
 pmb install --no-image --add "$extra"
 pmb chroot --rootfs -- systemctl --root=/ set-default multi-user.target
 pmb chroot --rootfs -- sh -c 'printf "%s\n" FONT=ter-v24n > /etc/vconsole.conf'
@@ -84,5 +84,22 @@ curl -fLSs https://raw.githubusercontent.com/eyesblue/z01r-linux/main/tools/z01r
 ```
 
 `boot.img` 和 `asus-z01r.img` 必須成對使用：開機映像記錄了這次匯出的 `/boot` 與 `/` 的 UUID。請依[安裝指南](INSTALL.md)一起刷寫，並用自己這次匯出的雜湊和 UUID 核對 A 槽。
+
+## 配方裡的版本鎖定
+
+Nura 和 Alpine 的滾動鏡像只保留每個套件最新的一版，套件重新編譯後，舊版就會消失。這時配方裡用 `=` 精確鎖定的相依（例如 `name=1.2-r3`）就找不到套件，映像建置和手機上的 `apk upgrade` 都會失敗。裝置 14-r46 的 `hexagonrpcd` 0.4.0-r3 就發生過，14-r47 又查到 `postmarketos-ui-buffyboard-systemd` 4-r0 有同樣問題。
+
+- 只有在 `@z01r` 發布了那一個確切套件檔時，才用 `=` 精確鎖定：核心、韌體、裝置套件、swclock，以及我們自己編的 mkinitfs、msm-firmware-loader、buffyboard。
+- 其他來自鏡像的套件一律用 `>=` 加上測試過的版本。
+
+修改配方後，用檢查腳本比對公開的 `@z01r` 索引。準備要發布的套件檔可以一起傳入，會當作已發布：
+
+```sh
+curl -fLSsO https://raw.githubusercontent.com/eyesblue/z01r-linux/main/tools/z01r-check-pins.sh
+sh z01r-check-pins.sh "$ports"
+# 發布前：sh z01r-check-pins.sh "$ports" 新套件目錄/*.apk
+```
+
+腳本會檢查所有 Z01R 配方，以及套件有發布在 `@z01r` 的配方；只要有 `=` 鎖定的套件不在 `@z01r` 裡就報錯。每次發布到 `@z01r`、每次建置預製映像，都會先跑這個檢查。
 
 舊版建置紀錄：[14-r27](BUILD-R27.md) · [14-r26](BUILD-R26.md)
