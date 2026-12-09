@@ -29,6 +29,8 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 
 Installing requires an unlocked bootloader, a USB data cable, and Android Fastboot. The installation erases all data on the phone's internal `userdata` partition. Back up your data before proceeding.
 
+**Entering Fastboot:** while the system is running, run `sudo systemctl reboot --reboot-argument=bootloader` in the phone Console or over SSH. When the phone is off, hold Power and Volume Up. Then run `fastboot devices -l` on the computer to check the connection.
+
 The first-login username is **`user`** and the initial password is **`00000000`** (eight zeros). Use `passwd` after signing in to change the password.
 
 ## Optional packages
