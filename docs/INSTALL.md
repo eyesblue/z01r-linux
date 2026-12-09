@@ -127,6 +127,7 @@ sudo qbootctl -n a
 
 | 版本 | 已完成的驗證 |
 | --- | --- |
+| 14-r49 | 與 14-r48 相同的核心，裝置套件新增 `reboot-bootloader` 與 `netdev` 群組的 NetworkManager polkit 規則（見[已知問題與解法](#已知問題與解法)）。離線核對項目同 14-r48，另確認映像內有這兩個檔案、預設帳號在 `netdev` 群組。2026-12-09 已在 ZenFone 5Z 內部 A 槽刷寫：經 USB SSH 以 `user`／`00000000` 登入，`boot_a` 讀回雜湊相符，UUID 與核心命令列一致，無失敗服務；SSH 登入的一般帳號 NetworkManager 權限為 `yes`，`nmcli` 不加 sudo 可掃描 Wi-Fi；一般帳號執行 `reboot-bootloader` 輸入密碼後進入 Fastboot，`fastboot reboot` 回到 A 槽，A 槽成功旗標保留。 |
 | 14-r48 | 與 14-r47 相同的核心與套件，僅裝置套件把 `postmarketos-ui-buffyboard-systemd` 改為最低版本相依，避免鏡像更新後無法安裝。驗證項目同 14-r47，並通過版本鎖定檢查。2026-12-09 已在 ZenFone 5Z 內部 A 槽刷寫：以 `user`／`00000000` 經 USB SSH 登入，`boot_a` 讀回雜湊相符、根與 `/boot` UUID 與核心命令列一致、無失敗服務，A 槽已標記成功。 |
 | 14-r47 | 以公開 `@z01r` 套件重製（核心 p61-r18、裝置 14-r47）。離線核對映像配對、SHA-256、檔案系統、帳密 `user`／`00000000`、套件校驗值與公開索引一致、world 標記 `@z01r`；整套映像尚未實機刷寫。核心 p61-r18 已在手機上實測 PD 5V/3A 充電。 |
 | 14-r27.4 | 核對映像配對、SHA-256、套件索引及三個 RTC 套件的隔離升級模擬。 |
