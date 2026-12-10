@@ -17,6 +17,37 @@ The port targets ZS620KL/Z01R. Each result below names the hardware or software 
 
 [OTG, connector and JEITA test record](porting/USB-POWER.md) · [CPU workload](BUILD-R26.md#2026-12-02-自建映像實機驗收)
 
+### Known kernel message: `dwc3 a600000.usb: remote wakeup not configured`
+
+From 14-r51 on, this line can appear in `dmesg` and `journalctl -p err` while the phone is connected to a computer over USB and the computer sleeps. It is logged at error level, but it does not indicate a fault and needs no action.
+
+**Where it comes from**
+- When the phone acts as a USB network adapter (ECM), the kernel's shared gadget network layer `drivers/usb/gadget/function/u_ether.c` can wake the host. Its source comment compares this to WOL (Wake-on-LAN).
+- A sleeping computer suspends the USB bus. After that, whenever the phone has a packet to send, u_ether calls `usb_gadget_wakeup()` and asks the DWC3 USB controller to signal a remote wakeup.
+- `dwc3_gadget_wakeup()` (`drivers/usb/dwc3/gadget.c`) first checks whether the host enabled remote wakeup. If it did not, DWC3 prints this line and does not wake the host.
+
+**When it appears** (all three conditions at once)
+1. The phone is connected to a computer in USB device mode.
+2. The computer is asleep and has suspended the USB bus.
+3. The phone has a packet to send on the USB network interface `usb0`. Examples are avahi mDNS announcements or replies, systemd-resolved LLMNR, IPv6 neighbour discovery and DHCP replies.
+
+After the first failed wakeup the network queue stays stopped until the computer wakes on its own, so it usually appears once or twice per sleep. It does not appear without USB, while the computer is awake, or on a charger.
+
+**What remote wakeup is for**
+- Remote wakeup lets a USB device wake a sleeping host when it has data. The host decides based on `bmAttributes` in the USB configuration descriptor:
+  - `0x80` does not offer remote wakeup. This is the configfs and upstream postmarketOS default.
+  - `0xa0` offers it, and the host enables it with the standard `SET_FEATURE(DEVICE_REMOTE_WAKEUP)` before sleeping.
+- DWC3 prints the message to tell developers that a function driver asked for a wakeup the host had not enabled.
+
+**What this port chose**
+- Up to 14-r50, Z01R set `bmAttributes` to `0xa0` to silence this message. The cost was that every background packet from the phone woke the computer. In a test on 2026-12-10, a sleeping Mac was woken about 150 times in 3.5 hours and could not stay asleep. This also made the phone's USB network reconnect repeatedly, and the USB serial getty restarted 156 times.
+- 14-r51 returns to `0x80` (`postmarketos-initramfs-z01r` 3.12.5.1-r5 and `device-asus-z01r` 14-r51), the same as upstream. The phone no longer wakes the computer, packets wait until the computer wakes, and USB SSH and charging are unaffected.
+
+**Why the message is not removed**
+- Removing the message without waking the computer would need a change to upstream u_ether or DWC3, so that they skip the wakeup request when the host has not enabled it. That would carry a kernel divergence for one harmless log line and add work to every upstream sync.
+- Going back to `0xa0` hides the message but keeps the computer awake, which matters much more than one log line.
+- If upstream changes this behaviour, the message will go away with a kernel update.
+
 ## Display, storage, communications and peripherals
 
 | Function | Verified on the handset | Additional coverage |

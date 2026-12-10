@@ -11,7 +11,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 | [`device-asus-z01r-sensors` 1-r5][sensors] | FastRPC 和核心 IIO 可載入時，動作感測仍需要 SSC 設定及樣本就緒。沿用 hexagonrpcd、libssc 和 iio-sensor-proxy，備妥原廠設定並等候樣本。另提供光學 raw 讀取工具。 |
 | [`firmware-asus-z01r` 5-r4][firmware] | 原配方依賴私人 OEM 韌體封存。改用 Linux firmware 提供通用韌體，在手機依原廠分割區產生 WLAN 校正資料，並用 mkinitfs 清單選入 Adreno 早期韌體。 |
 | [`ath10k-bdencoder` 0_git20261112-r0][encoder] | 封裝既有 Qualcomm 轉檔工具。board-2.bin 使用通用格式，但內部校正資料來自本機。 |
-| [`postmarketos-initramfs-z01r` 3.12.5.1-r4][initfs] | 較新的上游套件曾取代本地版本。具名 fork 由裝置包明確依賴，保留 Nura 流程並修正 loop 等待、UUID、清理和 ext4 擴容。 |
+| [`postmarketos-initramfs-z01r` 3.12.5.1-r5][initfs] | 較新的上游套件曾取代本地版本。具名 fork 由裝置包明確依賴，保留 Nura 流程並修正 loop 等待、UUID、清理和 ext4 擴容。 |
 | [`z01r-server-recovery` 2-r3][recovery] | 沿用 BusyBox watchdog 與 init 服務。裝置守門確認 watchdog 類型後才交給 daemon。 |
 | [`buffybox` 3.6.0-r1][buffy] | udev monitor 建立後未啟用接收。補 `udev_monitor_enable_receiving()`，讓 BuffyBoard 子套件可於重插後打開新輸入節點。 |
 | [`msm-firmware-loader` 1.9.0-r2][loader]（到 14-r49 為止） | 嘗試掛載 tmpfs 時掛載點尚未建立。沿用 Barnabás Czémán 先建立目錄的修正。14-r50 起改用已包含此修正的官方 1.10.0-r1。 |
@@ -59,6 +59,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 - `device-asus-z01r` 14-r48（2026-12-09，`@z01r` 與預製映像 14-r48）：`postmarketos-ui-buffyboard-systemd` 仍精確釘選 Nura 鏡像的 `4-r0`，和 hexagonrpcd 是同一種風險，現改為 `>=4-r0`。新增 [`tools/z01r-check-pins.sh`](../../tools/z01r-check-pins.sh)，檢查每個精確釘選都指向 `@z01r` 已發布的套件，每次發布與建置映像前都會先執行。
 - `device-asus-z01r` 14-r49（2026-12-09，`@z01r` 與預製映像 14-r49）：把 14-r27.1 只放在映像裡、或從來沒有的兩項設定放進套件。`device-asus-z01r-systemd` 安裝 `/usr/bin/reboot-bootloader`，重開進 Fastboot（一般使用者經 sudo）；14-r48 上輸入 `fastboot` 會顯示 `ash: line 0: fastboot: not found`，舊名稱也和 android-tools 的電腦端工具同名。`device-asus-z01r` 安裝 polkit 規則，讓 `netdev` 群組從任何登入都能管理 NetworkManager；原本 SSH 或 USB 串列登入沒有座位，nmtui 會因 `Not authorized to control networking.` 而連不上。[已知問題與解法](../INSTALL.md#已知問題與解法)
 - `device-asus-z01r` 14-r50（2026-12-10，`@z01r` 與預製映像 14-r50）：不再使用自己的 msm-firmware-loader 分支版。官方 1.10.0 已在掛載 tmpfs 前先建立 `/run/msm-firmware-loader`，這是 1.9.0-r2 分支版唯一的修改；另外會替裝置樹每個 `firmware-name` 前綴都建立連結，舊版只取第一個。Z01R 第一個值是沒有目錄的 `asus-zs620kl`，所以 1.9.0 只做出無用的 `target/target` 連結，`z01r-board-data` 得自己補建 `qcom/sdm845/asus-zs620kl`；1.10.0 會自己建立，`z01r-board-data` 看到已存在就略過。`device-asus-z01r-systemd` 改為相依 postmarketOS 套件庫的 `msm-firmware-loader>=1.10.0-r1`，1.9.0-r2 仍留在 `@z01r` 供退回。實機上 adsp、cdsp、slpi 與數據機都啟動，Wi-Fi 板級資料與原廠 MAC 正常，加速度計可用，沒有失敗的服務。
+- `device-asus-z01r` 14-r51 與 `postmarketos-initramfs-z01r` 3.12.5.1-r5（2026-12-10，`@z01r` 與預製映像 14-r51）：USB gadget 的 `bmAttributes` 改回 configfs 與官方預設的 `0x80`。2026-11-24 稽核警告時，initramfs 和 `z01r-usb-gadget` 都改成 `0xa0`（宣告遠端喚醒），用來消除 DWC3 的 `remote wakeup not configured`。結果 u_ether 會為手機送出的每個封包叫醒睡眠中的主機：一台睡眠的 Mac 在 3.5 小時內被叫醒約 150 次，每次喚醒都讓 USB 網路重新連線、ACM getty 重啟（共 156 次）。改回 `0x80` 後，主機睡眠時可能出現該錯誤，封包等主機醒來再送。[說明](../HARDWARE.md#已知核心訊息dwc3-a600000usb-remote-wakeup-not-configured)
 [ports]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b
 [device]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r
 [profile]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r-board-profile
