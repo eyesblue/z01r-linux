@@ -2,14 +2,14 @@
 
 [繁體中文](INSTALL.md) · [Project homepage](../README.md)
 
-This guide installs the 14-r49 test image on the internal storage of the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots from slot A. You need an unlocked bootloader, a USB data cable, and a computer with Android Platform-Tools.
+This guide installs the 14-r50 test image on the internal storage of the ASUS ZenFone 5Z (ZS620KL/Z01R). It boots from slot A. You need an unlocked bootloader, a USB data cable, and a computer with Android Platform-Tools.
 
 > [!WARNING]
 > Installation erases all data on the phone's internal `userdata` partition. Back up your data first.
 
 ## 1. Download and verify the images
 
-Download [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r49/boot.img), [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r49/asus-z01r.img) and [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r49/SHA256SUMS) from the same release and place them in one directory. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Both image files must report `OK`.
+Download [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r50/boot.img), [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r50/asus-z01r.img) and [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r50/SHA256SUMS) from the same release and place them in one directory. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Both image files must report `OK`.
 
 ## 2. Flash with Fastboot
 
@@ -50,7 +50,7 @@ systemctl is-active multi-user.target
 sudo head -c 33882112 /dev/disk/by-partlabel/boot_a | sha256sum
 ```
 
-Check the serial, `androidboot.slot_suffix=_a`, current and active slot A, and an active `multi-user.target`. `/` should be the ext4 loop `p2` with UUID `b2f546a5-dfc0-4a84-9e6a-5fd730c761a2`; `/boot` should be ext2 loop `p1` with UUID `6b23ad3a-1470-48df-afb3-8fa3734ac2e7`. Both should be on the same loop device backed by internal `userdata`; `sudo losetup -l` shows the backing device. The last command must match the `boot.img` line in the downloaded checksum manifest.
+Check the serial, `androidboot.slot_suffix=_a`, current and active slot A, and an active `multi-user.target`. `/` should be the ext4 loop `p2` with UUID `c6fd223e-de4b-46b5-a249-028d34390e0e`; `/boot` should be ext2 loop `p1` with UUID `8d392113-6954-4825-ae6e-52e8cd844033`. Both should be on the same loop device backed by internal `userdata`; `sudo losetup -l` shows the backing device. The last command must match the `boot.img` line in the downloaded checksum manifest.
 
 If every check passes and `sudo qbootctl -n a` says A is not marked successful, run:
 
@@ -77,13 +77,14 @@ USB OTG, battery temperature protection and thermal limits have separate feature
 - To enter Fastboot from the running system, run `reboot-bootloader` in the phone Console or over SSH; a regular user goes through sudo and is asked for the phone password. Images up to 14-r48 lack this command: use `sudo systemctl reboot --reboot-argument=bootloader`. When the phone is off, hold Power and Volume Up instead. Run the flashing commands on the computer.
 - **Wi-Fi.** Run `nmtui`; sudo is not needed. From 14-r49 the `netdev` group, which the default account is in, can manage networking from the phone Console, SSH or the USB serial console. For a static IP, set IPv4 to Manual in nmtui; adding an address while leaving it on Automatic also keeps a DHCP address.
 - Computer-side `fastboot boot boot.img` loads the boot image for one session. Its root filesystem UUID still needs a matching image; after a normal reboot the phone selects its installed slot again.
-- **Future RTC updates.** 14-r49 comes with the RTC packages installed and enabled. When newer packages are released, connect to the network, run `sudo apk update` to refresh the index, then run `sudo apk upgrade`. All three RTC packages upgrade together from `@z01r`. [Z01R package index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+- **Future RTC updates.** 14-r50 comes with the RTC packages installed and enabled. When newer packages are released, connect to the network, run `sudo apk update` to refresh the index, then run `sudo apk upgrade`. All three RTC packages upgrade together from `@z01r`. [Z01R package index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 - The 14-r27 and 14-r27.1 public downloads use the earlier login password listed in their release notes. At the time, the eight-zero password on the homepage applied to a separate standard installer bundle. The 14-r27.2 image and guide both use `00000000`.
 - 14-r27 was booted and cold-booted from internal A. 14-r27.1 was tested from microSD for console, USB SSH, Fastboot entry and package index updates. 14-r27.2 has passed offline account, checksum, filesystem and boot-pairing checks; this image still awaits a new handset flash test. [Porting and verification](porting/README.md)
 
 - The 14-r27.3 images passed checksum and pairing checks. Offline RTC restoration and Wi-Fi NTP handoff were tested on the ZenFone 5Z.
 
 - 14-r49 has the same kernel as 14-r48; the device package adds `reboot-bootloader` and a NetworkManager polkit rule for the `netdev` group (see [Known problems and fixes](#known-problems-and-fixes)). It passed the 14-r48 offline checks plus checks for both files and the default account in `netdev`. On 2026-12-09 it was flashed to internal slot A of a ZenFone 5Z: USB SSH login with `user` / `00000000`, matching `boot_a` hash, UUIDs matching the kernel command line, no failed units. Over SSH the regular user had NetworkManager permissions `yes` and could scan Wi-Fi with `nmcli` without sudo; `reboot-bootloader` as the regular user asked for the password and entered Fastboot, `fastboot reboot` returned to slot A, and slot A stayed marked successful.
+- 14-r50 has the same kernel as 14-r49; the device package uses the upstream `msm-firmware-loader` 1.10.0-r1 instead of the 1.9.0-r2 fork (upstream already creates `/run/msm-firmware-loader` before mounting it and now creates the `qcom/sdm845/asus-zs620kl` firmware path itself). It passed the 14-r49 offline checks plus a check that the image has upstream 1.10.0-r1 and that the other 17 `@z01r` packages match the published index. On 2026-12-10 a phone running 14-r49 was upgraded to 14-r50 from `@z01r` and rebooted: adsp, cdsp, slpi and the modem came up, Wi-Fi board data and the factory MAC were staged, the accelerometer was present, no unit failed, and slot A stayed marked successful. The image itself has not been flashed yet.
 
 - 14-r48 has the same kernel and packages as 14-r47, except that the device package pins `postmarketos-ui-buffyboard-systemd` as a minimum version so mirror updates cannot break installs. It passed the same offline checks plus the version-pin check. On 2026-12-09 it was flashed to internal slot A of a ZenFone 5Z: USB SSH login with `user` / `00000000` worked, the `boot_a` read-back hash matched, the root and `/boot` UUIDs matched the kernel command line, no units failed, and slot A was marked successful.
 

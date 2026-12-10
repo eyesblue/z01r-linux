@@ -2,7 +2,7 @@
 
 [繁體中文](BUILD.md) · [Package changes](porting/PACKAGES.md) · [Installation](INSTALL.en.md)
 
-This guide builds the latest release from the [`z01r/pmaports`](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) branch for the ASUS ZenFone 5Z (ZS620KL/Z01R). Every kernel or device update is committed to this branch first. Currently the branch builds kernel `p61-r18` and device `14-r49`.
+This guide builds the latest release from the [`z01r/pmaports`](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) branch for the ASUS ZenFone 5Z (ZS620KL/Z01R). Every kernel or device update is committed to this branch first. Currently the branch builds kernel `p61-r18` and device `14-r50`.
 
 The prebuilt release images follow these steps, with two differences: they install the exact packages published in `@z01r` instead of local rebuilds, and their `/etc/apk/world` is tagged with `@z01r` after the final install. A self-built image uses the account and password you choose during `pmb init` and `pmb install`; the prebuilt `user` / `00000000` login applies only to the downloaded images. Generic Nura/Alpine packages come from the rolling edge mirrors, so their versions can differ between builds.
 
@@ -29,11 +29,11 @@ In `pmb init`, select edge, `asus`/`z01r`, Console and systemd, and set your own
 
 ## Build the packages
 
-Before building mkinitfs, place `postmarketos-mkinitfs-2.12.2.tar.gz` and `mkinitfs-vendor-2.12.2.tar.gz` in `main/postmarketos-mkinitfs/` and check them against the SHA-512 values in its `APKBUILD`. The Nura mirror carries newer mkinitfs and msm-firmware-loader versions, so these two need `--force`.
+Before building mkinitfs, place `postmarketos-mkinitfs-2.12.2.tar.gz` and `mkinitfs-vendor-2.12.2.tar.gz` in `main/postmarketos-mkinitfs/` and check them against the SHA-512 values in its `APKBUILD`. The Nura mirror carries a newer mkinitfs, so it needs `--force`. From 14-r50 msm-firmware-loader is the upstream 1.10.0-r1 package from the mirror and is not built.
 
 ```sh
 pmb build linux-asus-z01r
-pmb build --force postmarketos-mkinitfs msm-firmware-loader
+pmb build --force postmarketos-mkinitfs
 pmb build --lax firmware-asus-z01r z01r-server-recovery buffyboard postmarketos-ui-buffyboard \
   swclock-offset postmarketos-initramfs-z01r device-asus-z01r \
   device-asus-z01r-board-profile device-asus-z01r-sensors
@@ -44,7 +44,7 @@ pmb build --lax firmware-asus-z01r z01r-server-recovery buffyboard postmarketos-
 Pin the Z01R packages, then set Console as the default target with a 12×24 font.
 
 ```sh
-extra='device-asus-z01r=14-r49,device-asus-z01r-board-profile=1-r4,linux-asus-z01r=7.4_rc1_git20261102_p61-r18,msm-firmware-loader=1.9.0-r2,postmarketos-mkinitfs=2.12.2-r1'
+extra='device-asus-z01r=14-r50,device-asus-z01r-board-profile=1-r4,linux-asus-z01r=7.4_rc1_git20261102_p61-r18,msm-firmware-loader=1.10.0-r1,postmarketos-mkinitfs=2.12.2-r1'
 pmb install --no-image --add "$extra"
 pmb chroot --rootfs -- systemctl --root=/ set-default multi-user.target
 pmb chroot --rootfs -- sh -c 'printf "%s\n" FONT=ter-v24n > /etc/vconsole.conf'
@@ -89,7 +89,7 @@ curl -fLSs https://raw.githubusercontent.com/eyesblue/z01r-linux/main/tools/z01r
 
 The rolling Nura and Alpine mirrors keep only the newest build of each package. When a mirror package is rebuilt, the old version disappears. An exact pin on it (`name=1.2-r3`) then makes image builds and `apk upgrade` on phones fail. This happened with `hexagonrpcd` 0.4.0-r3 in device 14-r46 and was found again for `postmarketos-ui-buffyboard-systemd` 4-r0 in 14-r47.
 
-- Pin exactly (`=`) only packages whose exact files are published in `@z01r`: the kernel, firmware, device packages, swclock, our mkinitfs, msm-firmware-loader and buffyboard builds.
+- Pin exactly (`=`) only packages whose exact files are published in `@z01r`: the kernel, firmware, device packages, swclock, our mkinitfs and buffyboard builds.
 - Pin every other package with a minimum version (`>=`), using the version you tested.
 
 When you change a recipe, check the pins against the published `@z01r` index. Pass the package files you are about to publish so they count as published:
