@@ -894,11 +894,6 @@ setup_usb_network_configfs() {
 	# Create configuration instance for the gadget
 	mkdir $CONFIGFS/g1/configs/c.1 \
 		|| echo "  Couldn't create $CONFIGFS/g1/configs/c.1"
-	if [ "$deviceinfo_codename" = "asus-z01r" ]; then
-		# Keep the remote wakeup capability through the root handoff.
-		echo 0xa0 > "$CONFIGFS/g1/configs/c.1/bmAttributes" \
-			|| echo "  Couldn't advertise USB remote wakeup"
-	fi
 	mkdir $CONFIGFS/g1/configs/c.1/strings/0x409 \
 		|| echo "  Couldn't create $CONFIGFS/g1/configs/c.1/strings/0x409"
 	echo "USB network" > $CONFIGFS/g1/configs/c.1/strings/0x409/configuration \

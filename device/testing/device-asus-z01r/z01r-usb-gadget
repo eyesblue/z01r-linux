@@ -56,7 +56,7 @@ start() {
 	if ! { [ -n "$(cat "$gadget/UDC" 2>/dev/null)" ] &&
 		[ -L "$gadget/configs/c.1/$network_function" ] &&
 		[ -L "$gadget/configs/c.1/acm.GS0" ] &&
-		[ "$(cat "$gadget/configs/c.1/bmAttributes")" = "0xa0" ] &&
+		[ "$(cat "$gadget/configs/c.1/bmAttributes")" = "0x80" ] &&
 		[ "$(tr -d '\000\n' < "$gadget/functions/$network_function/host_addr")" = "$host_addr" ] &&
 		[ "$(tr -d '\000\n' < "$gadget/functions/$network_function/dev_addr")" = "$dev_addr" ]; }; then
 		if [ -n "$(cat "$gadget/UDC" 2>/dev/null)" ]; then
@@ -86,8 +86,10 @@ start() {
 		printf 'ASUS\n' > "$gadget/strings/0x409/manufacturer" || return 1
 		printf 'ASUS ZenFone 5Z\n' > "$gadget/strings/0x409/product" || return 1
 		printf '%s network and serial console\n' "$label" > "$gadget/configs/c.1/strings/0x409/configuration" || return 1
-		# Advertise remote wakeup so the host can arm it after enumeration.
-		printf '0xa0\n' > "$gadget/configs/c.1/bmAttributes" || return 1
+		# Do not advertise remote wakeup (configfs default). With 0xa0 the
+		# host arms it, and every packet sent while the host sleeps wakes it.
+		# The cost is a harmless "remote wakeup not configured" kernel error.
+		printf '0x80\n' > "$gadget/configs/c.1/bmAttributes" || return 1
 		[ -L "$gadget/configs/c.1/$network_function" ] || \
 			ln -s "$gadget/functions/$network_function" "$gadget/configs/c.1/" || return 1
 		[ -L "$gadget/configs/c.1/acm.GS0" ] || \

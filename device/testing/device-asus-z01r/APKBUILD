@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=50
+pkgrel=51
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -205,7 +205,7 @@ systemd() {
 		linux-asus-z01r=7.4_rc1_git20261102_p61-r18
 		msm-firmware-loader>=1.10.0-r1
 		msm-firmware-loader-systemd>=1.10.0-r1
-		postmarketos-initramfs-z01r=3.12.5.1-r4
+		postmarketos-initramfs-z01r=3.12.5.1-r5
 		postmarketos-mkinitfs=2.12.2-r1
 		postmarketos-ui-buffyboard-systemd>=4-r0
 		buffyboard=3.6.0-r1
@@ -257,7 +257,7 @@ f4fe51a00c56c30ad2b2a3234f26b4d8ca43e2283967d287e4666956cc945795f3269f6865d2c9e2
 6a1bf2a1c5357c2b18dde17c70504b44028ef7b1931566a4a16056d16d9fdc28256403e726a16a6c57c04b79ea4e197ad3bdb43db488a5b25c70285757e99178  z01r-persistent-time.initd
 42ed84b7c1026e91883005905c308ed882c0cfe516fb10823215d234786801262662d1f78c52b591ded9e53c24605ca42775fb132d9e17264e83b516d2aeb7f1  z01r-persistent-time
 65ea8b6d0c9629665e9ba517dbaca60763152a3a0aa8c78215ad46a3a1d002e3f54fc9838dd80be5e9408512db4d17827d42d499cb23187479d5e2d4b0e99586  z01r-usb-gadget.initd
-1c59a98adea0daadd87ee7908368a6867a150803c8b16c5f22358235283bd1a67e1f5be88bb6eeee11031e67cb5a312e00571c68a1101ecd76d9723b9cc8c08a  z01r-usb-gadget
+22d1bde748940b9d9eb73db2fbe6b42ec74ca91fdc07ed9398369af002733757423faa5f56deaf5e873440157ccda14cb4732779e03c167a5666faca58ba979b  z01r-usb-gadget
 533d55c99c662fd394e0b263a75fce23cec2611ebac22f94bc6d3ff06902ee93c2d1ef3ccf74e0c61b334340bbb77e4ea64be897001483cf0ba4ce2adc3cf246  z01r-usb-gadget.service
 775bb60b6c199d1c7f32ee30833d70ce41b5868eb25ed0db3ee06337d015824f68be49cf9eac253fb9a3999372a2f13a5a168390d476bd6790d08da296d6ad9d  20-z01r-getty.conf
 d7700b9683671860c7140cccd32eadde8cd382b17b1f81ca408053f1c45fc598a9f7d0574fa4b5ed3565bc262b6cbd24d4f281d88fdcd36a2642e629934b81c6  20-z01r-acm.conf
