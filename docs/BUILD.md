@@ -2,7 +2,7 @@
 
 [English](BUILD.en.md) · [套件變更與相依](porting/PACKAGES.zh-TW.md) · [下載與刷機](INSTALL.md)
 
-本指南從 [`z01r/pmaports`](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) 分支建置 ASUS ZenFone 5Z（ZS620KL／Z01R）的最新版本。每次核心或裝置更新都會先提交到這個分支。目前分支編出的是核心 `p61-r18` 和裝置 `14-r49`。
+本指南從 [`z01r/pmaports`](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) 分支建置 ASUS ZenFone 5Z（ZS620KL／Z01R）的最新版本。每次核心或裝置更新都會先提交到這個分支。目前分支編出的是核心 `p61-r18` 和裝置 `14-r50`。
 
 GitHub 上的預製映像依這份流程製作，只有兩點不同：預製映像安裝的是 `@z01r` 已發布的同一批套件檔，不是本機重新編譯的版本；最後一次安裝後，`/etc/apk/world` 會再補上 `@z01r` 標記。自行建置時，帳號和密碼由你在 `pmb init`、`pmb install` 時自己設定；預製映像的 `user`／`00000000` 只適用於下載的映像。通用的 Nura／Alpine 套件來自持續更新的 edge 鏡像，不同時間建置的版本可能不同。
 
@@ -29,11 +29,11 @@ pmb init
 
 ## 建置套件
 
-建置 mkinitfs 前，將 `postmarketos-mkinitfs-2.12.2.tar.gz` 和 `mkinitfs-vendor-2.12.2.tar.gz` 放進 `main/postmarketos-mkinitfs/`，並核對 `APKBUILD` 裡的 SHA-512。Nura 鏡像上的 mkinitfs 和 msm-firmware-loader 版本較新，所以這兩個要加 `--force`。
+建置 mkinitfs 前，將 `postmarketos-mkinitfs-2.12.2.tar.gz` 和 `mkinitfs-vendor-2.12.2.tar.gz` 放進 `main/postmarketos-mkinitfs/`，並核對 `APKBUILD` 裡的 SHA-512。Nura 鏡像上的 mkinitfs 版本較新，所以要加 `--force`。從 14-r50 起，msm-firmware-loader 直接用鏡像上的官方 1.10.0-r1，不再自己編。
 
 ```sh
 pmb build linux-asus-z01r
-pmb build --force postmarketos-mkinitfs msm-firmware-loader
+pmb build --force postmarketos-mkinitfs
 pmb build --lax firmware-asus-z01r z01r-server-recovery buffyboard postmarketos-ui-buffyboard \
   swclock-offset postmarketos-initramfs-z01r device-asus-z01r \
   device-asus-z01r-board-profile device-asus-z01r-sensors
@@ -44,7 +44,7 @@ pmb build --lax firmware-asus-z01r z01r-server-recovery buffyboard postmarketos-
 先釘選 Z01R 套件版本，再把預設目標設為 Console，字型設為 12×24。
 
 ```sh
-extra='device-asus-z01r=14-r49,device-asus-z01r-board-profile=1-r4,linux-asus-z01r=7.4_rc1_git20261102_p61-r18,msm-firmware-loader=1.9.0-r2,postmarketos-mkinitfs=2.12.2-r1'
+extra='device-asus-z01r=14-r50,device-asus-z01r-board-profile=1-r4,linux-asus-z01r=7.4_rc1_git20261102_p61-r18,msm-firmware-loader=1.10.0-r1,postmarketos-mkinitfs=2.12.2-r1'
 pmb install --no-image --add "$extra"
 pmb chroot --rootfs -- systemctl --root=/ set-default multi-user.target
 pmb chroot --rootfs -- sh -c 'printf "%s\n" FONT=ter-v24n > /etc/vconsole.conf'
@@ -89,7 +89,7 @@ curl -fLSs https://raw.githubusercontent.com/eyesblue/z01r-linux/main/tools/z01r
 
 Nura 和 Alpine 的滾動鏡像只保留每個套件最新的一版，套件重新編譯後，舊版就會消失。這時配方裡用 `=` 精確鎖定的相依（例如 `name=1.2-r3`）就找不到套件，映像建置和手機上的 `apk upgrade` 都會失敗。裝置 14-r46 的 `hexagonrpcd` 0.4.0-r3 就發生過，14-r47 又查到 `postmarketos-ui-buffyboard-systemd` 4-r0 有同樣問題。
 
-- 只有在 `@z01r` 發布了那一個確切套件檔時，才用 `=` 精確鎖定：核心、韌體、裝置套件、swclock，以及我們自己編的 mkinitfs、msm-firmware-loader、buffyboard。
+- 只有在 `@z01r` 發布了那一個確切套件檔時，才用 `=` 精確鎖定：核心、韌體、裝置套件、swclock，以及我們自己編的 mkinitfs、buffyboard。
 - 其他來自鏡像的套件一律用 `>=` 加上測試過的版本。
 
 修改配方後，用檢查腳本比對公開的 `@z01r` 索引。準備要發布的套件檔可以一起傳入，會當作已發布：

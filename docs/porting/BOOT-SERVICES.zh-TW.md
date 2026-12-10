@@ -19,7 +19,7 @@
 
 - **時間回到 1970**。live DT 有 `allow-set-time`，PM8998 寫入仍被 SPMI 韌體存取規則拒絕。保留持久時間工具，早期 cleanup 等 RTC 初始化後還原先前可信值，再交給連網校時。實機離線重開時間可還原，raw RTC 仍是 1970。通用 swclock-offset 在 RTC 歸零、資料損毀和可信時間案例未達標。[裝置套件][device] · [相依比較](PACKAGES.zh-TW.md#曾比對的-nuraqualcomm-共用套件)
 - **開機時重複還原時間**。`swclock-offset-boot.service` 是放在 `sysinit.target.wants` 的 oneshot 單元，但沒有設 `RemainAfterExit`。執行完會回到 inactive，之後拉進 `sysinit.target` 的 transaction（例如 udev 啟動的 `systemd-backlight@`）會讓它再跑兩到三次，systemd-resolved 因此記錄 `Clock change detected`。`swclock-offset 0.3.0-r2` 加上 `RemainAfterExit=yes`，實機只在 6.06 秒執行一次，也沒有時間變更訊息。用 `sudo apk update && sudo apk upgrade` 更新。[配方](https://github.com/eyesblue/z01r-linux/tree/z01r/swclock-offset-r2/main/swclock-offset)
-- **早期韌體 tmpfs 掛載失敗**。`/run/msm-firmware-loader` 尚未建立就 mount。沿用先建立目錄的上游方案，保留原 firmware loader。r8 開機路徑完成驗證。[loader 補丁][loader]
+- **早期韌體 tmpfs 掛載失敗**。`/run/msm-firmware-loader` 尚未建立就 mount。沿用先建立目錄的上游方案，保留原 firmware loader。r8 開機路徑完成驗證。14-r50 起改用已包含此修正的官方 msm-firmware-loader 1.10.0-r1。[loader 補丁][loader]
 - **OpenRC swap 提供者重複**。實體 swap 和 zram 都宣告虛擬 `swap`。透過既有 `rc.conf.d` 的設定移除 zram 的重複宣告，保留 zram 服務。r8 核對 OpenRC 依賴快取。[裝置套件][device]
 - **systemd 的 BPF 檔案系統限制失敗**。p61-r4 已有 BPF 與 BPF LSM，卻缺 vmlinux BTF。p61-r5 參照 Nura SDM845 的 DWARF5/pahole 方案為核心與模組產生 BTF。讀回 1,175 個含 BTF 模組，限制測試允許 ext4、拒絕 tmpfs。[核心實測](../RELEASE.md#驗收證據)
 
