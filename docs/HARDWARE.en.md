@@ -19,7 +19,7 @@ The port targets ZS620KL/Z01R. Each result below names the hardware or software 
 
 ### Known kernel message: `dwc3 a600000.usb: remote wakeup not configured`
 
-From 14-r51 on, this line can appear in `dmesg` and `journalctl -p err` while the phone is connected to a computer over USB and the computer sleeps. It is logged at error level, but it does not indicate a fault and needs no action.
+From 14-r51 on, this line can appear in `dmesg` and `journalctl -p err` while the phone is connected to a computer over USB and the computer sleeps. It is logged at error level and is harmless in itself. If it keeps appearing while the computer is awake, the USB link is stuck in suspend and USB networking is down; see "Known problem in 14-r51" below.
 
 **Where it comes from**
 - When the phone acts as a USB network adapter (ECM), the kernel's shared gadget network layer `drivers/usb/gadget/function/u_ether.c` can wake the host. Its source comment compares this to WOL (Wake-on-LAN).
@@ -31,7 +31,7 @@ From 14-r51 on, this line can appear in `dmesg` and `journalctl -p err` while th
 2. The computer is asleep and has suspended the USB bus.
 3. The phone has a packet to send on the USB network interface `usb0`. Examples are avahi mDNS announcements or replies, systemd-resolved LLMNR, IPv6 neighbour discovery and DHCP replies.
 
-After the first failed wakeup the network queue stays stopped until the computer wakes on its own, so it usually appears once or twice per sleep. It does not appear without USB, while the computer is awake, or on a charger.
+Until the USB port is resumed, the phone retries every time it has a packet to send, so the line keeps appearing: overnight on 2026-12-10/11 it was logged about every 20 seconds, 1148 times (see "Known problem in 14-r51" below). It does not appear without USB or on a charger.
 
 **What remote wakeup is for**
 - Remote wakeup lets a USB device wake a sleeping host when it has data. The host decides based on `bmAttributes` in the USB configuration descriptor:
@@ -39,13 +39,48 @@ After the first failed wakeup the network queue stays stopped until the computer
   - `0xa0` offers it, and the host enables it with the standard `SET_FEATURE(DEVICE_REMOTE_WAKEUP)` before sleeping.
 - DWC3 prints the message to tell developers that a function driver asked for a wakeup the host had not enabled.
 
-**What this port chose**
-- Up to 14-r50, Z01R set `bmAttributes` to `0xa0` to silence this message. The cost was that every background packet from the phone woke the computer. In a test on 2026-12-10, a sleeping Mac was woken about 150 times in 3.5 hours and could not stay asleep. This also made the phone's USB network reconnect repeatedly, and the USB serial getty restarted 156 times.
-- 14-r51 returns to `0x80` (`postmarketos-initramfs-z01r` 3.12.5.1-r5 and `device-asus-z01r` 14-r51), the same as upstream. The phone no longer wakes the computer, packets wait until the computer wakes, and USB SSH and charging are unaffected.
+**What this port chose: both settings have a cost**
+
+| Setting | Benefit | Cost |
+| --- | --- | --- |
+| `0xa0` (up to 14-r50) | After the computer sleeps, the phone wakes it as soon as it has a packet, so USB networking and the USB serial console keep working. | Every background packet from the phone wakes the computer. On 2026-12-10 a sleeping Mac was woken about 150 times in 3.5 hours; the USB network reconnected repeatedly and the USB serial getty restarted 156 times. |
+| `0x80` (14-r51, upstream default) | The phone does not wake the computer. Overnight, the Mac logged 0 wakes from a USB device (`USB2_wake`). | After the computer has slept, USB networking and the USB serial console do not come back on their own (see the next section). The kernel also keeps logging this message. |
+
+When `0xa0` was introduced on 2026-11-24, the stated goal was to silence this message. In practice it also kept USB networking alive through host sleep: the p61 test was still reachable over USB SSH after about four hours. 14-r51 returned to `0x80` without weighing this; the overnight test found it.
+
+### Known problem in 14-r51: USB networking does not recover after the computer sleeps
+
+**Symptoms**
+- With the phone connected to a Mac over USB, after the Mac has slept once, the Mac's interface to the phone (for example `en40`) shows `status: inactive` with no IP, and `ssh user@172.16.42.1` times out. It stays that way after the Mac wakes and is in use.
+- The USB serial console `/dev/cu.usbmodem…` uses the same USB link and is also unreachable.
+- The phone looks fine: `usb0` is UP with carrier 1 and the UDC state is `configured`, but the kernel logs `remote wakeup not configured` about every 20 seconds.
+- Test on 2026-12-10/11: the link dropped when the Mac went to sleep at 23:53 and was still down the next afternoon, hours after the Mac woke, until it was fixed by hand.
+
+**Cause**
+- A sleeping Mac suspends this USB device. With `0x80` the phone cannot request a wakeup and has to wait for the Mac to resume the device.
+- In the test the Mac did not resume the device after waking. The phone's packets never left, the Mac never received the phone's link status, and the interface stayed inactive.
+- With `0xa0` the phone resumes the bus as soon as it has a packet, so the link does not get stuck. That is the benefit in the `0xa0` row above.
+
+**How to recover**, either of:
+1. Unplug the USB cable and plug it back in.
+2. Log in over Wi-Fi SSH or on the phone itself and run `sudo systemctl restart z01r-usb-gadget`. The phone reconnects to USB, and the computer detects it again and gets an IP.
+
+The USB serial console uses the same cable, so it cannot be used while the link is down.
+
+**Result after recovery**
+Tested on 2026-12-11 with method 2: within about 15 seconds the Mac's `en40` was `active` again with 172.16.42.2, and USB SSH logins worked.
+
+**Possible problems**
+- If the phone is managed over USB only (no Wi-Fi), the connection is lost after the computer sleeps, and someone must replug the cable or use the phone directly.
+- Reconnecting drops both USB networking and the USB serial console, so any USB SSH or serial session ends.
+- The error-level line is frequent (1148 lines in one night) and pushes older messages out of the `dmesg` buffer. Filter it out when searching for errors with `journalctl -p err` or monitoring tools.
+- Charging is unaffected: the battery stayed at 99 %, Full, overnight.
+- This has only been observed with a Mac (macOS). Whether other host operating systems resume the device by themselves has not been tested.
+- The fix has not been decided: return to `0xa0`, have the phone detect this state and reconnect automatically, or keep the current behaviour.
 
 **Why the message is not removed**
-- Removing the message without waking the computer would need a change to upstream u_ether or DWC3, so that they skip the wakeup request when the host has not enabled it. That would carry a kernel divergence for one harmless log line and add work to every upstream sync.
-- Going back to `0xa0` hides the message but keeps the computer awake, which matters much more than one log line.
+- The message itself is harmless. Removing it without waking the computer would need a change to upstream u_ether or DWC3, so that they skip the wakeup request when the host has not enabled it. That would carry a kernel divergence for one log line and add work to every upstream sync.
+- Whether to return to `0xa0` is a trade-off between letting the computer sleep and keeping USB networking up; it has nothing to do with this message.
 - If upstream changes this behaviour, the message will go away with a kernel update.
 
 ## Display, storage, communications and peripherals
