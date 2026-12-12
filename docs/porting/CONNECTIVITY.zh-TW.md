@@ -8,6 +8,7 @@
 2. **工廠 Wi-Fi MAC 與連線設定**。讓原廠讀址在 NetworkManager 接手前完成。透過裝置階層識別內建網卡，避免 USB WLAN 或其他 `wlan*` 被誤匹配。udev、Wi-Fi wait、NM `preserve` 設定協作，失敗可恢復原有 link 狀態。乾淨映像不帶操作者的網路 profile。[裝置整合][device]
 3. **法規域**。r8 實機在關聯前回報 WMI `0x0`，共用 ath 查表使用 US fallback。Beacon 的 AP Country IE 也回報 US。透過標準介面提示所在地國碼能改全域設定，驅動 per-phy 限制仍保留，當次第 12、13 頻道維持 disabled。保留 Nura 簽章 `wireless-regdb` 與 cfg80211 正常法規流程，未發布板級強制國碼。[Linux ath 法規程式][ath-reg] · [Linux 無線文件][iw]
 4. **root 可用、一般登入無權限**。14-r11 有 `polkit-noelogind-libs` 卻缺 `polkitd`；補用標準的 OpenRC Polkit/elogind 套件，使 D-Bus 授權服務可用。本機 PAM 登入 `seat0` 後，非 root 掃描及 `nmtui` 連線通過。USB ACM `ttyGS0` 沒有本機 seat；`nmcli --ask` 可提供代理，`nmtui` 互動則依賴工作階段的代理。後續 systemd Console 也實測本機 `nmtui`。14-r48 上經 SSH 以一般帳號執行 `nmtui` 仍會失敗，NetworkManager 日誌顯示 `Not authorized to control networking.`，因為 SSH 沒有座位、nmtui 也沒有 polkit 代理；14-r49 起，裝置套件的 polkit 規則讓 `netdev` 群組從任何登入都能管理 NetworkManager。[已知問題與解法](../INSTALL.md#已知問題與解法)先查套件和 session 權限，再判斷 Wi-Fi 驅動。[NetworkManager 授權][nm-settings] · [nmcli 認證代理][nm-cli]
+5. **網路芳鄰用核心 CIFS，不用 gvfs-smb**。核心已有 `CONFIG_CIFS=m` 與 `CONFIG_NLS_UTF8=m`，掛載時自動載入，裝上 Alpine 官方 `cifs-utils` 即可掛載。2026-12-12 在 5 GHz Wi-Fi（650 Mbit/s）下從同一台 NAS 讀大檔：gvfs-smb（`smb://`）約 19～21 MB/s，核心 CIFS 約 38 MB/s，已接近該連線上限；gvfs-smb 大檔讀取偏慢是上游未解決的問題。另曾懷疑 `iocharset=utf8` 找不到 `nls_utf8`，那是紅米 8 的情況，ZenFone 5Z 實測會自動載入、中文檔名正常。[掛載步驟](../INSTALL.md#掛載網路芳鄰cifs) · [GNOME gvfs issue 292](https://gitlab.gnome.org/GNOME/gvfs/-/issues/292)
 
 ## USB 網路與 SSH
 
