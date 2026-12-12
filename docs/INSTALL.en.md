@@ -70,12 +70,80 @@ After confirming that A is marked successful, power the handset off and start it
 
 **Two addresses after setting a static IP.** Symptom: after entering a fixed address in nmtui, `ip addr` shows it plus a DHCP address. Cause: the IPv4 method is still Automatic, so NetworkManager treats the manual address as an extra one and still runs DHCP. Fix: set IPv4 to Manual, or run `sudo nmcli connection modify <connection> ipv4.method manual` and reactivate the connection.
 
+## Mount network shares (CIFS)
+
+For NAS or Windows shared folders (SMB), mount them as an ordinary directory with the kernel CIFS client. The kernel already has CIFS and UTF-8 file name support (`CONFIG_CIFS=m`, `CONFIG_NLS_UTF8=m`, loaded automatically on mount), so no kernel rebuild is needed; install `cifs-utils` from the official Alpine repository.
+
+**Why not gvfs-smb.** File managers such as Thunar use gvfs-smb (`gvfsd-smb`) for `smb://` addresses. On 2026-12-12 a ZenFone 5Z copied large files from the same NAS over 5 GHz Wi-Fi (80 MHz, 2 spatial streams, 650 Mbit/s link rate):
+
+| Method | Read speed |
+| --- | --- |
+| gvfs-smb (`smb://`) | about 19–21 MB/s |
+| Kernel CIFS (`mount -t cifs`) | about 38 MB/s |
+
+CIFS was about twice as fast and close to the practical limit of that Wi-Fi link. Slow large reads through gvfs-smb are a known upstream problem that is still open. The two runs did not strictly control for the same file or NAS-side caching, so treat the numbers as an order-of-magnitude comparison. gvfs-smb is still fine for browsing shares in a file manager; use a CIFS mount for large transfers. [GNOME gvfs issue 292](https://gitlab.gnome.org/GNOME/gvfs/-/issues/292)
+
+**Install and mount by hand.**
+
+```sh
+sudo apk add cifs-utils
+sudo mkdir -p /mnt/nas
+sudo mount -t cifs //192.168.1.10/share /mnt/nas \
+  -o username=NAS_USER,vers=3.0,iocharset=utf8,uid=user,gid=user
+```
+
+- Replace `//192.168.1.10/share` with the NAS address and share name, and `NAS_USER` with your NAS account; the command asks for the NAS password.
+- `uid=user,gid=user` makes the files belong to the phone account `user`, so it can read and write without sudo. Use your own account name if it is not `user`.
+- `iocharset=utf8` keeps non-ASCII file names intact. `vers=3.0` selects SMB 3.0; try `vers=2.1` if an older NAS refuses it.
+- Unmount with `sudo umount /mnt/nas`. A manual mount does not survive a reboot.
+
+**Mount automatically after boot.**
+
+1. Create a credentials file that only root can read, so the NAS password is not in `/etc/fstab` or your shell history:
+
+   ```sh
+   sudo mkdir -p /etc/samba
+   sudo install -m 0600 -o root -g root /dev/null /etc/samba/nas.cred
+   sudo vi /etc/samba/nas.cred
+   ```
+
+   It holds two lines:
+
+   ```
+   username=NAS_USER
+   password=NAS_PASSWORD
+   ```
+
+2. Add one line to `/etc/fstab` (all on one line):
+
+   ```
+   //192.168.1.10/share  /mnt/nas  cifs  credentials=/etc/samba/nas.cred,vers=3.0,iocharset=utf8,uid=user,gid=user,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=10min  0  0
+   ```
+
+3. Apply it without rebooting:
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl start mnt-nas.automount
+   ls /mnt/nas
+   ```
+
+What the options do:
+
+- `x-systemd.automount`: boot only sets up the mount point; the NAS is contacted the first time `/mnt/nas` is accessed, so boot does not hang while Wi-Fi is still connecting.
+- `x-systemd.idle-timeout=10min`: unmount after 10 idle minutes and mount again on the next access.
+- `nofail`: boot finishes normally when the NAS is off or on another network, instead of dropping to emergency mode.
+- `_netdev`: marks it as a network filesystem that waits for the network.
+
+Verification scope: on 14-r51 the manual mount was tested (it gave the 38 MB/s above), and a scratch fstab confirmed that this line produces `mnt-nas.automount`, started at boot by `remote-fs.target` (enabled by default). The full automatic mount through the credentials file after boot has not been tested on the phone yet.
+
 ## Daily use and release history
 
 USB OTG, battery temperature protection and thermal limits have separate feature reports with the tested kernel and conditions. [Hardware support](HARDWARE.en.md) · [OTG and charging history](porting/USB-POWER.md)
 
 - To enter Fastboot from the running system, run `reboot-bootloader` in the phone Console or over SSH; a regular user goes through sudo and is asked for the phone password. Images up to 14-r48 lack this command: use `sudo systemctl reboot --reboot-argument=bootloader`. When the phone is off, hold Power and Volume Up instead. Run the flashing commands on the computer.
 - **Wi-Fi.** Run `nmtui`; sudo is not needed. From 14-r49 the `netdev` group, which the default account is in, can manage networking from the phone Console, SSH or the USB serial console. For a static IP, set IPv4 to Manual in nmtui; adding an address while leaving it on Automatic also keeps a DHCP address.
+- **Network shares.** Mount NAS or Windows shares with kernel CIFS; see [Mount network shares (CIFS)](#mount-network-shares-cifs).
 - Computer-side `fastboot boot boot.img` loads the boot image for one session. Its root filesystem UUID still needs a matching image; after a normal reboot the phone selects its installed slot again.
 - **Future RTC updates.** 14-r51 comes with the RTC packages installed and enabled. When newer packages are released, connect to the network, run `sudo apk update` to refresh the index, then run `sudo apk upgrade`. All three RTC packages upgrade together from `@z01r`. [Z01R package index](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 - The 14-r27 and 14-r27.1 public downloads use the earlier login password listed in their release notes. At the time, the eight-zero password on the homepage applied to a separate standard installer bundle. The 14-r27.2 image and guide both use `00000000`.

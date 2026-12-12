@@ -102,6 +102,76 @@ sudo qbootctl -n a
 - **連上 Wi-Fi**。執行 `nmtui`，不需要 sudo。14-r49 起，`netdev` 群組（預設帳號已在其中）從手機 Console、SSH 或 USB 串列登入都能管理網路。要固定 IP 時，在 nmtui 把 IPv4 設定改成「手動」（Manual）；只填位址但保留「自動」，網卡會同時再拿到一個 DHCP 位址。
 - **暫時試開**。電腦端的 `fastboot boot boot.img` 只載入一次開機映像。它仍需要能找到配對的根檔案系統，正常重開後會回到內部槽位上的系統。microSD 測試需要獨立配對的映像。
 - **日後更新 RTC 套件**。14-r51 預裝已啟用的 RTC 套件，安裝完成即可使用。未來有新版時，連上網路後先直接執行 `sudo apk update` 更新索引，再執行 `sudo apk upgrade`。三個 RTC 套件會一起從 `@z01r` 升級。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+- **掛載 NAS 或 Windows 分享資料夾**。用核心的 CIFS 掛載，步驟見[掛載網路芳鄰（CIFS）](#掛載網路芳鄰cifs)。
+
+## 掛載網路芳鄰（CIFS）
+
+NAS 或 Windows 的分享資料夾（SMB）建議用核心的 CIFS 掛載成一般目錄。核心已內建 CIFS 與 UTF-8 檔名支援（`CONFIG_CIFS=m`、`CONFIG_NLS_UTF8=m`，掛載時自動載入），不用重編核心，只要安裝 Alpine 官方的 `cifs-utils`。
+
+### 為什麼不用 gvfs-smb
+
+桌面檔案管理員（例如 Thunar）輸入 `smb://` 時走的是 gvfs-smb（`gvfsd-smb`）。2026-12-12 在 ZenFone 5Z 上從同一台 NAS 複製大檔，手機 Wi-Fi 為 5 GHz、80 MHz、2 個空間串流，連線速率 650 Mbit/s：
+
+| 方式 | 讀取速度 |
+| --- | --- |
+| gvfs-smb（`smb://`） | 約 19～21 MB/s |
+| 核心 CIFS（`mount -t cifs`） | 約 38 MB/s |
+
+CIFS 約為 gvfs-smb 的兩倍，已接近這條 Wi-Fi 連線的實際上限。gvfs-smb 大檔讀取偏慢是上游已知問題，目前仍未修正。兩次測試沒有嚴格控制是否為同一個檔案、NAS 端有沒有快取，數字僅供比較量級。gvfs-smb 仍可用來在檔案管理員中瀏覽網路上的分享，大量讀寫建議改用 CIFS 掛載的目錄。[GNOME gvfs issue 292](https://gitlab.gnome.org/GNOME/gvfs/-/issues/292)
+
+### 安裝與手動掛載
+
+```sh
+sudo apk add cifs-utils
+sudo mkdir -p /mnt/nas
+sudo mount -t cifs //192.168.1.10/share /mnt/nas \
+  -o username=NAS帳號,vers=3.0,iocharset=utf8,uid=user,gid=user
+```
+
+- `//192.168.1.10/share` 換成 NAS 的位址與分享名稱，`NAS帳號` 換成 NAS 上的帳號，執行後會詢問 NAS 密碼。
+- `uid=user,gid=user` 讓掛載後的檔案屬於手機帳號 `user`，不加 sudo 就能讀寫；若手機帳號不是 `user`，請改成自己的帳號。
+- `iocharset=utf8` 讓中文檔名正常顯示。`vers=3.0` 指定 SMB 3.0，較舊的 NAS 若連不上，可改成 `vers=2.1`。
+- 卸載：`sudo umount /mnt/nas`。手動掛載在重開機後就會消失。
+
+### 開機後自動掛載
+
+1. 建立只有 root 能讀的憑證檔，避免 NAS 密碼出現在 `/etc/fstab` 或指令紀錄中：
+
+   ```sh
+   sudo mkdir -p /etc/samba
+   sudo install -m 0600 -o root -g root /dev/null /etc/samba/nas.cred
+   sudo vi /etc/samba/nas.cred
+   ```
+
+   內容兩行：
+
+   ```
+   username=NAS帳號
+   password=NAS密碼
+   ```
+
+2. 在 `/etc/fstab` 加一行（整行不換行）：
+
+   ```
+   //192.168.1.10/share  /mnt/nas  cifs  credentials=/etc/samba/nas.cred,vers=3.0,iocharset=utf8,uid=user,gid=user,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=10min  0  0
+   ```
+
+3. 套用設定，不用重開機：
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl start mnt-nas.automount
+   ls /mnt/nas
+   ```
+
+各選項的作用：
+
+- `x-systemd.automount`：開機時只建立掛載點，第一次讀取 `/mnt/nas` 時才實際連到 NAS。Wi-Fi 還沒連上時開機不會卡住。
+- `x-systemd.idle-timeout=10min`：閒置 10 分鐘後自動卸載，下次讀取時再重新掛上。
+- `nofail`：NAS 關機或不在同一個網路時，開機照常完成，不會進入緊急模式。
+- `_netdev`：標示這是網路檔案系統，要等網路就緒後才掛載。
+
+驗證範圍：14-r51 上已實測手動掛載（上表的 38 MB/s 即為此方式），也用暫存的 fstab 確認這一行會產生 `mnt-nas.automount`，開機時由 `remote-fs.target` 帶起（該 target 預設已啟用）。透過憑證檔在開機後自動掛上 NAS 的完整流程，尚未在手機上實測。
 
 ## 已知問題與解法
 
