@@ -83,6 +83,36 @@ USB 串列也走同一條線，斷線時不能用它來處理。
 - 要不要回到 `0xa0`，是在「電腦能好好睡」和「USB 網路不斷線」之間取捨，和這行訊息無關。
 - 如果上游日後修改這個行為，訊息會隨核心更新自然消失。
 
+### 14-r52 以前的問題：待機時每天寫入快閃記憶體約 5.5 GB（14-r53 已修正）
+
+**現象**：手機放著不用，根分割區每小時仍寫入約 140～280 MB，半夜也不停，一天約 5.5 GB、一年約 2 TB，會加快內部 UFS 的磨損。手機本身運作正常，所以不會察覺。使用 p61-r18 核心的 14-r47 到 14-r52 都受影響（在 14-r52 上實測；更早的版本沒有量測）。
+
+**量測**：用 `sudo` 比較各行程 `/proc/<pid>/io` 的 `write_bytes` 在 5 分鐘內的差值，根分割區共寫入 44 MB，其中 40 MB 來自 `systemd-journald`。但日誌一小時只有約 55 筆，日誌檔總共只有 42 MB，journald 30 秒內只醒來 2 次。用 `logger` 寫 1 行日誌，根分割區就寫入約 6.4 MB；不寫日誌時，40 秒只寫入約 0.45 MB。
+
+**原因**：
+- 核心的透明大頁（THP）是 `always`。這是主線 `mm/Kconfig` 的預設，pmaports 裡開了 THP 的 73 個核心有 72 個是 `always`。
+- 新版核心的 ext4 支援大區塊快取（large folio），journald 用 mmap 開啟的日誌檔，因此以 2 MB 一塊的大頁快取（`/proc/meminfo` 的 `FileHugePages` 約 835 MB）。
+- 寫一行日誌會改到檔頭、資料、雜湊表、entry array 等幾個位置，分散在不同的 2 MB 大頁。寫回時整個大頁寫出，所以一行約 6 MB。
+- 暫時把 THP 改成 `madvise`，每行仍有 0.5～1.5 MB，只是減輕。
+
+**修正**（`device-asus-z01r` 14-r53）：日誌改存記憶體，THP 維持預設。
+- `device-asus-z01r-systemd` 新增 `/usr/lib/systemd/journald.conf.d/90-z01r-volatile-journal.conf`（`Storage=volatile`、`RuntimeMaxUse=32M`），日誌存在 `/run/log/journal`，重開機清空。postmarketOS 的 OpenRC 版（busybox syslogd `-C4048`，4 MB 記憶體緩衝區）和 Android 的 logcat 也是放在記憶體。
+- 改完後實測，寫 5 行日誌的 40 秒內寫入 0.3～0.6 MB，和待機相同。
+
+**使用方式**：
+- 要查當機或開機問題時，執行 `sudo z01r-persistent-log on`，日誌會寫到 `/var/log/journal` 並保留到下次開機。查完務必執行 `sudo z01r-persistent-log off`。`z01r-persistent-log status` 顯示目前模式，以及記憶體和磁碟上的日誌大小。
+- 只存記憶體時，`journalctl -b -1` 和 `journalctl --list-boots` 只看得到以前存在磁碟的舊開機紀錄。判斷有沒有重開機請看 `/proc/sys/kernel/random/boot_id`。
+- 升級前的舊日誌留在 `/var/log/journal`，仍可用 `journalctl` 讀取。
+
+**自行檢查**：把下面的 `loop0p2` 換成 `findmnt -no SOURCE /` 顯示的裝置名稱，等 1 分鐘不操作後執行：
+
+```sh
+d(){ awk '$3=="loop0p2"{print $10}' /proc/diskstats; }
+a=$(d); logger -t iotest test; sleep 40; b=$(d); echo "$(( (b-a)/2 )) KB"
+```
+
+結果有好幾 MB，代表還沒升級到 14-r53，或開著 `z01r-persistent-log on`。待機時仍有約 8 KB/s（約 0.7 GB／天）的寫入，來自其他程式，與日誌無關，仍在觀察。
+
 ## 顯示、儲存、通訊及周邊
 
 | 功能 | 手機實機驗收 | 適用範圍 |

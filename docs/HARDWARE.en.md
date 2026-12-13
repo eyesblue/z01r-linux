@@ -83,6 +83,36 @@ Tested on 2026-12-11 with method 2: within about 15 seconds the Mac's `en40` was
 - Whether to return to `0xa0` is a trade-off between letting the computer sleep and keeping USB networking up; it has nothing to do with this message.
 - If upstream changes this behaviour, the message will go away with a kernel update.
 
+### Problem up to 14-r52: about 5.5 GB of flash writes per day while idle (fixed in 14-r53)
+
+**Symptom.** An idle phone wrote 140-280 MB an hour to its root partition, through the night too: about 5.5 GB a day, 2 TB a year, wearing out the internal UFS. Nothing else looked wrong, so it went unnoticed. Releases 14-r47 to 14-r52 (kernel p61-r18) are affected (measured on 14-r52; older releases were not measured).
+
+**Measurement.** Comparing `write_bytes` in `/proc/<pid>/io` over 5 minutes (with `sudo`), the root partition took 44 MB, 40 MB of it from `systemd-journald`. Yet only about 55 lines were logged per hour, the journal files totalled 42 MB, and journald woke up twice in 30 s. One `logger` line caused about 6.4 MB of root partition writes, against 0.45 MB per 40 s with no logging.
+
+**Cause.**
+- Transparent huge pages (THP) are `always`, the mainline `mm/Kconfig` default; 72 of the 73 pmaports kernels with THP use `always`.
+- Recent kernels let ext4 cache files in large folios, so journald's mmap'd journal files sit in 2 MB pages (`FileHugePages` was about 835 MB).
+- One log line touches the header, data, hash tables and entry arrays, spread over several 2 MB folios, and writeback writes each folio whole: about 6 MB per line.
+- Switching THP to `madvise` only reduced it to 0.5-1.5 MB per line.
+
+**Fix** (`device-asus-z01r` 14-r53): keep the journal in RAM and leave THP at its default.
+- `device-asus-z01r-systemd` ships `/usr/lib/systemd/journald.conf.d/90-z01r-volatile-journal.conf` (`Storage=volatile`, `RuntimeMaxUse=32M`), so logs live in `/run/log/journal` and are cleared at reboot. postmarketOS OpenRC (busybox syslogd `-C4048`, a 4 MB RAM buffer) and Android logcat keep logs in RAM too.
+- After the change, five logged lines caused 0.3-0.6 MB per 40 s, the same as idle.
+
+**Usage.**
+- To debug a crash or boot problem, run `sudo z01r-persistent-log on` to keep logs in `/var/log/journal` across reboots, and `sudo z01r-persistent-log off` when done. `z01r-persistent-log status` shows the mode and the journal size in RAM and on disk.
+- With RAM-only logs, `journalctl -b -1` and `journalctl --list-boots` only see old on-disk boots. Use `/proc/sys/kernel/random/boot_id` to detect reboots.
+- Logs written before the upgrade stay in `/var/log/journal` and remain readable with `journalctl`.
+
+**Check your phone.** Replace `loop0p2` below with the device name shown by `findmnt -no SOURCE /`, leave the phone alone for a minute, then run:
+
+```sh
+d(){ awk '$3=="loop0p2"{print $10}' /proc/diskstats; }
+a=$(d); logger -t iotest test; sleep 40; b=$(d); echo "$(( (b-a)/2 )) KB"
+```
+
+Several MB means the phone is not on 14-r53 yet, or `z01r-persistent-log on` is active. About 8 KB/s (0.7 GB a day) of idle writes remain from other programs, unrelated to logging, and are still being watched.
+
 ## Display, storage, communications and peripherals
 
 | Function | Verified on the handset | Additional coverage |
