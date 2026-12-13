@@ -1,5 +1,9 @@
 #!/usr/bin/python3
-"""Rotate the Z01R X11 panel using the system sensor proxy."""
+"""Rotate the Z01R X11 panel using the system sensor proxy.
+
+Off by default. `z01r-autorotate on` enables it for the current user by
+creating ~/.config/z01r/autorotate; without that file this exits at once.
+"""
 
 import os
 import re
@@ -19,8 +23,15 @@ def exit_on_signal(_signum, _frame):
     raise SystemExit(0)
 
 
+def enabled():
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.exists(os.path.join(config, "z01r", "autorotate"))
+
+
 def main():
     if os.environ.get("XDG_SESSION_TYPE") != "x11" or not os.environ.get("DISPLAY"):
+        return
+    if not enabled():
         return
 
     signal.signal(signal.SIGTERM, exit_on_signal)

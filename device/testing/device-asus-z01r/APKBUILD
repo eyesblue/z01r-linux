@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=51
+pkgrel=52
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -198,7 +198,7 @@ systemd() {
 		pipewire-pulse
 		pipewire-spa-bluez
 		wireplumber-systemd
-		device-asus-z01r-board-profile=1-r4
+		device-asus-z01r-board-profile=1-r5
 		device-asus-z01r-sensors-systemd=1-r6
 		firmware-asus-z01r=5-r4
 		firmware-asus-z01r-systemd=5-r4

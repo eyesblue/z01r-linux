@@ -1,0 +1,55 @@
+#!/bin/sh
+# Turn the ZenFone 5Z Xfce automatic screen rotation on or off for the current user.
+# The touchscreen alignment always follows the Xfce display rotation and is not affected.
+
+conf_dir="${XDG_CONFIG_HOME:-$HOME/.config}/z01r"
+flag="$conf_dir/autorotate"
+daemon=/usr/libexec/z01r-xfce-autorotate.py
+
+running() {
+	pgrep -u "$(id -u)" -f "$daemon" >/dev/null 2>&1
+}
+
+usage() {
+	echo "Usage: z01r-autorotate on|off|status"
+	echo "  on      rotate the screen with the phone (saved, also used at the next login)"
+	echo "  off     keep the current screen rotation (default)"
+	echo "  status  show the saved setting and whether rotation is running"
+}
+
+case "$1" in
+on)
+	mkdir -p "$conf_dir"
+	echo on > "$flag"
+	if running; then
+		echo "Automatic rotation: on (already running)"
+	elif [ -n "$DISPLAY" ] && [ "$XDG_SESSION_TYPE" = x11 ]; then
+		setsid -f "$daemon" </dev/null >/dev/null 2>&1
+		echo "Automatic rotation: on"
+	else
+		# The accelerometer can only be claimed from the active local session
+		# (polkit net.hadess.SensorProxy.claim-sensor), so an SSH login cannot start it.
+		echo "Automatic rotation: on (saved; not started)"
+		echo "No Xfce display here. The accelerometer is only readable from the session"
+		echo "shown on the phone screen, so over SSH this only saves the setting."
+		echo "It starts at the next Xfce login, or run this command in an Xfce terminal."
+	fi
+	;;
+off)
+	rm -f "$flag"
+	if running; then
+		pkill -u "$(id -u)" -f "$daemon"
+	fi
+	echo "Automatic rotation: off (the screen keeps its current rotation)"
+	;;
+status)
+	if [ -e "$flag" ]; then setting=on; else setting=off; fi
+	if running; then state=running; else state="not running"; fi
+	echo "Automatic rotation: $setting ($state)"
+	;;
+*)
+	usage
+	[ "$1" = "-h" ] || [ "$1" = "--help" ] && exit 0
+	exit 2
+	;;
+esac
