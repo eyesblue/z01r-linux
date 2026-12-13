@@ -1,0 +1,59 @@
+#!/bin/sh
+# Switch the systemd journal between RAM (default) and disk.
+#   z01r-persistent-log on      keep logs on disk across reboots (debugging)
+#   z01r-persistent-log off     back to RAM only (default, saves flash wear)
+#   z01r-persistent-log status  show the current mode
+set -eu
+DROPIN=/etc/systemd/journald.conf.d/95-z01r-persistent-log.conf
+
+storage() {
+	if [ -e "$DROPIN" ]; then echo persistent; else echo volatile; fi
+}
+
+need_root() {
+	if [ "$(id -u)" != 0 ]; then
+		echo "Run this with sudo: sudo z01r-persistent-log $1" >&2
+		exit 1
+	fi
+}
+
+restart_journald() {
+	systemctl restart systemd-journald
+}
+
+case "${1:-}" in
+on)
+	need_root on
+	mkdir -p /var/log/journal "${DROPIN%/*}"
+	printf '%s\n' \
+		'# Written by "z01r-persistent-log on"; remove with "z01r-persistent-log off".' \
+		'[Journal]' 'Storage=persistent' >"$DROPIN"
+	restart_journald
+	journalctl --flush 2>/dev/null || true
+	echo "Persistent log: on (logs are written to /var/log/journal and kept across reboots)"
+	echo "This writes to flash continuously. Turn it off when done: sudo z01r-persistent-log off"
+	;;
+off)
+	need_root off
+	rm -f "$DROPIN"
+	restart_journald
+	echo "Persistent log: off (logs are kept in RAM and cleared at reboot)"
+	echo "Logs already saved in /var/log/journal stay readable with journalctl."
+	;;
+status)
+	mode=$(storage)
+	if [ "$mode" = persistent ]; then
+		echo "Persistent log: on (disk)"
+	else
+		echo "Persistent log: off (RAM only)"
+	fi
+	ram=$(du -sh /run/log/journal 2>/dev/null | cut -f1)
+	disk=$(du -sh /var/log/journal 2>/dev/null | cut -f1)
+	echo "Journal in RAM (/run/log/journal): ${ram:-0}"
+	echo "Journal on disk (/var/log/journal): ${disk:-0}"
+	;;
+*)
+	echo "Usage: z01r-persistent-log on|off|status" >&2
+	exit 2
+	;;
+esac
