@@ -93,7 +93,7 @@ USB 串列也走同一條線，斷線時不能用它來處理。
 | 內建 Wi-Fi | WCN3990、2.4／5 GHz、本機一般使用者 `nmtui`、區網 SSH、DHCP／DNS／HTTPS 和重開後自動連線。已核對工廠 MAC 及校正資料。 | 法規域及頻道受地區和 AP 影響，USB 串列授權和本機 seat 不同。 |
 | 藍牙鍵鼠及耳機 | Logitech M585／M590、Apple 巧控鍵盤有實際輸入與重連。QCY AilyPods 入盒取出可用 A2DP 播放，14-r27 標準包測過無登入重開及短 s2idle 回復出聲。 | 耳機麥克風及 PAN 資料面尚待驗收。 |
 | 喇叭、麥克風及 3.5 mm | 內建左右／雙聲道確實出聲、內建麥克風有錄音；3.5 mm 驗證插拔、左右聲道及 Apple 耳麥播放。 | 有線耳麥收音與線控仍待驗。WCD934x TX11 回授與已驗的內建收音是不同路由。 |
-| 動作、光學、震動 | SSC 加速度、陀螺儀、磁力及融合方向，Xfce 自動旋轉。正面光線／接近、背面 RGB 皆讀到 raw 變化。早期 Console 關屏時 BuffyBoard 觸控震動停止也有觀測。 | 照度校準、接近事件、羅盤絕對精度與完整震動模式尚待驗。 |
+| 動作、光學、震動 | SSC 加速度、陀螺儀、磁力及融合方向，Xfce 自動旋轉（board-profile 1-r5 起為選用，預設關閉，用 `z01r-autorotate on` 開啟）。正面光線／接近、背面 RGB 皆讀到 raw 變化。早期 Console 關屏時 BuffyBoard 觸控震動停止也有觀測。 | 照度校準、接近事件、羅盤絕對精度與完整震動模式尚待驗。 |
 
 [核心顯示與 USB](porting/KERNEL-DISPLAY-USB.zh-TW.md) · [音訊、GPU 與感測修正](porting/KERNEL-IO.zh-TW.md) · [套件、網路與藍牙](porting/CONNECTIVITY.zh-TW.md)
 
