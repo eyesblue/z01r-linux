@@ -279,6 +279,13 @@ enum smb_generation {
 #define DFP_EN_CMD_BIT					BIT(1)
 #define TYPEC_DISABLE_CMD_BIT				BIT(0)
 
+#define USBIN_ADAPTER_ALLOW_CFG				0x360
+#define USBIN_ADAPTER_ALLOW_MASK			GENMASK(3, 0)
+#define USBIN_ADAPTER_ALLOW_5V_TO_9V			8
+
+/* MISC_BASE + 0xA0 on PMI8998: buck switching frequency, logged at probe. */
+#define CFG_BUCKBOOST_FREQ_SELECT_BUCK			0x6A0
+
 #define USBIN_CURRENT_LIMIT_CFG				0x370
 #define USBIN_CURRENT_LIMIT_MASK			GENMASK(7, 0)
 
@@ -744,12 +751,24 @@ static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
 
 struct smb_typec_limit {
 	int current_ua;
+	int voltage_uv;
 	bool pd;
 };
 
+static bool smb_usb_type_is_pd(int type)
+{
+	return type == POWER_SUPPLY_USB_TYPE_PD ||
+	       type == POWER_SUPPLY_USB_TYPE_PD_DRP ||
+	       type == POWER_SUPPLY_USB_TYPE_PD_PPS ||
+	       type == POWER_SUPPLY_USB_TYPE_PD_SPR_AVS ||
+	       type == POWER_SUPPLY_USB_TYPE_PD_PPS_SPR_AVS;
+}
+
 /*
- * The Type-C port manager publishes what the source allows at 5 V: the
- * PD contract current, or 1.5 A / 3 A from the Rp advertisement.
+ * The Type-C port manager publishes what the source allows: the PD
+ * contract voltage and current, or 1.5 A / 3 A from the Rp advertisement.
+ * The port manager marks the partner as PD before it sends the Request,
+ * so pd is already set while VBUS is still at 5 V.
  */
 static int smb_get_typec_limit(struct power_supply *psy, void *data)
 {
@@ -761,20 +780,18 @@ static int smb_get_typec_limit(struct power_supply *psy, void *data)
 	if (power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &val) ||
 	    !val.intval)
 		return 0;
-	/* The sink PDOs only ask for 5 V; never apply a limit to anything else. */
-	if (power_supply_get_property(psy, POWER_SUPPLY_PROP_VOLTAGE_NOW, &val) ||
-	    val.intval > 5500000)
-		return 0;
+	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_USB_TYPE, &val))
+		limit->pd = smb_usb_type_is_pd(val.intval);
+	if (power_supply_get_property(psy, POWER_SUPPLY_PROP_VOLTAGE_NOW, &val))
+		return 1;
+	limit->voltage_uv = val.intval;
+	/* An Rp current only applies at 5 V; a PD contract holds at its own voltage. */
+	if (!limit->pd && val.intval > 5500000)
+		return 1;
 	if (power_supply_get_property(psy, POWER_SUPPLY_PROP_CURRENT_MAX, &val) ||
 	    val.intval <= 0)
-		return 0;
+		return 1;
 	limit->current_ua = val.intval;
-	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_USB_TYPE, &val))
-		limit->pd = val.intval == POWER_SUPPLY_USB_TYPE_PD ||
-			    val.intval == POWER_SUPPLY_USB_TYPE_PD_DRP ||
-			    val.intval == POWER_SUPPLY_USB_TYPE_PD_PPS ||
-			    val.intval == POWER_SUPPLY_USB_TYPE_PD_SPR_AVS ||
-			    val.intval == POWER_SUPPLY_USB_TYPE_PD_PPS_SPR_AVS;
 	return 1;
 }
 
@@ -859,7 +876,7 @@ static void smb_status_change_work(struct work_struct *work)
 	 */
 	apsd_ua = current_ua;
 	power_supply_for_each_psy(&typec, smb_get_typec_limit);
-	if (typec.pd)
+	if (typec.pd && typec.current_ua > 0)
 		current_ua = typec.current_ua;
 	else
 		current_ua = max_t(unsigned int, current_ua, typec.current_ua);
@@ -869,9 +886,10 @@ static void smb_status_change_work(struct work_struct *work)
 
 	if (chip->icl_set_ua != current_ua)
 		dev_info(chip->dev,
-			 "input current limit %u mA (BC1.2 %u mA, Type-C %d mA%s)\n",
+			 "input current limit %u mA (BC1.2 %u mA, Type-C %d mA%s at %d mV)\n",
 			 current_ua / 1000, apsd_ua / 1000,
-			 typec.current_ua / 1000, typec.pd ? " PD" : "");
+			 typec.current_ua / 1000, typec.pd ? " PD" : "",
+			 typec.voltage_uv / 1000);
 	if (!smb_set_current_limit(chip, current_ua))
 		chip->icl_set_ua = current_ua;
 	power_supply_changed(chip->chg_psy);
@@ -2025,6 +2043,31 @@ static int smb_probe(struct platform_device *pdev)
 	if (rc)
 		return dev_err_probe(chip->dev, rc,
 				     "Failed to init status change work\n");
+
+	/*
+	 * PMI8998 drops USBIN when VBUS is outside the allowed adapter range.
+	 * Stock ASUS firmware sets 5-9 V once and never changes it, and never
+	 * takes 12 V. Do the same: rewriting the range while a cable is
+	 * attached restarts input detection.
+	 */
+	if (chip->gen == SMB2) {
+		unsigned int allow = 0, fsw = 0;
+
+		regmap_read(chip->regmap, chip->base + USBIN_ADAPTER_ALLOW_CFG, &allow);
+		regmap_read(chip->regmap, chip->base + CFG_BUCKBOOST_FREQ_SELECT_BUCK, &fsw);
+		dev_info(chip->dev, "boot USB input range 0x%02x, buck frequency 0x%02x\n",
+			 allow, fsw);
+		if ((allow & USBIN_ADAPTER_ALLOW_MASK) != USBIN_ADAPTER_ALLOW_5V_TO_9V) {
+			rc = regmap_update_bits(chip->regmap,
+						chip->base + USBIN_ADAPTER_ALLOW_CFG,
+						USBIN_ADAPTER_ALLOW_MASK,
+						USBIN_ADAPTER_ALLOW_5V_TO_9V);
+			if (rc)
+				return dev_err_probe(chip->dev, rc,
+						     "Failed to set USB input range\n");
+			dev_info(chip->dev, "USB input range set to 5-9 V\n");
+		}
+	}
 
 	chip->psy_nb.notifier_call = smb_psy_notifier;
 	rc = power_supply_reg_notifier(&chip->psy_nb);
