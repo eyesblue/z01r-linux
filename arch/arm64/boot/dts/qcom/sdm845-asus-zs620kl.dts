@@ -5901,12 +5901,16 @@
 						 */
 						pd-revision = [02 00 01 00];
 						/*
-						 * Stock ASUS firmware asks for 5 V / 3 A first.
-						 * The charger still sets its own input limit
-						 * from APSD; this is only the PD request.
+						 * 5 V / 3 A and 9 V / 1.67 A: 15 W each, the
+						 * stock ASUS input power cap. Stock firmware
+						 * never takes 12 V. The port manager picks the
+						 * source PDO with the most power and prefers 9 V
+						 * on a tie. The charger sets its input limit to
+						 * the contract current; its adapter range stays
+						 * at the stock 5-9 V.
 						 */
 						op-sink-microwatt = <15000000>;
-						sink-pdos = <0x601912c>;
+						sink-pdos = <0x601912c 0x2d0a7>;
 						self-powered;
 						data-role = "dual";
 						power-role = "dual";
