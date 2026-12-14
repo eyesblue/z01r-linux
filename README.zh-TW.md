@@ -70,7 +70,6 @@
 | `device-asus-z01r-board-profile-xfce4`（`@z01r`，1-r5） | 讓觸控對齊 Xfce 的畫面方向。`z01r-xfce-touch-rotation.py` 監聽 RandR 事件，畫面一旋轉（例如在 Xfce「顯示」設定裡改方向）就用 `xinput map-to-output` 重新對應觸控。依加速度計自動轉向是選用功能，預設關閉：在手機畫面上的 Xfce 終端機執行 `z01r-autorotate on` 開啟（之後登入也會保持），`z01r-autorotate off` 關閉並停在目前方向，`z01r-autorotate status` 查看狀態。從 SSH 執行 `on` 只會存下設定，因為 iio-sensor-proxy 只讓手機畫面上的工作階段讀加速度計。1-r4 以前自動轉向一律開啟。 | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
 | `swclock-offset`、`swclock-offset-systemd`、`swclock-offset-z01r`（`@z01r`，0.3.0-r2） | 重開機後保留系統時間。Z01R 的 RTC 無法寫入，所以改存與 RTC 的差值，開機早期還原，之後再由 NTP 校正。14-r53 映像已預裝；從 `device-asus-z01r-systemd` 14-r42 起，這三個套件會隨裝置套件自動安裝並啟用，舊的 `z01r-persistent-time` 服務同時移除，不必另外安裝。 | 升級到 14-r42 即自動帶入：`sudo apk upgrade` |
 | 核心與裝置更新：`linux-asus-z01r`、`device-asus-z01r`（`@z01r`） | 比映像更新的核心與裝置套件，目前是 p61-r18 和 14-r53。安裝時會改寫開機分割區，請接著電源，完成後重開機。[更新內容](docs/porting/PACKAGES.zh-TW.md) | `sudo apk upgrade` |
-| [`tools/z01r-health-snapshot.sh`](tools/z01r-health-snapshot.sh)（腳本，不是套件） | 唯讀的 30 秒健康快照：中斷與 uevent 速率、啟動了哪些程式、DSP 狀態、服務重啟次數、記憶體與 fd 數量、PD 合約、溫度，以及開機後新出現的核心訊息。[要看哪些項目](docs/porting/MONITORING.zh-TW.md) | 複製到手機後執行 `sh z01r-health-snapshot.sh 30` |
 
 ## 硬體支援
 
