@@ -1,0 +1,42 @@
+From e7490e6d812f99108214e8ab5f6075759ebd38c3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:35:34 +0000
+Subject: [PATCH 51/51] arm64: dts: qcom: z01r: request 9 V from PD sources
+
+Add a 9 V / 1.67 A sink PDO next to 5 V / 3 A. Both are 15 W, the stock
+ASUS input power cap, so a source that offers 9 V is used at a lower
+current. Stock firmware never takes 12 V, so it is not requested.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+index 44c6fe6e595b..f797b579e393 100644
+--- a/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
++++ b/arch/arm64/boot/dts/qcom/sdm845-asus-zs620kl.dts
+@@ -5901,12 +5901,16 @@ connector {
+ 						 */
+ 						pd-revision = [02 00 01 00];
+ 						/*
+-						 * Stock ASUS firmware asks for 5 V / 3 A first.
+-						 * The charger still sets its own input limit
+-						 * from APSD; this is only the PD request.
++						 * 5 V / 3 A and 9 V / 1.67 A: 15 W each, the
++						 * stock ASUS input power cap. Stock firmware
++						 * never takes 12 V. The port manager picks the
++						 * source PDO with the most power and prefers 9 V
++						 * on a tie. The charger sets its input limit to
++						 * the contract current; its adapter range stays
++						 * at the stock 5-9 V.
+ 						 */
+ 						op-sink-microwatt = <15000000>;
+-						sink-pdos = <0x601912c>;
++						sink-pdos = <0x601912c 0x2d0a7>;
+ 						self-powered;
+ 						data-role = "dual";
+ 						power-role = "dual";
+-- 
+2.43.0
+

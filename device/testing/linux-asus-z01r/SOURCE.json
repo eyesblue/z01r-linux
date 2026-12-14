@@ -1,11 +1,11 @@
 {
   "commit": "8061504e4e0e7a7e45630c8755eb46f07ed9d35d",
-  "patched_commit": "9da4e47e06f4492b34f9a90afbed33e220b169eb",
+  "patched_commit": "0b3f90de14075d8627fd505d33b101ffee94893c",
   "base": "87d1a9fef48ac4d05d9cc1caca5ff81e74f87076",
   "archive": "linux-z01r-8061504e4e0e.tar.gz",
   "archive_sha256": "b7277fd7d21d890fc119ce7cb00c93b5acc8359263aa0444879122d2771204da",
   "format": "git archive --prefix=linux-8061504e4e0e/ 8061504e4e0e7a7e45630c8755eb46f07ed9d35d | gzip -n",
-  "build_version": "61-usb-wifi-audit-r18-fixes",
+  "build_version": "61-usb-wifi-audit-r23-fixes",
   "local_patches": [
     "0001-iio-z01r-optical-wait-for-fresh-samples.patch",
     "0002-power-supply-qcom-smbx-restore-upstream-irq-check.patch",
@@ -55,7 +55,12 @@
     "0046-arm64-dts-qcom-z01r-negotiate-USB-PD-2.0-and-request.patch",
     "0047-ASoC-codecs-scope-the-tas255x-DEBUG-define-to-its-ow.patch",
     "0048-power-supply-qcom_smbx-take-the-input-limit-from-Typ.patch",
-    "0049-power-supply-qcom_smbx-use-high-current-mode-for-the.patch"
+    "0049-power-supply-qcom_smbx-use-high-current-mode-for-the.patch",
+    "0050-power-supply-qcom_smbx-accept-9-V-PD-contracts.patch",
+    "0051-arm64-dts-qcom-z01r-request-9-V-from-PD-sources.patch",
+    "0052-power-supply-qcom_smbx-stop-endless-BC1.2-detection-.patch",
+    "0053-power-supply-qcom_smbx-set-the-input-limit-when-USB-.patch",
+    "0054-power-supply-qcom_smbx-add-charge-control-for-therma.patch"
   ],
   "release": "7.4.0-rc1-next-20261102-z01r-codeberg-port2-audit-btf+",
   "archive_build_toolchain": "LLVM 18 on Ubuntu arm64",

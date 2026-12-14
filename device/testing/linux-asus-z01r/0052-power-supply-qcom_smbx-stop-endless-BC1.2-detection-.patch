@@ -1,0 +1,91 @@
+From 5484145b53c50d9f3ca4e86f0238c1cb089f791d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 13:27:19 +0000
+Subject: [PATCH] power: supply: qcom_smbx: stop endless BC1.2 detection reruns
+
+When a USB host is plugged in while the gadget is up, BC1.2 detection
+can stay unfinished. The status worker then reran detection every
+second for as long as the cable stayed in, and never set the input
+limit, so a Mac offering a 5 V / 3 A PD contract charged at the 500 mA
+reset default.
+
+Rerun detection at most twice per attach, and not at all under a PD
+contract, which sets the input limit by itself. Then treat the port as
+SDP, so the Type-C or PD current still applies.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/power/supply/qcom_smbx.c | 34 +++++++++++++++++++++++++-------
+ 1 file changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index f95bccc8dbda..b53c7e243914 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -378,6 +378,7 @@ enum smb_generation {
+ #define STAT_IRQ_PULSING_EN_BIT				BIT(0)
+ 
+ #define SDP_CURRENT_UA					500000
++#define SMB_APSD_RERUNS_MAX				2
+ #define CDP_CURRENT_UA					1500000
+ #define DCP_CURRENT_UA					1500000
+ #define CURRENT_MAX_UA					DCP_CURRENT_UA
+@@ -471,6 +472,7 @@ struct smb_chip {
+ 	struct delayed_work status_change_work;
+ 	struct notifier_block psy_nb;
+ 	unsigned int icl_set_ua;
++	unsigned int apsd_reruns;
+ 	int cable_irq;
+ 	bool wakeup_enabled;
+ 
+@@ -831,8 +833,10 @@ static void smb_status_change_work(struct work_struct *work)
+ 		return;
+ 
+ 	smb_get_prop_usb_online(chip, &usb_online);
+-	if (!usb_online)
++	if (!usb_online) {
++		chip->apsd_reruns = 0;
+ 		return;
++	}
+ 
+ 	for (count = 0; count < 3; count++) {
+ 		dev_dbg(chip->dev, "get charger type retry %d\n", count);
+@@ -847,13 +851,29 @@ static void smb_status_change_work(struct work_struct *work)
+ 		return;
+ 	}
+ 
++	/*
++	 * BC1.2 detection can stay unfinished when a USB host is plugged in
++	 * while the gadget is up, and every rerun restarts it. Rerun it a
++	 * limited number of times, and not at all under a PD contract, which
++	 * sets the input limit by itself. Then go on as SDP, so the Type-C or
++	 * PD current still applies.
++	 */
+ 	if (rc < 0) {
+-		rc = regmap_update_bits(chip->regmap, chip->base + CMD_APSD,
+-					APSD_RERUN_BIT, APSD_RERUN_BIT);
+-		schedule_delayed_work(&chip->status_change_work,
+-				      msecs_to_jiffies(1000));
+-		dev_dbg(chip->dev, "get charger type failed, rerun apsd\n");
+-		return;
++		power_supply_for_each_psy(&typec, smb_get_typec_limit);
++		if (!typec.pd && chip->apsd_reruns < SMB_APSD_RERUNS_MAX) {
++			chip->apsd_reruns++;
++			regmap_update_bits(chip->regmap, chip->base + CMD_APSD,
++					   APSD_RERUN_BIT, APSD_RERUN_BIT);
++			schedule_delayed_work(&chip->status_change_work,
++					      msecs_to_jiffies(1000));
++			dev_dbg(chip->dev, "get charger type failed, rerun apsd\n");
++			return;
++		}
++		if (chip->apsd_reruns <= SMB_APSD_RERUNS_MAX)
++			dev_info(chip->dev, "charger detection unfinished%s, treating as SDP\n",
++				 typec.pd ? " under PD" : "");
++		chip->apsd_reruns = SMB_APSD_RERUNS_MAX + 1;
++		charger_type = POWER_SUPPLY_USB_TYPE_SDP;
+ 	}
+ 
+ 	switch (charger_type) {
+-- 
+2.43.0
+

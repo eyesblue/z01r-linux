@@ -7,23 +7,30 @@ but the qcom-battery thermal zone has no trip points, so nothing throttles
 the SoC or shuts the phone down when the battery itself gets hot (for
 example while discharging under load).  This daemon adds that:
 
-  charge pause >= 41 C : USB input suspended (only above 25 %; resumes at 20 %)
-  level 1      >= 43 C : big cores <= 1.9968 GHz, GPU <= 596 MHz
-  level 2      >= 45 C : big <= 1.4592 GHz, little <= 1.3248 GHz, GPU <= 414 MHz
-  level 3      >= 47 C : big <= 1.056 GHz, little <= 0.9792 GHz, GPU <= 257 MHz
-  shutdown     >= 60 C on three consecutive readings (the JEITA hot limit)
+  charge level 1  >= 41 C : battery charge current <= 1500 mA
+  charge level 2  >= 43 C : battery charge current <= 1000 mA
+  charge level 3  >= 45 C : battery charge current <=  500 mA
+  charge inhibit  >= 48 C : battery not charged; USB still powers the phone
+  CPU level 1     >= 43 C : big cores <= 1.9968 GHz, GPU <= 596 MHz
+  CPU level 2     >= 45 C : big <= 1.4592 GHz, little <= 1.3248 GHz, GPU <= 414 MHz
+  CPU level 3     >= 47 C : big <= 1.056 GHz, little <= 0.9792 GHz, GPU <= 257 MHz
+  shutdown        >= 60 C on three consecutive readings (the JEITA hot limit)
 
-Pausing the charge comes first because it costs no performance.  The CPU
-and GPU caps stay: when the phone runs on battery under load, nothing else
-limits the battery temperature.  Each step is left 2 C below where it was
-entered.  Charging is not paused at or below 25 % and always resumes at
-20 %, because this aged battery can brown out when it carries the whole
-load while low.
+The charge current steps are the stock ASUS thermal-mitigation table
+(1500/1000/500 mA), set through the charger's charge_control_limit.  The
+temperatures follow other SDM845 phones: Pixel 3 steps charging down from
+about 39-42 C and stops at 48 C, OnePlus 6 drops to 750 mA at 45 C.
+Charging is inhibited through charge_behaviour, which keeps USB input
+powering the phone, so the battery neither charges nor carries the load.
+Suspending USB input instead would make the battery power everything and
+heat up further.  Inhibit is not used at or below 25 % and always ends at
+20 %, because this aged battery can brown out when it carries the load
+while low.  Each step is left 2 C below where it was entered.
 
-Unreadable or implausible readings three times in a row apply level 2 as a
-fail-safe; they never trigger a shutdown or a charge pause.  Limits and
-charging are restored on exit.  A pause survives a daemon restart through
-a flag file in /run, so a crash cannot leave charging off for good.
+Unreadable or implausible readings three times in a row apply CPU level 2
+as a fail-safe; they never trigger a shutdown or a charge limit.  Limits
+and charging are restored on start and on exit, so a crashed instance
+cannot leave charging limited for good.
 """
 
 import argparse
@@ -36,18 +43,24 @@ import time
 SENSOR = "/sys/class/power_supply/qcom-battery/temp"  # 0.1 C
 CPUFREQ = "/sys/devices/system/cpu/cpufreq"
 GPU_MAX = "/sys/class/devfreq/5000000.gpu/max_freq"
-CHARGER_STATUS = "/sys/class/power_supply/pmi8998-charger/status"
+CHARGER = "/sys/class/power_supply/pmi8998-charger"
+CHARGE_LIMIT = os.path.join(CHARGER, "charge_control_limit")
+CHARGE_BEHAVIOUR = os.path.join(CHARGER, "charge_behaviour")
+# Older kernels: USB input suspend through status, cleared on start.
+CHARGER_STATUS = os.path.join(CHARGER, "status")
 CAPACITY = "/sys/class/power_supply/qcom-battery/capacity"
 STATE_DIR = "/run/z01r-battery-thermal"
-PAUSE_FLAG = os.path.join(STATE_DIR, "charge-paused")
+LEGACY_PAUSE_FLAG = os.path.join(STATE_DIR, "charge-paused")
 
 HYSTERESIS = 20  # 0.1 C
 SHUTDOWN_TEMP = 600
 SHUTDOWN_COUNT = 3
 FAILSAFE_LEVEL = 2
 FAILSAFE_COUNT = 3
-CHARGE_PAUSE_TEMP = 410
-CHARGE_PAUSE_MIN_CAPACITY = 20  # percent
+# enter temperature in 0.1 C for charge_control_limit 1, 2, 3
+CHARGE_LEVELS = [410, 430, 450]
+CHARGE_INHIBIT_TEMP = 480
+CHARGE_INHIBIT_MIN_CAPACITY = 20  # percent
 
 # (enter temperature in 0.1 C, little kHz, big kHz, GPU Hz); None = no cap
 LEVELS = [
@@ -111,37 +124,59 @@ class Protector:
         self.bad = 0
         self.hot = 0
         self.temp = None
-        # A previous instance may have paused charging before it died.
-        self.paused = os.path.exists(PAUSE_FLAG)
+        self.charge_level = 0
+        self.inhibit = False
+        self.charge_ok = (os.path.exists(CHARGE_LIMIT)
+                          and os.path.exists(CHARGE_BEHAVIOUR))
+        self.reset_charging()
 
-    def set_charge_paused(self, paused):
-        # The charger driver suspends USB input for status=Unknown (0) and
-        # resumes it for any other value.
-        if not write(CHARGER_STATUS, "Unknown" if paused else "Charging"):
-            return
-        self.paused = paused
-        try:
-            if paused:
-                os.makedirs(STATE_DIR, exist_ok=True)
-                open(PAUSE_FLAG, "w").close()
-            elif os.path.exists(PAUSE_FLAG):
-                os.remove(PAUSE_FLAG)
-        except OSError:
-            pass
+    def reset_charging(self):
+        # Undo whatever a previous instance or an older version left behind.
+        if self.charge_ok:
+            write(CHARGE_LIMIT, 0)
+            write(CHARGE_BEHAVIOUR, "auto")
+        if os.path.exists(LEGACY_PAUSE_FLAG):
+            write(CHARGER_STATUS, "Charging")
+            try:
+                os.remove(LEGACY_PAUSE_FLAG)
+            except OSError:
+                pass
+        self.charge_level = 0
+        self.inhibit = False
+
+    def target_charge_level(self, temp):
+        level = self.charge_level
+        while (level < len(CHARGE_LEVELS)
+               and temp >= CHARGE_LEVELS[level]):
+            level += 1
+        while level > 0 and temp < CHARGE_LEVELS[level - 1] - HYSTERESIS:
+            level -= 1
+        return level
 
     def update_charging(self, temp):
+        if not self.charge_ok:
+            return
+        level = self.target_charge_level(temp)
+        if level != self.charge_level and write(CHARGE_LIMIT, level):
+            log(f"battery {temp / 10:.1f} C: charge level "
+                f"{self.charge_level} -> {level}")
+            self.charge_level = level
         try:
             capacity = read_int(CAPACITY)
         except (OSError, ValueError):
-            capacity = 0  # unknown: treat as low, never pause
-        if (not self.paused and temp >= CHARGE_PAUSE_TEMP
-                and capacity > CHARGE_PAUSE_MIN_CAPACITY + 5):
-            log(f"battery {temp / 10:.1f} C, {capacity} %: pausing charge")
-            self.set_charge_paused(True)
-        elif self.paused and (temp < CHARGE_PAUSE_TEMP - HYSTERESIS
-                              or capacity <= CHARGE_PAUSE_MIN_CAPACITY):
-            log(f"battery {temp / 10:.1f} C, {capacity} %: resuming charge")
-            self.set_charge_paused(False)
+            capacity = 0  # unknown: treat as low, never inhibit
+        if (not self.inhibit and temp >= CHARGE_INHIBIT_TEMP
+                and capacity > CHARGE_INHIBIT_MIN_CAPACITY + 5):
+            if write(CHARGE_BEHAVIOUR, "inhibit-charge"):
+                log(f"battery {temp / 10:.1f} C, {capacity} %: "
+                    "charging inhibited")
+                self.inhibit = True
+        elif self.inhibit and (temp < CHARGE_INHIBIT_TEMP - HYSTERESIS
+                               or capacity <= CHARGE_INHIBIT_MIN_CAPACITY):
+            if write(CHARGE_BEHAVIOUR, "auto"):
+                log(f"battery {temp / 10:.1f} C, {capacity} %: "
+                    "charging allowed")
+                self.inhibit = False
 
     def apply(self, level):
         _, little, big, gpu = LEVELS[level]
@@ -169,7 +204,8 @@ class Protector:
             tmp = os.path.join(STATE_DIR, ".state")
             with open(tmp, "w") as f:
                 f.write(f"temp_decic={self.temp}\nlevel={self.level}\n"
-                        f"charge_paused={int(self.paused)}\n"
+                        f"charge_level={self.charge_level}\n"
+                        f"charge_inhibit={int(self.inhibit)}\n"
                         f"bad_reads={self.bad}\nhot_reads={self.hot}\n")
             os.replace(tmp, os.path.join(STATE_DIR, "state"))
         except OSError:
@@ -221,8 +257,7 @@ class Protector:
 
     def restore(self):
         self.apply(0)
-        if self.paused:
-            self.set_charge_paused(False)
+        self.reset_charging()
         self.save_state()
 
 
@@ -236,7 +271,8 @@ def main():
 
     p = Protector(args.sensor, args.dry_run_shutdown)
     log(f"started: sensor={args.sensor} policies="
-        f"{ {k: v[1] for k, v in p.policies.items()} } gpu={p.gpu_full}")
+        f"{ {k: v[1] for k, v in p.policies.items()} } gpu={p.gpu_full}"
+        f" charge_control={'yes' if p.charge_ok else 'missing'}")
 
     def stop(signum, frame):
         p.restore()

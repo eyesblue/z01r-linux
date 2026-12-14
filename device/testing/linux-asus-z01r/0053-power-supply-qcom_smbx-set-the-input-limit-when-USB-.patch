@@ -1,0 +1,62 @@
+From ea7c9f948e0e5edd68cdcd4b35143f437d5a5802 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 14:40:21 +0000
+Subject: [PATCH] power: supply: qcom_smbx: set the input limit when USB input
+ resumes
+
+USBIN reads offline while the input is suspended, so the status worker
+returns early. A source plugged in during a thermal charge pause then
+kept the limit of the previous source after the pause ended: a Mac
+offering 5 V / 3 A charged at the 1650 mA left from a 9 V contract.
+
+Queue the status worker whenever the input is resumed, and forget the
+last limit while USBIN is offline so it is always set again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/power/supply/qcom_smbx.c | 22 ++++++++++++++++------
+ 1 file changed, 16 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index b53c7e243914..3b4c4e06f927 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -835,6 +835,7 @@ static void smb_status_change_work(struct work_struct *work)
+ 	smb_get_prop_usb_online(chip, &usb_online);
+ 	if (!usb_online) {
+ 		chip->apsd_reruns = 0;
++		chip->icl_set_ua = 0;
+ 		return;
+ 	}
+ 
+@@ -1166,12 +1167,21 @@ static int smb_get_property(struct power_supply *psy,
+ 
+ static int smb_set_input_suspend_locked(struct smb_chip *chip)
+ {
+-	return regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
+-				  USBIN_SUSPEND_BIT,
+-				  chip->user_input_suspend ||
+-				  chip->thermal_input_suspend ||
+-				  chip->pm_input_suspend ?
+-				  USBIN_SUSPEND_BIT : 0);
++	bool suspend = chip->user_input_suspend ||
++		       chip->thermal_input_suspend ||
++		       chip->pm_input_suspend;
++	int rc;
++
++	rc = regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
++				USBIN_SUSPEND_BIT, suspend ? USBIN_SUSPEND_BIT : 0);
++	/*
++	 * USBIN reads offline while suspended, so a source plugged in or
++	 * changed meanwhile never got its input limit. Set it on resume.
++	 */
++	if (!rc && !suspend)
++		mod_delayed_work(system_percpu_wq, &chip->status_change_work,
++				 msecs_to_jiffies(100));
++	return rc;
+ }
+ 
+ /*
+-- 
+2.43.0
+

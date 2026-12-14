@@ -1,0 +1,158 @@
+From 0b3f90de14075d8627fd505d33b101ffee94893c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 15:59:57 +0000
+Subject: [PATCH] power: supply: qcom_smbx: add charge control for thermal
+ mitigation
+
+The only way userspace could react to a hot battery was to suspend USB
+input, which leaves the battery powering the whole phone and makes it
+hotter still.
+
+Add charge_control_limit with the stock ASUS thermal-mitigation steps:
+level 0 leaves the JEITA current alone, levels 1-3 cap the battery
+charge current at 1500, 1000 and 500 mA. Add charge_behaviour with
+auto and inhibit-charge; inhibit stops battery charging while USB input
+keeps powering the phone. Both feed the JEITA worker, which owns the
+charge current and enable, so they only exist when it runs.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/power/supply/qcom_smbx.c | 59 ++++++++++++++++++++++++++++++--
+ 1 file changed, 57 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index 3b4c4e06f927..845cd4dd8bcc 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -489,8 +489,19 @@ struct smb_chip {
+ 	int jeita_state;
+ 	int jeita_fcc, jeita_fv;
+ 	bool jeita_enabled;
++	bool jeita_active;
++	int charge_limit;
++	bool charge_inhibit;
+ };
+ 
++/*
++ * Battery charge-current steps for thermal mitigation, from the stock ASUS
++ * qcom,thermal-mitigation table (3000/1500/1000/500 mA). As in the vendor
++ * smb-lib, level 0 leaves the JEITA current alone and the other levels cap
++ * the battery charge current. USB input keeps powering the phone.
++ */
++static const int smb_charge_limit_ua[] = { 0, 1500000, 1000000, 500000 };
++
+ struct smb_match_data {
+ 	const char *name;
+ 	enum smb_generation gen;
+@@ -517,6 +528,9 @@ static enum power_supply_property smb_properties[] = {
+ 	POWER_SUPPLY_PROP_HEALTH,
+ 	POWER_SUPPLY_PROP_ONLINE,
+ 	POWER_SUPPLY_PROP_USB_TYPE,
++	POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT,
++	POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT_MAX,
++	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
+ };
+ 
+ static int smb_get_power_path_status(struct smb_chip *chip, unsigned int *stat)
+@@ -973,6 +987,10 @@ static void z01r_jeita_work(struct work_struct *work)
+ 		enable = volt.intval < 4100000;
+ 	}
+ 	fcc = min(fcc, READ_ONCE(chip->jeita_max_fcc_ua));
++	if (READ_ONCE(chip->charge_limit) > 0)
++		fcc = min(fcc, smb_charge_limit_ua[READ_ONCE(chip->charge_limit)]);
++	if (READ_ONCE(chip->charge_inhibit))
++		enable = false;
+ 	if (fv < 3487500 || fcc < 25000)
+ 		goto retry;
+ 	if (chip->jeita_fcc == fcc && chip->jeita_fv == fv &&
+@@ -1159,6 +1177,17 @@ static int smb_get_property(struct power_supply *psy,
+ 		return smb_get_prop_health(chip, &val->intval);
+ 	case POWER_SUPPLY_PROP_USB_TYPE:
+ 		return smb_apsd_get_charger_type(chip, &val->intval);
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
++		val->intval = READ_ONCE(chip->charge_limit);
++		return 0;
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT_MAX:
++		val->intval = ARRAY_SIZE(smb_charge_limit_ua) - 1;
++		return 0;
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		val->intval = READ_ONCE(chip->charge_inhibit) ?
++			      POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE :
++			      POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO;
++		return 0;
+ 	default:
+ 		dev_err(chip->dev, "invalid property: %d\n", psp);
+ 		return -EINVAL;
+@@ -1315,6 +1344,26 @@ static int smb_set_property(struct power_supply *psy,
+ 		return ret;
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 		return smb_set_current_limit(chip, val->intval);
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
++		/* The JEITA worker owns charge current and enable. */
++		if (!chip->jeita_active)
++			return -EOPNOTSUPP;
++		if (val->intval < 0 ||
++		    val->intval >= ARRAY_SIZE(smb_charge_limit_ua))
++			return -EINVAL;
++		WRITE_ONCE(chip->charge_limit, val->intval);
++		mod_delayed_work(system_percpu_wq, &chip->jeita_work, 0);
++		return 0;
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		if (!chip->jeita_active)
++			return -EOPNOTSUPP;
++		if (val->intval != POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO &&
++		    val->intval != POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE)
++			return -EINVAL;
++		WRITE_ONCE(chip->charge_inhibit,
++			   val->intval == POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE);
++		mod_delayed_work(system_percpu_wq, &chip->jeita_work, 0);
++		return 0;
+ 	default:
+ 		dev_err(chip->dev, "No setter for property: %d\n", psp);
+ 		return -EINVAL;
+@@ -1327,6 +1376,8 @@ static int smb_property_is_writable(struct power_supply *psy,
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_STATUS:
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+ 		return 1;
+ 	default:
+ 		return 0;
+@@ -1571,6 +1622,8 @@ static const struct power_supply_desc smb_psy_desc = {
+ 		     BIT(POWER_SUPPLY_USB_TYPE_CDP) |
+ 		     BIT(POWER_SUPPLY_USB_TYPE_DCP) |
+ 		     BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN),
++	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),
+ 	.properties = smb_properties,
+ 	.num_properties = ARRAY_SIZE(smb_properties),
+ 	.get_property = smb_get_property,
+@@ -1918,13 +1971,14 @@ static ssize_t thermal_protection_show(struct device *dev,
+ 	rc = regmap_read(chip->regmap, chip->base + Z01R_JEITA_EN_CFG, &jeita);
+ 	if (rc)
+ 		return rc;
+-	return sysfs_emit(buf, "battery_status=0x%02x jeita_cfg=0x%02x temp_range=0x%02x thermal_reg=%u tlim=%u jeita_band=%d fcc_ua=%d fv_uv=%d enabled=%u pm_sleep=%u pm_input=%u user_input=%u thermal_input=%u max_fcc_ua=%d max_fv_uv=%d\n",
++	return sysfs_emit(buf, "battery_status=0x%02x jeita_cfg=0x%02x temp_range=0x%02x thermal_reg=%u tlim=%u jeita_band=%d fcc_ua=%d fv_uv=%d enabled=%u pm_sleep=%u pm_input=%u user_input=%u thermal_input=%u max_fcc_ua=%d max_fv_uv=%d charge_limit=%d charge_inhibit=%u\n",
+ 		bat, jeita, range, !!(range & BIT(6)), !!(range & BIT(5)),
+ 		READ_ONCE(chip->jeita_state), READ_ONCE(chip->jeita_fcc),
+ 		READ_ONCE(chip->jeita_fv), READ_ONCE(chip->jeita_enabled),
+ 		READ_ONCE(chip->pm_sleeping), READ_ONCE(chip->pm_input_suspend),
+ 		READ_ONCE(chip->user_input_suspend), READ_ONCE(chip->thermal_input_suspend),
+-		READ_ONCE(chip->jeita_max_fcc_ua), READ_ONCE(chip->jeita_max_fv_uv));
++		READ_ONCE(chip->jeita_max_fcc_ua), READ_ONCE(chip->jeita_max_fv_uv),
++		READ_ONCE(chip->charge_limit), READ_ONCE(chip->charge_inhibit));
+ }
+ static DEVICE_ATTR_RO(thermal_protection);
+ static struct attribute *z01r_protection_attrs[] = {
+@@ -2161,6 +2215,7 @@ static int smb_probe(struct platform_device *pdev)
+ 	if (chip->gen == SMB2 &&
+ 	    device_property_read_bool(chip->dev, "asus,soft-jeita")) {
+ 		chip->jeita_state = -1;
++		chip->jeita_active = true;
+ 		/* Registered before work: devres cancels work, then stops charging. */
+ 		rc = devm_add_action_or_reset(chip->dev, z01r_stop_charging, chip);
+ 		if (rc)
+-- 
+2.43.0
+
