@@ -835,6 +835,7 @@ static void smb_status_change_work(struct work_struct *work)
 	smb_get_prop_usb_online(chip, &usb_online);
 	if (!usb_online) {
 		chip->apsd_reruns = 0;
+		chip->icl_set_ua = 0;
 		return;
 	}
 
@@ -1166,12 +1167,21 @@ static int smb_get_property(struct power_supply *psy,
 
 static int smb_set_input_suspend_locked(struct smb_chip *chip)
 {
-	return regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
-				  USBIN_SUSPEND_BIT,
-				  chip->user_input_suspend ||
-				  chip->thermal_input_suspend ||
-				  chip->pm_input_suspend ?
-				  USBIN_SUSPEND_BIT : 0);
+	bool suspend = chip->user_input_suspend ||
+		       chip->thermal_input_suspend ||
+		       chip->pm_input_suspend;
+	int rc;
+
+	rc = regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
+				USBIN_SUSPEND_BIT, suspend ? USBIN_SUSPEND_BIT : 0);
+	/*
+	 * USBIN reads offline while suspended, so a source plugged in or
+	 * changed meanwhile never got its input limit. Set it on resume.
+	 */
+	if (!rc && !suspend)
+		mod_delayed_work(system_percpu_wq, &chip->status_change_work,
+				 msecs_to_jiffies(100));
+	return rc;
 }
 
 /*
