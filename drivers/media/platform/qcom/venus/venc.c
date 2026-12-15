@@ -4,6 +4,7 @@
  * Copyright (C) 2017 Linaro Ltd.
  */
 #include <linux/clk.h>
+#include <linux/dma-mapping.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
@@ -546,9 +547,32 @@ venc_encoder_cmd(struct file *file, void *fh, struct v4l2_encoder_cmd *cmd)
 		if (!(inst->streamon_out && inst->streamon_cap))
 			goto unlock;
 
+		/*
+		 * The firmware dereferences the EOS buffer address even with
+		 * filled_len 0. The old fake 0xdeadb000 is not mapped in the
+		 * SMMU, so the v4 firmware takes a context fault, raises
+		 * HFI_ERR_SESSION_FATAL and then crashes. Use a real, mapped
+		 * buffer like the downstream driver does.
+		 */
+		if (!inst->eos_va) {
+			inst->eos_size = max_t(size_t, SZ_4K,
+					       PAGE_ALIGN(inst->input_buf_size));
+			inst->eos_va = dma_alloc_attrs(inst->core->dev,
+						       inst->eos_size,
+						       &inst->eos_da,
+						       GFP_KERNEL, 0);
+			if (!inst->eos_va) {
+				inst->eos_size = 0;
+				ret = -ENOMEM;
+				goto unlock;
+			}
+			memset(inst->eos_va, 0, inst->eos_size);
+		}
+
 		fdata.buffer_type = HFI_BUFFER_INPUT;
 		fdata.flags |= HFI_BUFFERFLAG_EOS;
-		fdata.device_addr = 0xdeadb000;
+		fdata.device_addr = inst->eos_da;
+		fdata.alloc_len = inst->eos_size;
 
 		ret = hfi_session_process_buf(inst, &fdata);
 
@@ -1157,6 +1181,23 @@ static int venc_queue_setup(struct vb2_queue *q,
 						    inst->width,
 						    inst->height);
 		sizes[0] = max(sizes[0], inst->output_buf_size);
+		{
+			struct hfi_buffer_requirements bufreq;
+
+			/*
+			 * The v4 firmware (at least VIDEO.VE.5.2-00051 on the
+			 * ZenFone 5Z) rejects every FTB smaller than its own
+			 * bitstream buffer requirement with
+			 * HFI_ERR_SESSION_UNSUPPORTED_SETTING, which is treated
+			 * as non-fatal, so the encoder silently never produces
+			 * output. 1080p needs 2088960 bytes, more than the
+			 * w * h * 3 / 4 estimate.
+			 */
+			if (!venus_helper_get_bufreq(inst, HFI_BUFFER_OUTPUT,
+						     &bufreq))
+				sizes[0] = max_t(unsigned int, sizes[0],
+						 ALIGN(bufreq.size, SZ_4K));
+		}
 		inst->output_buf_size = sizes[0];
 		break;
 	default:
@@ -1540,6 +1581,10 @@ static int venc_close(struct file *file)
 	venus_close_common(inst, file);
 	inst->enc_state = VENUS_ENC_STATE_DEINIT;
 	venc_pm_put(inst, false);
+
+	if (inst->eos_va)
+		dma_free_attrs(inst->core->dev, inst->eos_size, inst->eos_va,
+			       inst->eos_da, 0);
 
 	kfree(inst);
 	return 0;

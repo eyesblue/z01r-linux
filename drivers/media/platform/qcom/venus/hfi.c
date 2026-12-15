@@ -4,6 +4,7 @@
  * Copyright (C) 2017 Linaro Ltd.
  */
 #include <linux/slab.h>
+#include <linux/interrupt.h>
 #include <linux/mutex.h>
 #include <linux/list.h>
 #include <linux/completion.h>
@@ -540,6 +541,28 @@ irqreturn_t hfi_isr_thread(int irq, void *dev_id)
 irqreturn_t hfi_isr(int irq, void *dev)
 {
 	struct venus_core *core = dev;
+	static unsigned long window;
+	static unsigned int count;
+
+	/*
+	 * When the v4 firmware crashes it can leave the level-triggered
+	 * interrupt asserted. The handler then runs tens of thousands of
+	 * times per second on one CPU and starves the rest of the system
+	 * until it hangs. Normal operation stays far below 1000 per second,
+	 * so treat 20000 in one second as a storm and give up on the IRQ:
+	 * video stops working until reboot, but the phone survives.
+	 */
+	if (time_after(jiffies, window + HZ)) {
+		window = jiffies;
+		count = 0;
+	}
+	if (++count > 20000) {
+		disable_irq_nosync(irq);
+		dev_err(core->dev,
+			"interrupt storm (>20000/s), disabling IRQ %d until reboot\n",
+			irq);
+		return IRQ_HANDLED;
+	}
 
 	return core->ops->isr(core);
 }

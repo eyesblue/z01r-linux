@@ -510,6 +510,7 @@ struct venus_inst {
 	unsigned int num_output_bufs;
 	unsigned int input_buf_size;
 	unsigned int output_buf_size;
+	size_t eos_size;
 	unsigned int output2_buf_size;
 	u32 dpb_buftype;
 	u32 dpb_fmt;
