@@ -3,7 +3,7 @@ maintainer="eyesblue <kinofeyesblue@gmail.com>"
 _flavor="asus-z01r"
 pkgname="linux-$_flavor"
 pkgver=7.4_rc1_git20261102_p61
-pkgrel=23
+pkgrel=33
 pkgdesc="SDM845 7.4 kernel with ASUS ZenFone 5Z support"
 arch="aarch64"
 _carch="arm64"
@@ -12,7 +12,7 @@ license="GPL-2.0-only"
 options="!check !strip !tracedeps pmb:cross-native"
 makedepends="bison clang elfutils-dev findutils flex linux-headers lld llvm openssl-dev pahole perl postmarketos-installkernel python3 zstd"
 _sourcecommit="50a83d6b0525f8bffc1bb34edb25199fc02d03db"
-_build_version="61-usb-wifi-audit-r23-fixes"
+_build_version="61-usb-wifi-audit-r33-venus-enc"
 _localversion="-audit-btf+"
 source="
 	linux-z01r-$_sourcecommit.tar.gz::https://codeload.github.com/kingofeyesblue/z01r-linux/tar.gz/$_sourcecommit
@@ -72,6 +72,7 @@ source="
 	0052-power-supply-qcom_smbx-stop-endless-BC1.2-detection-.patch
 	0053-power-supply-qcom_smbx-set-the-input-limit-when-USB-.patch
 	0054-power-supply-qcom_smbx-add-charge-control-for-therma.patch
+	0055-media-venus-fix-encoding-with-the-SDM845-v4-firmware.patch
 	"
 builddir="$srcdir/z01r-linux-$_sourcecommit"
 
@@ -162,4 +163,5 @@ d44d9cd91f3cbe0ce55f488675b13d22a956d9893c24138fc4ab12f297046a79a752f6557196970d
 7b9ab0d5205cb1986679c6d68486856ead831eaa3a6d2454328a8d4af0ba1addb6a773fff12484af76f7ac69eab8f2dffca2ec83dee7f5870efd259a9708c6a5  0052-power-supply-qcom_smbx-stop-endless-BC1.2-detection-.patch
 87ea15cebb817624804aa4bdb4fa14a249721c88f7a203cb9a47fa89e9589ba6c06b08f8b4357f9eb1ed9f94320385bdcbca55b084b0a7a8118f2164361b22ed  0053-power-supply-qcom_smbx-set-the-input-limit-when-USB-.patch
 312a5a41094eaea5b4cdb80480642bc83f53b75e421096a75df814419c218df5af3b773bcf98d82ed76c3661542c682ea2604b27853ab5a59726789b6626eaaa  0054-power-supply-qcom_smbx-add-charge-control-for-therma.patch
+ab950df716d7af6e7ec8405c41616b72b24bb6378dade033d6f10d2f0de4fb70f49fb396808231fb290525ba1e4ec14685226dc7f01c179c2c90db6b12f47244  0055-media-venus-fix-encoding-with-the-SDM845-v4-firmware.patch
 "
