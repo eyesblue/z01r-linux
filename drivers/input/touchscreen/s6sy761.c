@@ -6,6 +6,7 @@
 
 #include <linux/unaligned.h>
 #include <linux/delay.h>
+#include <linux/devm-helpers.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/input/mt.h>
@@ -14,12 +15,16 @@
 #include <linux/irq.h>
 #include <linux/module.h>
 #include <linux/pm_runtime.h>
+#include <linux/pm_wakeirq.h>
+#include <linux/property.h>
 #include <linux/regulator/consumer.h>
+#include <linux/workqueue.h>
 
 /* commands */
 #define S6SY761_SENSE_ON		0x10
 #define S6SY761_SENSE_OFF		0x11
 #define S6SY761_TOUCH_FUNCTION		0x30 /* R/W for get/set */
+#define S6SY761_WAKEUP_GESTURE_MODE	0x39
 #define S6SY761_FIRMWARE_INTEGRITY	0x21
 #define S6SY761_PANEL_INFO		0x23
 #define S6SY761_DEVICE_ID		0x52
@@ -30,8 +35,13 @@
 #define S6SY761_APPLICATION_MODE	0xe4
 
 /* events */
+#define S6SY761_EVENT_ERR		0x01
 #define S6SY761_EVENT_INFO		0x02
 #define S6SY761_EVENT_VENDOR_INFO	0x07
+
+/* errors */
+#define S6SY761_ERR_EVENT_QUEUE_FULL	0x01
+#define S6SY761_ERR_EVENT_ESD		0x02
 
 /* info */
 #define S6SY761_INFO_BOOT_COMPLETE	0x00
@@ -61,6 +71,7 @@
 /* event id */
 #define S6SY761_EVENT_ID_COORDINATE	0x00
 #define S6SY761_EVENT_ID_STATUS		0x01
+#define S6SY761_EVENT_ID_GESTURE	0x02
 
 /* event register masks */
 #define S6SY761_MASK_TOUCH_STATE	0xc0 /* byte 0 */
@@ -91,8 +102,26 @@
 #define S6SY761_PANEL_ID_SIZE		11
 #define S6SY761_TS_STATUS_SIZE		5
 #define S6SY761_MAX_FINGERS		10
+#define S6SY761_POWER_MODE_RETRIES	5
+#define S6SY761_MAX_READ_ERRORS		5
 
 #define S6SY761_DEV_NAME	"s6sy761"
+#define S6SY761_GESTURE_DEV_NAME "s6sy761 gestures"
+
+/*
+ * Gestures detected in low power mode: the DT event node, the code reported
+ * in byte 1 of a S6SY761_EVENT_ID_GESTURE event, and the gesture's bit in
+ * the S6SY761_WAKEUP_GESTURE_MODE mask.
+ */
+struct s6sy761_gesture {
+	const char *node;
+	u8 code;
+	u8 mask;
+};
+
+static const struct s6sy761_gesture s6sy761_gestures[] = {
+	{ "event-tap-double",	0x01,	BIT(1) },
+};
 
 enum s6sy761_regulators {
 	S6SY761_REGULATOR_VDD,
@@ -103,6 +132,7 @@ struct s6sy761_data {
 	struct i2c_client *client;
 	struct regulator_bulk_data regulators[2];
 	struct input_dev *input;
+	struct input_dev *gesture_input;
 	struct gpio_desc *reset_gpio;
 	struct touchscreen_properties prop;
 
@@ -112,6 +142,12 @@ struct s6sy761_data {
 	u8 tx_channel;
 
 	bool powered_up;
+	unsigned int gesture_code[ARRAY_SIZE(s6sy761_gestures)];
+	u8 gesture_mask;
+	bool low_power;
+
+	unsigned int read_errors;
+	struct work_struct recover_work;
 };
 
 /*
@@ -198,6 +234,59 @@ static void s6sy761_handle_coordinates(struct s6sy761_data *sdata, u8 *event)
 	}
 }
 
+static void s6sy761_handle_gesture(struct s6sy761_data *sdata, u8 *event)
+{
+	unsigned int code = KEY_RESERVED;
+
+	for (int i = 0; i < ARRAY_SIZE(s6sy761_gestures); i++)
+		if (s6sy761_gestures[i].code == event[1])
+			code = sdata->gesture_code[i];
+
+	if (code == KEY_RESERVED) {
+		dev_dbg(&sdata->client->dev, "unhandled gesture %*ph\n",
+			S6SY761_EVENT_SIZE, event);
+		return;
+	}
+
+	input_report_key(sdata->gesture_input, code, 1);
+	input_sync(sdata->gesture_input);
+	input_report_key(sdata->gesture_input, code, 0);
+	input_sync(sdata->gesture_input);
+}
+
+static void s6sy761_release_all(struct s6sy761_data *sdata)
+{
+	for (int i = 0; i < sdata->tx_channel; i++) {
+		input_mt_slot(sdata->input, i);
+		input_mt_report_slot_inactive(sdata->input);
+	}
+
+	input_mt_sync_frame(sdata->input);
+	input_sync(sdata->input);
+}
+
+static void s6sy761_handle_status(struct s6sy761_data *sdata, u8 *event)
+{
+	u8 stype = (event[0] >> 2) & 0xf;
+
+	if (stype == S6SY761_EVENT_INFO &&
+	    event[1] == S6SY761_INFO_BOOT_COMPLETE &&
+	    event[2] == S6SY761_BS_APPLICATION) {
+		dev_warn(&sdata->client->dev,
+			 "controller reset detected, reinitializing\n");
+		schedule_work(&sdata->recover_work);
+	} else if (stype == S6SY761_EVENT_ERR &&
+		   event[1] == S6SY761_ERR_EVENT_ESD) {
+		dev_warn(&sdata->client->dev,
+			 "ESD error detected, resetting controller\n");
+		schedule_work(&sdata->recover_work);
+	} else if (stype == S6SY761_EVENT_ERR &&
+		   event[1] == S6SY761_ERR_EVENT_QUEUE_FULL) {
+		dev_warn(&sdata->client->dev, "event queue overflow\n");
+		s6sy761_release_all(sdata);
+	}
+}
+
 static void s6sy761_handle_events(struct s6sy761_data *sdata, u8 n_events)
 {
 	int i;
@@ -216,12 +305,24 @@ static void s6sy761_handle_events(struct s6sy761_data *sdata, u8 n_events)
 			break;
 
 		case S6SY761_EVENT_ID_STATUS:
+			s6sy761_handle_status(sdata, event);
+			break;
+
+		case S6SY761_EVENT_ID_GESTURE:
+			s6sy761_handle_gesture(sdata, event);
 			break;
 
 		default:
 			break;
 		}
 	}
+}
+
+static void s6sy761_read_failed(struct s6sy761_data *sdata)
+{
+	dev_err_ratelimited(&sdata->client->dev, "failed to read events\n");
+	if (++sdata->read_errors == S6SY761_MAX_READ_ERRORS)
+		schedule_work(&sdata->recover_work);
 }
 
 static irqreturn_t s6sy761_irq_handler(int irq, void *dev)
@@ -235,45 +336,149 @@ static irqreturn_t s6sy761_irq_handler(int irq, void *dev)
 					    S6SY761_EVENT_SIZE,
 					    sdata->data);
 	if (ret < 0) {
-		dev_err(&sdata->client->dev, "failed to read events\n");
+		s6sy761_read_failed(sdata);
 		return IRQ_HANDLED;
 	}
 
-	if (!sdata->data[0])
+	if (!sdata->data[0]) {
+		sdata->read_errors = 0;
 		return IRQ_HANDLED;
+	}
 
 	n_events = sdata->data[7] & S6SY761_MASK_LEFT_EVENTS;
-	if (unlikely(n_events > S6SY761_EVENT_COUNT - 1))
+	if (unlikely(n_events > S6SY761_EVENT_COUNT - 1)) {
+		ret = i2c_smbus_write_byte(sdata->client,
+					   S6SY761_CLEAR_EVENT_STACK);
+		if (ret)
+			s6sy761_read_failed(sdata);
+		else
+			sdata->read_errors = 0;
+
 		return IRQ_HANDLED;
+	}
 
 	if (n_events) {
 		ret = s6sy761_read_events(sdata, n_events);
 		if (ret < 0) {
-			dev_err(&sdata->client->dev, "failed to read events\n");
+			s6sy761_read_failed(sdata);
 			return IRQ_HANDLED;
 		}
 	}
 
-	s6sy761_handle_events(sdata, n_events +  1);
+	sdata->read_errors = 0;
+	s6sy761_handle_events(sdata, n_events + 1);
 
 	return IRQ_HANDLED;
+}
+
+static int s6sy761_set_app_mode(struct s6sy761_data *sdata, u8 mode)
+{
+	int err;
+
+	err = i2c_smbus_write_byte_data(sdata->client,
+					S6SY761_APPLICATION_MODE, mode);
+	if (err)
+		return err;
+
+	return 0;
+}
+
+static int s6sy761_set_power_mode(struct s6sy761_data *sdata, u8 mode)
+{
+	int ret;
+
+	for (int i = 0; i < S6SY761_POWER_MODE_RETRIES; i++) {
+		ret = s6sy761_set_app_mode(sdata, mode);
+		if (!ret) {
+			msleep(50);
+
+			ret = i2c_smbus_read_byte_data(sdata->client,
+						       S6SY761_APPLICATION_MODE);
+			if (ret == mode)
+				return 0;
+		} else {
+			msleep(50);
+		}
+	}
+
+	dev_err(&sdata->client->dev,
+		"failed to switch application mode to %u (%d)\n",
+		mode, ret);
+	return ret < 0 ? ret : -ETIMEDOUT;
+}
+
+static int s6sy761_set_low_power(struct s6sy761_data *sdata)
+{
+	int ret;
+
+	ret = i2c_smbus_write_byte_data(sdata->client,
+					S6SY761_WAKEUP_GESTURE_MODE,
+					sdata->gesture_mask);
+	if (ret)
+		return ret;
+
+	ret = s6sy761_set_power_mode(sdata, S6SY761_APP_LOW_POWER);
+	if (ret)
+		return ret;
+
+	sdata->low_power = true;
+
+	/* drop whatever the mode switch queued, it would wake us right away */
+	ret = i2c_smbus_write_byte(sdata->client, S6SY761_CLEAR_EVENT_STACK);
+	if (ret)
+		return ret;
+
+	return 0;
 }
 
 static int s6sy761_input_open(struct input_dev *dev)
 {
 	struct s6sy761_data *sdata = input_get_drvdata(dev);
+	int ret;
 
-	return i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_ON);
+	if (sdata->low_power) {
+		ret = s6sy761_set_power_mode(sdata, S6SY761_APP_NORMAL);
+		if (ret)
+			return ret;
+
+		sdata->low_power = false;
+
+		ret = i2c_smbus_write_byte(sdata->client,
+					   S6SY761_CLEAR_EVENT_STACK);
+		if (ret)
+			return ret;
+	}
+
+	ret = i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_ON);
+	if (ret)
+		return ret;
+
+	return 0;
 }
 
 static void s6sy761_input_close(struct input_dev *dev)
 {
 	struct s6sy761_data *sdata = input_get_drvdata(dev);
+	struct i2c_client *client = sdata->client;
 	int ret;
 
-	ret = i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_OFF);
+	/*
+	 * Userspace closed the touchscreen, either the event device or
+	 * through the "inhibited" attribute: keep looking for the wakeup
+	 * gestures instead of turning the sensing off.
+	 */
+	if (sdata->gesture_input && device_may_wakeup(&client->dev)) {
+		ret = s6sy761_set_low_power(sdata);
+		if (ret)
+			dev_err(&client->dev,
+				"failed to enter low power mode\n");
+
+		return;
+	}
+
+	ret = i2c_smbus_write_byte(client, S6SY761_SENSE_OFF);
 	if (ret)
-		dev_err(&sdata->client->dev, "failed to turn off sensing\n");
+		dev_err(&client->dev, "failed to turn off sensing\n");
 }
 
 static ssize_t s6sy761_sysfs_devid(struct device *dev,
@@ -402,6 +607,110 @@ static void s6sy761_power_off(void *data)
 	gpiod_set_value_cansleep(sdata->reset_gpio, 1);
 	regulator_bulk_disable(ARRAY_SIZE(sdata->regulators), sdata->regulators);
 	sdata->powered_up = false;
+	sdata->low_power = false;
+}
+
+static void s6sy761_recover(struct work_struct *work)
+{
+	struct s6sy761_data *sdata = container_of(work, struct s6sy761_data,
+						  recover_work);
+	struct i2c_client *client = sdata->client;
+	int ret = 0;
+
+	guard(mutex)(&sdata->input->mutex);
+
+	if (!sdata->powered_up)
+		return;
+
+	dev_warn(&client->dev, "resetting touchscreen controller\n");
+
+	disable_irq(client->irq);
+	s6sy761_power_off(sdata);
+	msleep(50);
+
+	ret = s6sy761_power_on(sdata);
+	if (ret) {
+		dev_err(&client->dev, "controller reset failed: %d\n", ret);
+		s6sy761_release_all(sdata);
+		sdata->read_errors = 0;
+		return;
+	}
+
+	if (input_device_enabled(sdata->input))
+		ret = i2c_smbus_write_byte(client, S6SY761_SENSE_ON);
+	else if (sdata->gesture_input && device_may_wakeup(&client->dev))
+		ret = s6sy761_set_low_power(sdata);
+
+	if (ret) {
+		dev_err(&client->dev,
+			"failed to restore mode after reset: %d\n", ret);
+		s6sy761_power_off(sdata);
+		s6sy761_release_all(sdata);
+		sdata->read_errors = 0;
+		return;
+	}
+
+	s6sy761_release_all(sdata);
+	sdata->read_errors = 0;
+	enable_irq(client->irq);
+}
+
+/*
+ * The gestures detected in low power mode are reported on their own input
+ * device, so that they still reach userspace when the touchscreen input
+ * device has been closed.
+ */
+static int s6sy761_setup_gestures(struct s6sy761_data *sdata)
+{
+	struct device *dev = &sdata->client->dev;
+	struct input_dev *input = NULL;
+	struct fwnode_handle *child;
+	int err;
+
+	for (int i = 0; i < ARRAY_SIZE(s6sy761_gestures); i++) {
+		const struct s6sy761_gesture *gesture = &s6sy761_gestures[i];
+		unsigned int code;
+
+		child = device_get_named_child_node(dev, gesture->node);
+		if (!child)
+			continue;
+
+		err = fwnode_property_read_u32(child, "linux,code", &code);
+		fwnode_handle_put(child);
+		if (err)
+			return dev_err_probe(dev, err, "%s: failed to read linux,code\n",
+					     gesture->node);
+
+		if (code == KEY_RESERVED)
+			continue;
+
+		if (!input) {
+			input = devm_input_allocate_device(dev);
+			if (!input)
+				return -ENOMEM;
+
+			input->name = S6SY761_GESTURE_DEV_NAME;
+			input->id.bustype = BUS_I2C;
+		}
+
+		input_set_capability(input, EV_KEY, code);
+		sdata->gesture_code[i] = code;
+		sdata->gesture_mask |= gesture->mask;
+	}
+
+	if (!input) {
+		dev_pm_clear_wake_irq(dev);
+		device_init_wakeup(dev, false);
+		return 0;
+	}
+
+	sdata->gesture_input = input;
+
+	err = input_register_device(input);
+	if (err)
+		return err;
+
+	return 0;
 }
 
 static int s6sy761_probe(struct i2c_client *client)
@@ -470,6 +779,10 @@ static int s6sy761_probe(struct i2c_client *client)
 	input_set_abs_params(sdata->input, ABS_MT_TOUCH_MINOR, 0, 255, 0, 0);
 	input_set_abs_params(sdata->input, ABS_MT_PRESSURE, 0, 255, 0, 0);
 
+	err = s6sy761_setup_gestures(sdata);
+	if (err)
+		return err;
+
 	touchscreen_parse_properties(sdata->input, true, &sdata->prop);
 
 	if (!input_abs_get_max(sdata->input, ABS_X) ||
@@ -485,6 +798,11 @@ static int s6sy761_probe(struct i2c_client *client)
 	input_set_drvdata(sdata->input, sdata);
 
 	err = input_register_device(sdata->input);
+	if (err)
+		return err;
+
+	err = devm_work_autocancel(&client->dev, &sdata->recover_work,
+				   s6sy761_recover);
 	if (err)
 		return err;
 
@@ -508,27 +826,86 @@ static void s6sy761_remove(struct i2c_client *client)
 static int s6sy761_runtime_suspend(struct device *dev)
 {
 	struct s6sy761_data *sdata = dev_get_drvdata(dev);
+	int err;
 
-	return i2c_smbus_write_byte_data(sdata->client,
-				S6SY761_APPLICATION_MODE, S6SY761_APP_SLEEP);
+	err = s6sy761_set_app_mode(sdata, S6SY761_APP_SLEEP);
+	if (err)
+		return err;
+
+	return 0;
 }
 
 static int s6sy761_runtime_resume(struct device *dev)
 {
 	struct s6sy761_data *sdata = dev_get_drvdata(dev);
+	int err;
 
-	return i2c_smbus_write_byte_data(sdata->client,
-				S6SY761_APPLICATION_MODE, S6SY761_APP_NORMAL);
+	err = s6sy761_set_app_mode(sdata, S6SY761_APP_NORMAL);
+	if (err)
+		return err;
+
+	return 0;
 }
 
 static int s6sy761_suspend(struct device *dev)
 {
 	struct s6sy761_data *sdata = dev_get_drvdata(dev);
+	int err;
 
-	if (sdata->powered_up) {
-		disable_irq(sdata->client->irq);
-		s6sy761_power_off(sdata);
+	cancel_work_sync(&sdata->recover_work);
+
+	if (!sdata->powered_up)
+		return 0;
+
+	disable_irq(sdata->client->irq);
+	cancel_work_sync(&sdata->recover_work);
+
+	if (!sdata->powered_up) {
+		enable_irq(sdata->client->irq);
+		return 0;
 	}
+
+	/*
+	 * Keep the IRQ disabled so the handler cannot run before the I2C
+	 * bus has finished resuming; the PM core still arms it as the wake
+	 * source and the latched event is read on resume.
+	 */
+	if (sdata->gesture_input && device_may_wakeup(dev)) {
+		if (!sdata->low_power) {
+			err = s6sy761_set_low_power(sdata);
+			if (err) {
+				enable_irq(sdata->client->irq);
+				return err;
+			}
+		}
+
+		return 0;
+	}
+
+	s6sy761_power_off(sdata);
+
+	return 0;
+}
+
+static int s6sy761_resume_low_power(struct s6sy761_data *sdata)
+{
+	int err;
+
+	guard(mutex)(&sdata->input->mutex);
+
+	/* stays armed until the input device is opened again */
+	if (!input_device_enabled(sdata->input))
+		return 0;
+
+	err = s6sy761_set_power_mode(sdata, S6SY761_APP_NORMAL);
+	if (err)
+		return err;
+
+	sdata->low_power = false;
+
+	err = i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_ON);
+	if (err)
+		return err;
 
 	return 0;
 }
@@ -547,6 +924,20 @@ static int s6sy761_resume(struct device *dev)
 {
 	struct s6sy761_data *sdata = dev_get_drvdata(dev);
 	int err;
+
+	/*
+	 * No event stack clear here: the gesture that woke us is still
+	 * queued and the IRQ thread will read it once re-enabled.
+	 */
+	if (sdata->powered_up) {
+		enable_irq(sdata->client->irq);
+
+		err = s6sy761_resume_low_power(sdata);
+		if (err)
+			return err;
+
+		return 0;
+	}
 
 	err = s6sy761_power_on(sdata);
 	if (err)

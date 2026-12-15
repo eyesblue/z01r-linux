@@ -44,6 +44,12 @@
 
 		avdd-supply = <&vreg_l19a_3p3>;
 		vdd-supply = <&vreg_l14a_1p8>;
+
+		wakeup-source;
+
+		event-tap-double {
+			linux,code = <KEY_WAKEUP>;
+		};
 	};
 };
 
