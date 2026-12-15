@@ -47,21 +47,26 @@ PMI8998 OTG 故障 IRQ、ASP1690 接頭溫度與 PM8998 VADC 進水偵測參與�
 - **驅動測試與 7.4 回歸**。早期已跑 21 項溫區遲滯及 19 項 worker 軟體測試。7.4 #31 另外通過九項模擬錯誤、三次實機 PM prepare/complete 停充、暫存器讀回與恢復，正常 A 槽開機讀到 band 3 且充電已啟用。實機極端電池溫度與整段休眠持續充電仍未量測。
 - **狀態判讀**。`thermal_protection` 顯示目前策略、限值和最後下達的啟用狀態。實際充電需一併看 `power_supply` 的狀態、電流及電壓。如果暫存器通訊失敗，軟體不能確認硬體收到停充命令，硬體 JEITA 仍保持啟用。 [SMBX 實作][smbx] · [完整歷程](HISTORY.zh-TW.md)
 
-## 使用者空間電池溫度保護（14-r30）
+## 使用者空間電池溫度保護（14-r58）
 
-`qcom-battery` thermal zone 沒有 trip point，JEITA 只在充電時作用。`z01r-battery-thermal.service`（device 14-r28 加入，14-r30 調整門檻）每 5 秒讀一次電池溫度，等級 2 以上改為每秒：
+`qcom-battery` thermal zone 沒有 trip point，JEITA 只在充電時作用。`z01r-battery-thermal.service`（device 14-r28 加入，14-r58 改寫充電部分）每 5 秒讀一次電池溫度，等級 2 以上改為每秒：
 
 | 電池溫度 | 動作 |
 | --- | --- |
-| ≥41°C | 暫停 USB 輸入以停止充電（電量高於 25 % 才暫停；降到 20 % 一定恢復，因為老化電池低電量時可能斷電） |
-| ≥43°C | 大核 ≤1.9968 GHz、GPU ≤596 MHz |
-| ≥45°C | 大核 ≤1.4592 GHz、小核 ≤1.3248 GHz、GPU ≤414 MHz |
+| ≥41°C | 電池充電電流 ≤1.5 A |
+| ≥43°C | 電池充電電流 ≤1.0 A；大核 ≤1.9968 GHz、GPU ≤596 MHz |
+| ≥45°C | 電池充電電流 ≤0.5 A；大核 ≤1.4592 GHz、小核 ≤1.3248 GHz、GPU ≤414 MHz |
 | ≥47°C | 大核 ≤1.056 GHz、小核 ≤0.9792 GHz、GPU ≤257 MHz |
+| ≥48°C | 停止充電電池，USB 仍供電給手機（電量 25 % 以下不停充；降到 20 % 一定恢復，因為老化電池低電量時可能斷電） |
 | 連續三次 ≥60°C | 關機 |
 
-每一段在進入點以下 2°C 才解除。連續三次讀不到溫度時套用 45°C 的限制作為保險，不會因此關機或停充。`/run/z01r-battery-thermal` 的旗標讓停充狀態在程式重啟後仍保留；停止服務會恢復時脈與充電。目前狀態：`cat /run/z01r-battery-thermal/state`。
+充電電流的三段是原廠 ASUS `qcom,thermal-mitigation` 的 1500／1000／500 mA，透過 p61-r23 新增的 `charge_control_limit`（0–3）設定；停充用 `charge_behaviour` 的 `inhibit-charge`。溫度門檻參考同代 SDM845 手機：Pixel 3 約 39–42°C 開始分段降低充電、48°C 停充，OnePlus 6 在 45°C 降到 750 mA。
 
-實機測試（2026-12-07，以假溫度檔）：42°C 暫停充電；以 SIGKILL 結束後在 37°C 重啟會恢復充電；48°C 套用 47°C 那一段限制；停止服務後時脈與充電都恢復。電量 25 %／20 % 遲滯另以單元測試驗證。
+14-r57 以前在 41°C 以暫停 USB 輸入停充。這會讓電池負擔整支手機的耗電：實測 45°C 時電池以約 1.3 A 放電，溫度反而不易下降。改用 `inhibit-charge` 後，USB 繼續供電給手機，電池既不充電也不放電。
+
+每一段在進入點以下 2°C 才解除。連續三次讀不到溫度時套用 45°C 的 CPU 限制作為保險，不會因此關機或限制充電。服務啟動和結束時都會把充電恢復為不限制，所以程式異常結束不會讓充電一直被限制。目前狀態：`cat /run/z01r-battery-thermal/state`；充電器實際收到的限制：`cat /sys/class/power_supply/pmi8998-charger/thermal_protection`。
+
+實機測試（2026-12-14，p61-r23、電量 60 %、9 V PD 充電頭）：手動依序設定 `charge_control_limit` 1／2／3 時，電池充電電流為 1.54／1.03／0.54 A；設 `inhibit-charge` 後電池電流約 0.01 A、狀態 `Not charging`，USB 仍 `online=1`；恢復後回到 1.54 A。新門檻是以原廠電流表和其他移植的門檻訂定，實際發熱情境下的分段尚未完整重測。
 
 ## USB PD 供電合約（p61-r15）
 
@@ -69,7 +74,11 @@ p61-r14 以前，接頭宣告的 sink PDO 是 5 V／500 mA，這是最早移植 
 
 補丁 0046 設定 `pd-revision = [02 00 01 00]`，並改為要求 5 V／3 A、操作功率 15 W，也就是原廠 ASUS `qcom,default-sink-caps`（5 V/3 A、9 V/3 A、12 V/2.25 A；原廠策略把 9 V 限制在 1.67 A）的第一組。更新後接 Mac 的合約為 `rev2`、5 V／3 A，不再重置，`tcpm-source-psy` 也沒有 uevent；接 VIA USB-C 擴充座同樣穩定。
 
-自 p61-r18 起，SMBX 充電器的輸入上限依 PD 合約設定；沒有 PD 時依 Type-C Rp 的 1.5 A／3 A；都沒有時才依 APSD（SDP 500 mA，DCP／CDP 1.5 A）。補丁 0049 同時開啟 PMI8998 高電流模式；原本晶片停在 USB 2.0 模式，任何高於 500 mA 的上限都不會生效。電源電壓下降時，AICL 仍會降低上限。手機實測：5 V／3 A 的 PD 充電頭上限 3 A，AICL 穩定在約 2.3 A，電池以 1.5 A 充電（JEITA 快充上限）；PD 只給 5 V／0.5 A 的充電頭維持 500 mA；一個 USB-A 充電頭（BC1.2 DCP）被 AICL 壓在 325 mA。充電器日誌的 `input current limit … (BC1.2 …, Type-C …)` 會記錄每次判斷。目前仍不要求 9 V 和 12 V。
+自 p61-r18 起，SMBX 充電器的輸入上限依 PD 合約設定；沒有 PD 時依 Type-C Rp 的 1.5 A／3 A；都沒有時才依 APSD（SDP 500 mA，DCP／CDP 1.5 A）。補丁 0049 同時開啟 PMI8998 高電流模式；原本晶片停在 USB 2.0 模式，任何高於 500 mA 的上限都不會生效。電源電壓下降時，AICL 仍會降低上限。手機實測：5 V／3 A 的 PD 充電頭上限 3 A，AICL 穩定在約 2.3 A，電池以 1.5 A 充電（JEITA 快充上限）；PD 只給 5 V／0.5 A 的充電頭維持 500 mA；一個 USB-A 充電頭（BC1.2 DCP）被 AICL 壓在 325 mA。充電器日誌的 `input current limit … (BC1.2 …, Type-C …)` 會記錄每次判斷。
+
+自 p61-r23 起，接頭另外宣告 9 V／1.67 A（原廠 9 V 的限制），操作功率仍為 15 W；PD 2.0 不變。不要求 12 V：原廠設定允許的 USB 輸入電壓範圍是 5–9 V，p61-r23 開機時同樣設為 5–9 V，之後接著線時不再改寫（在連線中改寫會讓 PMI8998 重新偵測）。手機實測：支援 9 V 的 PD 充電頭協商為 9 V，輸入上限 1650 mA。維持 PD 2.0 與原廠行為一致：原廠 Qualcomm policy engine 以 PD 3.0 開始，來源不支援 PPS 時降為 PD 2.0，所以原廠接 Mac 時同樣是 PD 2.0。
+
+p61-r23 也修正接電腦時常停在 500 mA 的問題。上游驅動在 BC1.2 偵測（APSD）沒有結果時，會每秒重跑一次，沒有次數上限；每次重跑都把輸入上限打回 500 mA。原廠 ASUS 驅動在 PD 合約成立時不跑 APSD，其他情況也只重跑一次。p61-r23 改為：PD 合約成立時，或重跑兩次仍沒有結果時，當成 SDP 處理，不再重跑，輸入上限改由 PD 合約或 Type-C Rp 決定。實測 Mac 熱插拔時輸入上限 3000 mA，AICL 穩定在約 2.4 A。另外 USB 輸入恢復時會重新套用輸入上限，避免沿用暫停前的舊值。
 
 ## CPU、DDR、GPU、UFS 與 RF 溫度
 

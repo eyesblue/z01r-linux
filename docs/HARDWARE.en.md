@@ -102,6 +102,7 @@ Tested on 2026-12-11 with method 2: within about 15 seconds the Mac's `en40` was
 **Usage.**
 - To debug a crash or boot problem, run `sudo z01r-persistent-log on` to keep logs in `/var/log/journal` across reboots, and `sudo z01r-persistent-log off` when done. `z01r-persistent-log status` shows the mode and the journal size in RAM and on disk.
 - With RAM-only logs, `journalctl -b -1` and `journalctl --list-boots` only see old on-disk boots. Use `/proc/sys/kernel/random/boot_id` to detect reboots.
+- Example: while chasing the [Venus encoder crash](#venus-hardware-encoder-no-frames-then-the-whole-phone-hangs-at-the-end-fixed-in-14-r68) on 2026-12-14, `z01r-persistent-log on` was enabled beforehand, so after a forced power-off `journalctl -b -1` still showed what happened before the hang. If the failure stalls storage, as this interrupt storm did, the journal only reaches the point where storage stopped; later messages, including the shutdown, are lost. With RAM-only logs nothing survives.
 - Logs written before the upgrade stay in `/var/log/journal` and remain readable with `journalctl`.
 
 **Check your phone.** Replace `loop0p2` below with the device name shown by `findmnt -no SOURCE /`, leave the phone alone for a minute, then run:
@@ -113,12 +114,83 @@ a=$(d); logger -t iotest test; sleep 40; b=$(d); echo "$(( (b-a)/2 )) KB"
 
 Several MB means the phone is not on 14-r53 yet, or `z01r-persistent-log on` is active. About 8 KB/s (0.7 GB a day) of idle writes remain from other programs, unrelated to logging, and are still being watched.
 
+### Problems up to 14-r57: 5 V only charging, 500 mA on computers, battery discharging during a thermal charge pause (fixed in 14-r58)
+
+14-r58 (kernel p61-r23) fixes the five problems below. The full thermal table and PD settings are in [USB, charging and thermal protection](porting/USB-POWER.md#userspace-battery-temperature-protection-14-r58).
+
+#### 1. PD chargers only used 5 V
+
+**Symptom.** A PD charger that offers 9 V still negotiated 5 V, so the input was at most 5 V / 3 A and the charger's fast charging went unused.
+
+**Cause.** To stop the Mac PD 3.0 reset loop, p61-r15 reduced the connector's sink PDOs to a single 5 V / 3 A entry. The stock ASUS settings list 5 V / 3 A, 9 V / 3 A and 12 V / 2.25 A, and the stock policy caps 9 V at 1.67 A.
+
+**Fix** (patches 0050, 0051):
+- The connector also advertises 9 V / 1.67 A, with 15 W operating power, the same as the stock 9 V cap.
+- The driver applies the PD contract current at any voltage; before, only at 5 V.
+- **12 V is not requested.** The stock USB input range (PMI8998 `USBIN_ADAPTER_ALLOW_CFG`, 0x1360) is 5-9 V (value `0x08`), set once at boot and never changed. We do the same.
+- **A pitfall during development.** An intermediate build rewrote this range on every plug (5 V only when unplugged, 5-9 V when a PD charger attached). Every rewrite made the PMI8998 restart charger type detection, which never finished on a Mac, so the current stayed at 500 mA. Setting it only at boot and never while a cable is attached fixed it.
+- PD stays at revision 2.0. The stock Qualcomm policy engine also starts at PD 3.0 and falls back to 2.0 when the source has no PPS, so the stock system also runs PD 2.0 on a Mac. Mainline TCPM has no such fallback, and PD 3.0 brings back the Mac reset loop fixed in p61-r15.
+
+**Result.** A PD charger that offers 9 V negotiates 9 V with a 1650 mA input limit. Unplugging, attaching the Mac and plugging the PD charger back renegotiated 9 V within 2 s.
+
+#### 2. Hot-plugging a computer (Mac) often stayed at 500 mA
+
+**Symptom.** On a Mac USB-C port the PD contract was 5 V / 3 A, but the input limit stayed at 500 mA and the battery took only about 0.4 A. `usb_type` stayed `Unknown`.
+
+**How it was found.** Logging the charger state every 2 s showed that charger type detection (BC1.2 APSD) never produced a result. The driver reran it every second, and every rerun reset the input limit to the USB 2.0 500 mA, so the step that applies the 3 A PD contract was never reached.
+
+**Cause.** When APSD reports no result (`-EAGAIN`), upstream `qcom_smbx` reruns it every second without limit. The stock ASUS driver (`smb-lib.c`) disables APSD while a PD contract is active and lets PD set the current; otherwise it reruns APSD only once in specific cases (QC/HVDCP, micro-USB, an explicit request).
+
+**Fix** (patch 0052). No rerun while a PD contract is active, and at most two reruns without PD. After that the port is treated as SDP and the PD contract or the Type-C Rp sets the limit. The counter resets when USB is unplugged.
+
+**Result.** Hot-plugging the Mac gave a 3000 mA input limit; AICL settled at about 2375 mA for what the Mac supplies (was 500 mA), and the battery charged from 82 % to 90 %.
+
+#### 3. After a thermal charge pause, the input limit kept its old value
+
+**Symptom.** When charging resumed after a thermal pause, the input limit stayed at 1650 mA instead of the 3000 mA of the Mac then attached. 1650 mA was left over from an earlier 9 V PD charger.
+
+**Cause.** While paused, USB input is suspended and the driver treats USB as absent, so it skips setting the current. On resume it did not recompute the limit, and it skips the write when the cached last value matches, so the old value stayed. This time the old value was lower and did no harm. The other way round (a 3 A charger, swapped during the pause for a 500 mA computer port) could leave a 3 A limit, relying on the chip's AICL to back off.
+
+**Fix** (patch 0053). Whenever USB input resumes (thermal, user or suspend), the input limit is recomputed and applied after 100 ms, and the cached limit is cleared when USB goes offline so the next write always happens.
+
+**Result** (real overheating, 2026-12-14). Charging paused at 41.0°C; during the pause the Mac was replaced by a PD charger; at 38.8°C charging resumed and within about 10 s the kernel logged `input current limit 1650 mA (… PD at 9000 mV)` for the new charger.
+
+#### 4. During a thermal charge pause the battery powered the whole phone
+
+**Symptom.** From 14-r30 to 14-r57 the thermal service paused charging at 41°C. In a real overheating test the battery discharged for the whole 20-minute pause, still at about 1.3 A at 45°C, dropping from 97 % to 88 %, and cooled down slowly. Stopping charging entirely at 41°C while CPU throttling only began at 43°C was also the wrong order: charging went from full speed to zero with no steps in between.
+
+**Cause.** The old service stopped charging by suspending USB input (writing `status`, which sets USBIN suspend). With USB input off the battery supplies everything, and discharging heats the battery too, so the pause made it hotter. Stock ASUS, Pixel and other phones **stop charging the battery but keep USB powering the phone**, and step the charge current down first.
+
+**Fix.**
+- The kernel (patch 0054) adds the two standard Linux charge controls:
+  - `charge_control_limit` (0-3) steps the battery charge current down, using the stock ASUS `qcom,thermal-mitigation` values: none/1500/1000/500 mA;
+  - `inhibit-charge` in `charge_behaviour` stops charging the battery while USB input keeps powering the phone.
+  - Both are applied by the software JEITA worker, taking the lower of these and the temperature-band limits. `thermal_protection` shows the current `charge_limit` and `charge_inhibit`.
+- `z01r-battery-thermal` (device 14-r58) uses them: 1.5/1.0/0.5 A at 41/43/45°C, battery charging stopped at 48°C, CPU throttling still at 43/45/47°C, and power-off at 60°C as before. The thresholds follow other SDM845 phones (Pixel 3 steps down from about 39-42°C and stops at 48°C; OnePlus 6 drops to 750 mA at 45°C). The stock `thermal-engine` configuration in the `vendor` partition is encrypted, so the stock thresholds could not be read directly.
+- Charging is not inhibited at or below 25 % and always resumes at 20 %, because the aged battery can brown out carrying the phone when low.
+
+**Result** (2026-12-14, 60 % battery, 9 V PD charger):
+
+| Setting | Charge limit | Measured battery current | State |
+| --- | --- | --- | --- |
+| No limit | 1.5 A (JEITA fast-charge cap) | 1.54 A | Charging |
+| `charge_control_limit` 2 | 1.0 A | 1.03 A | Charging |
+| `charge_control_limit` 3 | 0.5 A | 0.54 A | Charging |
+| `inhibit-charge` | — | 0.01 A | `Not charging`, USB still `online=1` |
+| Restored | 1.5 A | 1.54 A | Charging |
+
+With charging inhibited the battery current is near zero instead of a discharge. The steps have not yet been fully retested under real heating.
+
+#### 5. Debugging note: do not read the PMIC regmap debugfs
+
+While chasing problem 2, a single `grep` over `/sys/kernel/debug/regmap/*/registers` (every PMIC register) reset the phone at once. Reading some PMIC registers has side effects (clearing status or triggering hardware actions), so bulk reads are unsafe. To see register values, log the specific registers from the driver with `dev_dbg`/`dev_info`.
+
 ## Display, storage, communications and peripherals
 
 | Function | Verified on the handset | Additional coverage |
 | --- | --- | --- |
 | Display and touch | DSI LCD, backlight, FT8716 touch, Console/BuffyBoard, Xfce/LightDM and four-way X11 display plus touch alignment. | 14-r27 manual Xfce installation required `xf86-input-libinput`; installing it restored touch. |
-| Graphics and video | Adreno 630 Freedreno GBM and Turnip Vulkan. Qualcomm Venus decoded 2560×1440 H.264 in a 30-frame hardware-only test, producing NV12 through `v4l2m2m-copy`. With p61-r6, 1080p60 H.264 plays smoothly in Parole (GStreamer `v4l2h264dec`, `xvimagesink`) with Venus at 200 MHz. 4K30 H.264 decodes at 37.6 fps with zero-copy DMABuf, but every tested display path (xvimagesink, glimagesink, mpv `v4l2m2m-copy`) reaches only 10–18 fps. | Tested mpv defaulted to software until hardware decode was explicitly enabled. Sustained decoding and other codecs have their own coverage. |
+| Graphics and video | Adreno 630 Freedreno GBM and Turnip Vulkan. Qualcomm Venus decoded 2560×1440 H.264 in a 30-frame hardware-only test, producing NV12 through `v4l2m2m-copy`. With p61-r6, 1080p60 H.264 plays smoothly in Parole (GStreamer `v4l2h264dec`, `xvimagesink`) with Venus at 200 MHz. 4K30 H.264 decodes at 37.6 fps with zero-copy DMABuf, but every tested display path (xvimagesink, glimagesink, mpv `v4l2m2m-copy`) reaches only 10–18 fps. | Tested mpv defaulted to software until hardware decode was explicitly enabled. Sustained decoding has its own coverage. Hardware **encoding** works from p61-r33 (14-r68) with NV12 input; see [Venus hardware encoder](#venus-hardware-encoder-no-frames-then-the-whole-phone-hangs-at-the-end-fixed-in-14-r68). |
 | UFS and microSD | Internal A boot with matched boot/root images and independent microSD boot. The internal microSD slot passed direct readback of data written and synced during testing. | Basic reads/writes were exercised separately from capacity or stress testing. |
 | Wi-Fi | WCN3990, 2.4/5 GHz observations, regular-user local `nmtui`, LAN SSH, DHCP/DNS/HTTPS and saved profiles after reboot. Factory MAC and board data were checked. | Regulatory domain and hardware constraints depend on the region and AP; remote serial authorization may differ from a local seat. |
 | Bluetooth | Logitech M585/M590 and Apple keyboard actual input and reconnection. QCY AilyPods A2DP played after case reconnection and after an unattended r27 standard-image reboot and short s2idle wake. | Bluetooth microphone and PAN still need functional validation. |
@@ -126,6 +198,64 @@ Several MB means the phone is not on 14-r53 yet, or `z01r-persistent-log on` is 
 | Motion, optical and vibration | SSC acceleration/gyro/magnetic/fused-orientation samples; accelerometer-driven Xfce rotation (optional and off by default from board-profile 1-r5; `z01r-autorotate on`); front light/proximity and rear RGB raw readings. The early Console test also observed BuffyBoard touch vibration stop when the screen blanked. | Calibrated lux, proximity events, compass accuracy and a complete haptics test remain open. |
 
 [Display and USB kernel history](porting/KERNEL-DISPLAY-USB.md) · [Audio, graphics and sensor details](porting/KERNEL-IO.md) · [Userspace and connectivity](porting/CONNECTIVITY.md)
+
+### Venus hardware encoder: no frames, then the whole phone hangs at the end (fixed in 14-r68)
+
+Venus H.264 hardware encoding works from p61-r33 (device 14-r68). Kernels up to 14-r58 (p61-r23 and earlier) still have this problem; upgrade before using the encoder.
+
+#### Symptom
+
+- Encoding NV12 with GStreamer `v4l2h264enc` (for example `videotestsrc ! video/x-raw,format=NV12,width=1920,height=1080 ! v4l2h264enc`) produces no frame; it just appears to wait.
+- About a minute later (when GStreamer times out and sends end of stream) the phone becomes very slow (load average above 20), shutdown hangs (the screen shows a Bluetooth `memdump timeout`), and only a long press on the power key turns it off.
+- Hardware **decoding** is not affected.
+
+Log (2026-12-14, p61-r23, `z01r-persistent-log on`):
+
+```
+arm-smmu 15000000.iommu: Unhandled context fault: fsr=0x402, iova=0xdd757700, fsynr=0x33, cbfrsynra=0x10b0, cb=9
+qcom-venus aa00000.video-codec: no valid instance(pkt session_id:ff, pkt:21001)
+qcom-venus-encoder aa00000.video-codec:video-core1: enc: event session error 0
+qcom-venus aa00000.video-codec: SFR message from FW: Exception: TID = Unknown IP = 0x91e0 FA = 0xdfc00058 cause = 0x10
+```
+
+Then: the Venus interrupt (GIC 206) at about 49,000 per second, 43 % IO pressure, a stopped I2C bus, `blk_mq_timeout_work` and an RCU stall. The journal stops after the RCU stall because storage is stuck. A OnePlus 6T (also SDM845) on a 7.4 mainline kernel faults at the same address, so this is a mainline Venus driver problem with SDM845 encoding, not the ASUS firmware (`VIDEO.VE.5.2-00051`, the same family as linux-firmware venus-5.2).
+
+#### Cause
+
+Three mainline driver problems add up:
+
+1. **CAPTURE (output) buffers too small, all rejected by the firmware.** The driver sized the output buffers from the application's request: 2,076,672 bytes for 1080p from GStreamer. The firmware's buffer requirement (bufreq) is 2,088,960 bytes. The firmware answers every undersized buffer with `SESSION_ERROR 0x1008` (`HFI_ERR_SESSION_UNSUPPORTED_SETTING`), and mainline treats that error as non-fatal: it is neither printed nor acted on. The firmware takes three input frames and stops, with no output at all.
+2. **End of stream with a fake address.** At end of stream the driver sends the firmware an empty EOS buffer at the hard-coded address `0xdeadb000`, which is not mapped in the SMMU. The firmware dereferences it, reports `SESSION_FATAL 0x1001`, triggers an SMMU fault and crashes. The decoder has long used a real, mapped buffer; only the encoder still used the fake address.
+3. **The interrupt storm after the crash takes the phone down.** The Venus interrupt is level triggered and stays asserted while the firmware is dead. The hard IRQ handler runs tens of thousands of times per second and saturates CPU0; block I/O work on CPU0 starves, UFS requests time out, RCU stalls and the whole phone hangs.
+
+#### How it was found
+
+A series of test-only kernels (p61-r24 to r32, never published) added tracing step by step: every HFI command and property sent to the firmware, every event and error code it returned, and each buffer requirement. r26 showed four `0x1008` errors. r27 showed that all twenty-odd encoder properties were accepted and that the four rejections matched the four output buffers. With larger output buffers r28 got H.264 out of the firmware, then at end of stream saw `0x1001` with data `0xdeadb000` followed by the SMMU fault, matching the 2026-12-14 hang.
+
+#### Fix
+
+Kernel patch `0055-media-venus-fix-encoding-with-the-SDM845-v4-firmware.patch` (p61-r33):
+
+- Output buffers are at least the size the firmware requires.
+- End of stream uses a real, mapped buffer, as the decoder does.
+- A rate guard at the very start of the Venus interrupt handler disables the interrupt above 20,000 per second. Video then needs a reboot to come back, but the phone is no longer taken down. Normal encoding raises a few hundred interrupts per second, far below the limit. The guard never fired in testing; it is a safety net.
+
+#### Test results (2026-12-15)
+
+- Release kernel p61-r33 (only 0055), as a regular user in the `video` group: 60 NV12 frames each at 1920×1080, 1080×2246 (portrait) and 2246×1080 (landscape), two rounds. All frames came out as H.264 Baseline, ffmpeg decoded them with 0 errors, end of stream completed, no SMMU or firmware errors, 839 Venus interrupts in total.
+- Test kernels with the same fix: about 137 fps with 1080×2246 NV12 fed straight into the encoder; 3 h 9 min of continuous encoding at 30 fps (329,516 frames) without errors.
+
+#### Usage notes
+
+- **Permission.** A regular account needs the `video` group to open `/dev/video*`. The image's `user` is not in it by default: run `sudo addgroup user video` and log in again (systemd user services only get the new group after a reboot).
+- **Input must be NV12.** The SDM845 firmware does not take RGB input. With RGBA8888 it answers the buffer requirement query with `0x1002` and hits `Err_Fatal` (the driver recovers, but encoding fails). Qualcomm's downstream driver never sends RGB to the firmware either; it converts in userspace. Convert screen or camera RGB to NV12 first:
+  - CPU: GStreamer `videoconvert n-threads=2` with a `queue` before and after: about 126 fps at 1080×2246, only about 76 fps without the queues.
+  - GPU: import the source DMA-BUF into EGL and let a shader write straight into the encoder's NV12 buffers exported with `VIDIOC_EXPBUF` (Y as `R8`, UV as `GR88`): about 130 fps at 1080×2246 with about 1 ms of CPU per frame.
+  - Example: the V4L2 encoder path of wayvnc/neatvnc 1.0.4 only sends RGB; it logs `Failed to find a proper pixel format` and falls back to uncompressed transfer.
+- **Input buffers are aligned.** NV12 stride is aligned to 128 and Y lines to 32 (at 1080×2246: stride 1152, 2272 Y lines, UV starting at 2,617,344 bytes). Programs that use V4L2 directly must set the real picture size with `VIDIOC_S_SELECTION` (`V4L2_SEL_TGT_CROP`) on the OUTPUT queue; otherwise the stream is coded at the aligned size with a green border on the right and bottom.
+- **Buffer count.** `VIDIOC_REQBUFS` may allocate more CAPTURE buffers than requested; use the returned `count` (neatvnc 1.0.4 sizes its array from the request, writes past it and crashes).
+- **Frame rate limit 480.** GStreamer caps with a higher framerate (for example `1000/1`) fail with not-negotiated.
+- **X11 screen capture speed.** Under Xorg (modesetting + glamor) `ximagesrc` reaches only about 25 fps at 1080×2246. The limit is reading the picture back from the GPU, not the encoder. Faster capture needs a zero-copy path (DRI3 pixmap DMA-BUF converted on the GPU).
 
 ## Features still awaiting functional verification
 

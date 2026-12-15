@@ -47,21 +47,26 @@ The driver's recovery hysteresis uses 3/13/23°C on the cold side and 47/57°C o
 - **Driver tests and 7.4 follow-up.** The historical software suite exercised 21 band/hysteresis and 19 worker cases. 7.4 #31 separately passed nine mocked error-path tests, three handset PM prepare/complete cycles with stop/readback/restore, and a normal internal boot reporting JEITA band 3 with charging enabled. Wake callbacks establish that operation, while charging throughout suspend and physical battery temperature extremes remain to be measured.
 - **Reading the result.** `thermal_protection` shows the policy, limits and last commanded enable state. Actual charging is checked with the power-supply `status`, voltage/current and input readings. A register access failure can prevent software from confirming the stop command; the independent hardware limit stays enabled. Hardware hard JEITA status, six-band software behavior, and USB connector protection each use separate evidence. [SMBX implementation][smbx] · [Historical test sequence](HISTORY.md)
 
-## Userspace battery temperature protection (14-r30)
+## Userspace battery temperature protection (14-r58)
 
-The `qcom-battery` thermal zone has no trip points, so JEITA only acts while charging. `z01r-battery-thermal.service` (device 14-r28, thresholds revised in 14-r30) reads the battery temperature every 5 s, or every second at level 2 and above:
+The `qcom-battery` thermal zone has no trip points, so JEITA only acts while charging. `z01r-battery-thermal.service` (device 14-r28, charging part rewritten in 14-r58) reads the battery temperature every 5 s, or every second at level 2 and above:
 
 | Battery temperature | Action |
 | --- | --- |
-| ≥41°C | Pause charging by suspending USB input (only above 25 %; always resumed at 20 %, because the aged battery can brown out when low) |
-| ≥43°C | Big cores ≤1.9968 GHz, GPU ≤596 MHz |
-| ≥45°C | Big ≤1.4592 GHz, little ≤1.3248 GHz, GPU ≤414 MHz |
+| ≥41°C | Battery charge current ≤1.5 A |
+| ≥43°C | Battery charge current ≤1.0 A; big cores ≤1.9968 GHz, GPU ≤596 MHz |
+| ≥45°C | Battery charge current ≤0.5 A; big ≤1.4592 GHz, little ≤1.3248 GHz, GPU ≤414 MHz |
 | ≥47°C | Big ≤1.056 GHz, little ≤0.9792 GHz, GPU ≤257 MHz |
+| ≥48°C | Stop charging the battery while USB keeps powering the phone (not at or below 25 %; always resumed at 20 %, because the aged battery can brown out when low) |
 | ≥60°C on three readings | Power off |
 
-Each step releases 2°C below its entry point. Three unreadable readings apply the 45°C caps as a fail-safe, never a shutdown or charge pause. A flag in `/run/z01r-battery-thermal` keeps a charge pause across daemon restarts; stopping the service restores clocks and charging. Current state: `cat /run/z01r-battery-thermal/state`.
+The three charge current steps are the stock ASUS `qcom,thermal-mitigation` table (1500/1000/500 mA), set through `charge_control_limit` (0-3), new in p61-r23. Charging stops through the `inhibit-charge` value of `charge_behaviour`. The temperatures follow other SDM845 phones: the Pixel 3 steps charging down from about 39-42°C and stops at 48°C, the OnePlus 6 drops to 750 mA at 45°C.
 
-Handset test (2026-12-07, fake sensor file): 42°C paused charging, a daemon killed with SIGKILL and restarted at 37°C resumed it, 48°C applied the 47°C caps, and stopping the service restored clocks and charging. A unit test covered the 25 %/20 % capacity hysteresis.
+Up to 14-r57 charging paused at 41°C by suspending USB input. That made the battery carry the whole phone: at 45°C the battery discharged at about 1.3 A and cooled down slowly. With `inhibit-charge` USB keeps powering the phone, so the battery neither charges nor discharges.
+
+Each step releases 2°C below its entry point. Three unreadable readings apply the 45°C CPU caps as a fail-safe, never a shutdown or a charge limit. Charging is reset to unlimited when the service starts and exits, so a crashed daemon cannot leave it limited. Current state: `cat /run/z01r-battery-thermal/state`; the limit the charger applies: `cat /sys/class/power_supply/pmi8998-charger/thermal_protection`.
+
+Handset test (2026-12-14, p61-r23, 60 % battery, 9 V PD charger): setting `charge_control_limit` to 1/2/3 by hand gave 1.54/1.03/0.54 A of battery charge current; `inhibit-charge` gave about 0.01 A and `Not charging` with USB still `online=1`; restoring returned 1.54 A. The new thresholds come from the stock current table and other ports; the steps have not yet been fully retested under real heating.
 
 ## USB Power Delivery contract (p61-r15)
 
@@ -69,7 +74,11 @@ Up to p61-r14 the connector advertised a 5 V / 500 mA sink PDO, a placeholder fr
 
 Patch 0046 sets `pd-revision = [02 00 01 00]` and requests 5 V / 3 A with 15 W operating power, the first PDO of the stock ASUS `qcom,default-sink-caps` (5 V/3 A, 9 V/3 A, 12 V/2.25 A; the stock policy caps 9 V at 1.67 A). After the update the Mac contract is `rev2`, 5 V / 3 A, with no further resets and no `tcpm-source-psy` uevents; a VIA USB-C dock also stays stable.
 
-Since p61-r18 the SMBX charger takes its input limit from the PD contract, or from a 1.5 A / 3 A Type-C Rp when there is no PD, and otherwise from APSD (SDP 500 mA, DCP/CDP 1.5 A). Patch 0049 also puts the PMI8998 in high-current mode; before, the chip stayed in USB 2.0 mode and ignored any limit above 500 mA. AICL still lowers the limit when the source voltage sags. Handset results: a 5 V / 3 A PD charger gave a 3 A limit, AICL settled near 2.3 A and the battery charged at 1.5 A (the JEITA fast-charge cap); a charger offering 5 V / 0.5 A over PD stays at 500 mA; one USB-A charger (BC1.2 DCP) stopped at 325 mA by AICL. The charger log line `input current limit … (BC1.2 …, Type-C …)` shows each decision. 9 V and 12 V are still not requested.
+Since p61-r18 the SMBX charger takes its input limit from the PD contract, or from a 1.5 A / 3 A Type-C Rp when there is no PD, and otherwise from APSD (SDP 500 mA, DCP/CDP 1.5 A). Patch 0049 also puts the PMI8998 in high-current mode; before, the chip stayed in USB 2.0 mode and ignored any limit above 500 mA. AICL still lowers the limit when the source voltage sags. Handset results: a 5 V / 3 A PD charger gave a 3 A limit, AICL settled near 2.3 A and the battery charged at 1.5 A (the JEITA fast-charge cap); a charger offering 5 V / 0.5 A over PD stays at 500 mA; one USB-A charger (BC1.2 DCP) stopped at 325 mA by AICL. The charger log line `input current limit … (BC1.2 …, Type-C …)` shows each decision. 
+
+Since p61-r23 the connector also advertises 9 V / 1.67 A (the stock 9 V limit), still with 15 W operating power and PD 2.0. 12 V is not requested: the stock USB input range is 5-9 V, which p61-r23 also sets once at boot and never rewrites while a cable is attached (rewriting it during a connection restarts PMI8998 detection). Handset result: a PD charger that offers 9 V negotiates 9 V with a 1650 mA input limit. Staying on PD 2.0 matches the stock behaviour: the stock Qualcomm policy engine starts at PD 3.0 and falls back to PD 2.0 when the source has no PPS, so the stock system also runs PD 2.0 on a Mac.
+
+p61-r23 also fixes charging that stayed at 500 mA on a computer. When BC1.2 detection (APSD) gave no result, the upstream driver reran it every second without limit, and each rerun dropped the input limit back to 500 mA. The stock ASUS driver skips APSD while a PD contract is active and otherwise reruns it once. p61-r23 treats the port as SDP once a PD contract is active or after two reruns without a result, so the PD contract or the Type-C Rp sets the limit. Hot-plugging a Mac now gives a 3000 mA limit with AICL near 2.4 A. The input limit is also re-applied when USB input resumes, so an old limit from before a pause is not kept.
 
 ## CPU, DDR, GPU, UFS and RF temperatures
 

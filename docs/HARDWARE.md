@@ -102,6 +102,7 @@ USB 串列也走同一條線，斷線時不能用它來處理。
 **使用方式**：
 - 要查當機或開機問題時，執行 `sudo z01r-persistent-log on`，日誌會寫到 `/var/log/journal` 並保留到下次開機。查完務必執行 `sudo z01r-persistent-log off`。`z01r-persistent-log status` 顯示目前模式，以及記憶體和磁碟上的日誌大小。
 - 只存記憶體時，`journalctl -b -1` 和 `journalctl --list-boots` 只看得到以前存在磁碟的舊開機紀錄。判斷有沒有重開機請看 `/proc/sys/kernel/random/boot_id`。
+- 實例：2026-12-14 追查 [Venus 編碼器當機](#venus-硬體編碼器一幀都編不出來結束時讓整支手機卡死14-r68-已修正)時，事先開了 `z01r-persistent-log on`，強制關機重開後仍能用 `journalctl -b -1` 看到當機前的完整經過。要注意的是，如果當機原因會讓儲存卡住（例如這次的中斷風暴），日誌只會寫到儲存卡住之前，之後的訊息（包括關機過程）不會留下；只存記憶體時則什麼都不會留下。
 - 升級前的舊日誌留在 `/var/log/journal`，仍可用 `journalctl` 讀取。
 
 **自行檢查**：把下面的 `loop0p2` 換成 `findmnt -no SOURCE /` 顯示的裝置名稱，等 1 分鐘不操作後執行：
@@ -113,12 +114,83 @@ a=$(d); logger -t iotest test; sleep 40; b=$(d); echo "$(( (b-a)/2 )) KB"
 
 結果有好幾 MB，代表還沒升級到 14-r53，或開著 `z01r-persistent-log on`。待機時仍有約 8 KB/s（約 0.7 GB／天）的寫入，來自其他程式，與日誌無關，仍在觀察。
 
+### 14-r57 以前的問題：只用 5 V 充電、接電腦常停在 500 mA、過熱停充時電池反而放電（14-r58 已修正）
+
+14-r58（核心 p61-r23）一次修正下面五個問題。完整的溫控表與 PD 設定見 [USB、充電與溫控](porting/USB-POWER.zh-TW.md#使用者空間電池溫度保護14-r58)。
+
+#### 1. PD 充電頭只用 5 V
+
+**現象**：接支援 9 V 的 PD 充電頭，仍只協商到 5 V，輸入最多 5 V／3 A，充電頭的快充能力用不到。
+
+**原因**：p61-r15 為了解決 Mac 的 PD 3.0 重置迴圈，把接頭宣告的供電需求（sink PDO）改成只有 5 V／3 A 一組。原廠 ASUS 的設定其實有 5 V／3 A、9 V／3 A、12 V／2.25 A 三組，並在策略上把 9 V 限制在 1.67 A。
+
+**修正**（補丁 0050、0051）：
+- 接頭另外宣告 9 V／1.67 A，操作功率維持 15 W，和原廠 9 V 的上限相同。
+- 驅動在任何電壓下都依 PD 合約的電流設定輸入上限，原本只在 5 V 時套用。
+- **不要求 12 V**：原廠允許的 USB 輸入電壓範圍（PMI8998 `USBIN_ADAPTER_ALLOW_CFG`，0x1360）是 5–9 V（值 `0x08`），開機時設定一次，之後不再改。我們也照做。
+- **開發中踩到的問題**：中間版本曾在每次接上充電器時改寫這個範圍（拔掉時改回只收 5 V，接上 PD 時改成 5–9 V）。結果每次改寫都會讓 PMI8998 重新偵測充電器類型，接 Mac 時偵測一直沒有結果，電流停在 500 mA。改回「只在開機時設定、接著線時絕不改寫」後就正常了。
+- PD 版本仍維持 2.0。原廠的 Qualcomm policy engine 也是先以 PD 3.0 開始，來源不支援 PPS 時降為 2.0，所以原廠接 Mac 時同樣是 PD 2.0。主線 TCPM 沒有這個降級邏輯，直接用 3.0 會遇到 p61-r15 修掉的 Mac 重置迴圈。
+
+**實測**：支援 9 V 的 PD 充電頭協商為 9 V，輸入上限 1650 mA；拔掉改接 Mac，再接回 PD，2 秒內重新協商到 9 V。
+
+#### 2. 接電腦（Mac）熱插拔時常停在 500 mA
+
+**現象**：手機接 Mac 的 USB-C 埠，PD 合約是 5 V／3 A，但輸入上限停在 500 mA，電池只充進約 0.4 A。`usb_type` 一直是 `Unknown`。
+
+**怎麼查到**：每 2 秒記錄一次充電器狀態，發現充電器類型偵測（BC1.2 的 APSD）一直沒有結果，驅動每秒重跑一次偵測，每次重跑都把輸入上限重設為 USB 2.0 的 500 mA，所以永遠走不到「依 PD 合約設定 3 A」那一步。
+
+**原因**：上游 `qcom_smbx` 在 APSD 回報未完成（`-EAGAIN`）時，每秒重跑一次，沒有次數上限。原廠 ASUS 驅動（`smb-lib.c`）的做法不同：PD 合約成立時直接關閉 APSD，由 PD 決定電流；其他情況只在特定時機（QC／HVDCP、micro-USB、明確要求）重跑一次。
+
+**修正**（補丁 0052）：PD 合約成立時不重跑；沒有 PD 時最多重跑兩次。之後當成 SDP，輸入上限交給 PD 合約或 Type-C Rp 決定。USB 拔掉時重設計數。
+
+**實測**：Mac 熱插拔，輸入上限 3000 mA，晶片的 AICL 依 Mac 實際供電調到約 2375 mA（原本 500 mA），電池從 82 % 充到 90 %。
+
+#### 3. 溫控恢復充電後，輸入上限沿用暫停前的舊值
+
+**現象**：溫控暫停充電後恢復，輸入上限停在 1650 mA，沒有改成當時接著的 Mac 的 3000 mA。1650 mA 是更早接 9 V PD 充電頭時留下的值。
+
+**原因**：暫停期間 USB 輸入被關閉，驅動把 USB 當成沒接上，跳過設定電流；恢復時驅動沒有重新計算，而且記錄的「上次設定值」和要設的值相同時會略過寫入，所以一直沿用舊值。這次的舊值剛好比較低，沒有危害；反過來（先接 3 A 充電頭，暫停期間換成只能給 500 mA 的電腦埠），恢復後上限可能還停在 3 A，只能靠晶片的 AICL 自動降流。
+
+**修正**（補丁 0053）：USB 輸入一恢復（不論是溫控、使用者或休眠造成的暫停），100 ms 後重新計算並套用輸入上限；USB 離線時清掉記錄的上限，確保下次一定重新寫入。
+
+**實測**（真實過熱，2026-12-14）：電池 41.0°C 暫停充電；暫停期間把 Mac 換成 PD 充電頭；降到 38.8°C 恢復，約 10 秒內核心記錄 `input current limit 1650 mA (… PD at 9000 mV)`，依新充電頭重新設定。
+
+#### 4. 過熱停充時，電池反而要負擔整支手機的耗電
+
+**現象**：14-r30 到 14-r57 的溫控在電池 41°C 時暫停充電。實際過熱測試中，暫停的 20 分鐘裡電池一直在放電，45°C 時仍以約 1.3 A 放電，電量從 97 % 掉到 88 %，溫度不易下降。另外，41°C 就完全停充、43°C 才開始降頻，順序也不合理：充電一下子從全速變成零，沒有中間段。
+
+**原因**：舊版溫控用「暫停 USB 輸入」來停止充電（寫 `status`，驅動設定 USBIN suspend）。USB 輸入一關，手機的耗電全部改由電池供應；放電本身也會讓電池發熱，等於越暫停越熱。原廠 ASUS、Pixel 等手機的做法是**只停止對電池充電，USB 照樣供電給手機**，並且先分段降低充電電流。
+
+**修正**：
+- 核心（補丁 0054）新增主線 Linux 標準的兩個充電控制介面：
+  - `charge_control_limit`（0–3）：分段降低電池充電電流，數值用原廠 ASUS `qcom,thermal-mitigation` 的不限／1500／1000／500 mA；
+  - `charge_behaviour` 的 `inhibit-charge`：只停止對電池充電，USB 輸入照常供電。
+  - 兩者都由軟體 JEITA 的 worker 套用，和溫度區間的限制取較小值；`thermal_protection` 會顯示目前的 `charge_limit` 與 `charge_inhibit`。
+- `z01r-battery-thermal`（device 14-r58）改用這兩個介面：41／43／45°C 分段降到 1.5／1.0／0.5 A，48°C 停止充電電池，CPU 降頻維持 43／45／47°C，60°C 關機不變。溫度門檻參考同代 SDM845 手機（Pixel 3 約 39–42°C 開始降、48°C 停充；OnePlus 6 在 45°C 降到 750 mA）。原廠的 `thermal-engine` 設定檔在 `vendor` 分割區裡是加密格式，無法直接讀出原廠門檻。
+- 電量 25 % 以下不停充、降到 20 % 一定恢復，因為老化電池低電量時負擔整機可能斷電。
+
+**實測**（2026-12-14，電量 60 %、9 V PD 充電頭）：
+
+| 設定 | 充電上限 | 實測電池電流 | 狀態 |
+| --- | --- | --- | --- |
+| 不限制 | 1.5 A（JEITA 快充上限） | 1.54 A | 充電中 |
+| `charge_control_limit` 2 | 1.0 A | 1.03 A | 充電中 |
+| `charge_control_limit` 3 | 0.5 A | 0.54 A | 充電中 |
+| `inhibit-charge` | — | 0.01 A | `Not charging`，USB 仍 `online=1` |
+| 恢復 | 1.5 A | 1.54 A | 充電中 |
+
+停充時電池電流接近 0，不再放電。新門檻在真實發熱情境下的分段尚未完整重測。
+
+#### 5. 除錯注意：不要讀 PMIC 的 regmap debugfs
+
+追查第 2 個問題時，曾用 `grep` 一次讀取 `/sys/kernel/debug/regmap/*/registers`（包含 PMIC 全部暫存器），手機當場重開。讀取某些 PMIC 暫存器本身有副作用（例如清除狀態或觸發硬體動作），整批讀取不安全。需要暫存器值時，改在驅動裡用 `dev_dbg`／`dev_info` 記錄特定暫存器。
+
 ## 顯示、儲存、通訊及周邊
 
 | 功能 | 手機實機驗收 | 適用範圍 |
 | --- | --- | --- |
 | 螢幕、觸控與桌面 | DSI 螢幕、背光、FT8716 觸控、Console／BuffyBoard、Xfce／LightDM、X11 四向螢幕及觸控對齊。 | 14-r27 手動 Xfce 安裝須補 `xf86-input-libinput`，補裝後觸控恢復。 |
-| 圖形與影片 | Adreno 630 的 Freedreno GBM 與 Turnip Vulkan 通過。Venus 另有 30 幀 2560×1440 H.264 實機硬解，以 `v4l2m2m-copy` 輸出 NV12。 p61-r6 起，1080p60 H.264 在 Parole（GStreamer `v4l2h264dec`、`xvimagesink`）播放流暢，Venus 200 MHz。4K30 H.264 以免複製 DMABuf 可解到 37.6 fps，但測過的顯示路徑（xvimagesink、glimagesink、mpv `v4l2m2m-copy`）都只有 10–18 fps。 | 測試版本的 mpv 預設軟解，須明確啟用。長時間硬解和其他編碼另驗。 |
+| 圖形與影片 | Adreno 630 的 Freedreno GBM 與 Turnip Vulkan 通過。Venus 另有 30 幀 2560×1440 H.264 實機硬解，以 `v4l2m2m-copy` 輸出 NV12。 p61-r6 起，1080p60 H.264 在 Parole（GStreamer `v4l2h264dec`、`xvimagesink`）播放流暢，Venus 200 MHz。4K30 H.264 以免複製 DMABuf 可解到 37.6 fps，但測過的顯示路徑（xvimagesink、glimagesink、mpv `v4l2m2m-copy`）都只有 10–18 fps。 | 測試版本的 mpv 預設軟解，須明確啟用。長時間硬解另驗。硬體**編碼**自 p61-r33（14-r68）起可用，輸入須為 NV12，見 [Venus 硬體編碼器](#venus-硬體編碼器一幀都編不出來結束時讓整支手機卡死14-r68-已修正)。 |
 | UFS、microSD | 已驗證配對的內部 A 槽與獨立 microSD 開機。內建 microSD 槽已寫入、同步並直接讀回校驗。 | 基本資料比對和整碟／長時間壓測分開。 |
 | 內建 Wi-Fi | WCN3990、2.4／5 GHz、本機一般使用者 `nmtui`、區網 SSH、DHCP／DNS／HTTPS 和重開後自動連線。已核對工廠 MAC 及校正資料。 | 法規域及頻道受地區和 AP 影響，USB 串列授權和本機 seat 不同。 |
 | 藍牙鍵鼠及耳機 | Logitech M585／M590、Apple 巧控鍵盤有實際輸入與重連。QCY AilyPods 入盒取出可用 A2DP 播放，14-r27 標準包測過無登入重開及短 s2idle 回復出聲。 | 耳機麥克風及 PAN 資料面尚待驗收。 |
@@ -126,6 +198,64 @@ a=$(d); logger -t iotest test; sleep 40; b=$(d); echo "$(( (b-a)/2 )) KB"
 | 動作、光學、震動 | SSC 加速度、陀螺儀、磁力及融合方向，Xfce 自動旋轉（board-profile 1-r5 起為選用，預設關閉，用 `z01r-autorotate on` 開啟）。正面光線／接近、背面 RGB 皆讀到 raw 變化。早期 Console 關屏時 BuffyBoard 觸控震動停止也有觀測。 | 照度校準、接近事件、羅盤絕對精度與完整震動模式尚待驗。 |
 
 [核心顯示與 USB](porting/KERNEL-DISPLAY-USB.zh-TW.md) · [音訊、GPU 與感測修正](porting/KERNEL-IO.zh-TW.md) · [套件、網路與藍牙](porting/CONNECTIVITY.zh-TW.md)
+
+### Venus 硬體編碼器：一幀都編不出來，結束時讓整支手機卡死（14-r68 已修正）
+
+p61-r33（device 14-r68）起，Venus H.264 硬體編碼可以正常使用。14-r58 以前（核心 p61-r23 以前）的核心仍有這個問題，請先升級再使用編碼器。
+
+#### 現象
+
+- 用 GStreamer `v4l2h264enc` 以 NV12 編碼（例如 `videotestsrc ! video/x-raw,format=NV12,width=1920,height=1080 ! v4l2h264enc`），一幀都編不出來，看起來只是一直在等。
+- 約 1 分鐘後（GStreamer 逾時、送出結束標記時）整支手機變得很慢，load average 超過 20，關機時卡住（畫面出現藍牙 `memdump timeout`），只能長按電源鍵強制關機。
+- 硬體**解碼**不受影響。
+
+日誌（2026-12-14，p61-r23，`z01r-persistent-log on`）：
+
+```
+arm-smmu 15000000.iommu: Unhandled context fault: fsr=0x402, iova=0xdd757700, fsynr=0x33, cbfrsynra=0x10b0, cb=9
+qcom-venus aa00000.video-codec: no valid instance(pkt session_id:ff, pkt:21001)
+qcom-venus-encoder aa00000.video-codec:video-core1: enc: event session error 0
+qcom-venus aa00000.video-codec: SFR message from FW: Exception: TID = Unknown IP = 0x91e0 FA = 0xdfc00058 cause = 0x10
+```
+
+之後依序出現：Venus 中斷（GIC 206）每秒約 4.9 萬次、IO 壓力 43 %、I2C 匯流排停擺、`blk_mq_timeout_work` 與 RCU stall。日誌在 RCU stall 後停止寫入，因為儲存已經卡住。OnePlus 6T（同樣是 SDM845）在 7.4 主線核心也有同樣的錯誤位址，所以這是主線 Venus 驅動在 SDM845 編碼上的問題，不是 ASUS 韌體（`VIDEO.VE.5.2-00051`，和 linux-firmware 的 venus-5.2 同一系列）的問題。
+
+#### 原因
+
+三個主線驅動的問題疊在一起：
+
+1. **輸出（CAPTURE）buffer 太小，韌體全部拒收。** 驅動照應用程式要求的大小配置輸出 buffer，1080p 時 GStreamer 要 2,076,672 bytes；但韌體回報的需求（bufreq）是 2,088,960 bytes。韌體對每一個太小的輸出 buffer 回報 `SESSION_ERROR 0x1008`（`HFI_ERR_SESSION_UNSUPPORTED_SETTING`），而主線驅動把這個錯誤當成不嚴重、不印出也不中止。結果韌體吃了 3 張輸入就停住，沒有任何輸出。
+2. **結束標記用了假位址。** 編碼結束（EOS）時，驅動送給韌體一個空的結束 buffer，位址是寫死的 `0xdeadb000`，這個位址在 SMMU 裡沒有映射。韌體會去讀它，回報 `SESSION_FATAL 0x1001`，接著觸發 SMMU 錯誤並當機。解碼器很早就改用一塊真正配置、有映射的 buffer，只有編碼器還留著假位址。
+3. **韌體當機後的中斷風暴拖垮整支手機。** Venus 的中斷是準位觸發，韌體一直死著，中斷就一直響，前段（hard IRQ）每秒被呼叫數萬次，把 CPU0 佔滿；CPU0 上的區塊 IO 工作搶不到時間，UFS 逾時、RCU stall，整支手機卡死。
+
+#### 怎麼查到
+
+用一系列只供測試的核心（p61-r24～r32，未發布）逐步加上追蹤：記錄每個送給韌體的 HFI 命令與設定項目、韌體回傳的事件與錯誤碼、每類 buffer 的需求。r26 看到 4 次 `0x1008`，r27 確認二十多項編碼設定都被接受、被拒的是 4 個輸出 buffer，r28 把輸出 buffer 加大後韌體開始輸出 H.264，但在結束時回報 `0x1001`、資料欄是 `0xdeadb000`，接著 SMMU 錯誤，與 12-14 的當機一致。
+
+#### 修正
+
+核心補丁 `0055-media-venus-fix-encoding-with-the-SDM845-v4-firmware.patch`（p61-r33）：
+
+- 輸出 buffer 至少配置成韌體回報的大小。
+- 結束標記改用真正配置、有映射的 buffer（和解碼器相同的做法）。
+- 在 Venus 中斷的最前端加上速率保護：每秒超過 2 萬次就停用這個中斷。觸發時影片編解碼要重開機才能恢復，但手機不會再被拖垮。正常編碼每秒只有數百次中斷，不會誤觸。這個保護在實測中沒有被觸發過，屬於預防措施。
+
+#### 實測（2026-12-15）
+
+- 正式版 p61-r33（只含 0055）：以一般帳號（`video` 群組）跑 1920×1080、1080×2246（直向）、2246×1080（橫向）NV12 各 60 張，重複兩輪，全部輸出 H.264 Baseline，ffmpeg 解碼 0 錯誤，結束標記正常，沒有 SMMU 或韌體錯誤，Venus 中斷總共 839 次。
+- 含同一修正的測試核心：1080×2246 NV12 直接送入編碼器約 137 fps；以 30 fps 連續編碼 3 小時 9 分鐘（329,516 張），沒有錯誤。
+
+#### 使用注意
+
+- **權限**：一般帳號要在 `video` 群組才能開啟 `/dev/video*`。預製映像的 `user` 預設不在，請執行 `sudo addgroup user video`，重新登入後生效（systemd 使用者服務要重開機才會拿到新群組）。
+- **輸入只能是 NV12**：SDM845 韌體不接受 RGB 輸入。送 RGBA8888 時，韌體在查詢 buffer 需求時回 `0x1002` 並發生 `Err_Fatal`（驅動會自行恢復，但編碼失敗）；高通原廠驅動也從不送 RGB 給韌體，而是在使用者空間轉換。畫面類來源（螢幕、相機的 RGB）要先轉成 NV12：
+  - CPU：GStreamer `videoconvert n-threads=2`，前後加 `queue`，1080×2246 約 126 fps；不加 `queue` 只有約 76 fps。
+  - GPU：把來源 DMA-BUF 匯入 EGL，用 shader 直接寫進編碼器以 `VIDIOC_EXPBUF` 匯出的 NV12 buffer（Y 當 `R8`、UV 當 `GR88`），1080×2246 約 130 fps，CPU 每張約 1 ms。
+  - 例：wayvnc／neatvnc 1.0.4 的 V4L2 編碼路徑只送 RGB，日誌會出現 `Failed to find a proper pixel format`，然後退回不壓縮的傳輸。
+- **輸入 buffer 有對齊**：NV12 的 stride 對齊 128、Y 行數對齊 32（1080×2246 時 stride 1152、Y 2272 行，UV 從 2,617,344 bytes 開始）。直接使用 V4L2 的程式要在 OUTPUT 佇列用 `VIDIOC_S_SELECTION`（`V4L2_SEL_TGT_CROP`）設定實際畫面大小，否則輸出會是對齊後的大小，右側與下方多出綠邊。
+- **buffer 數量**：`VIDIOC_REQBUFS` 實際配置的 CAPTURE buffer 可能比要求的多，程式要以回傳的 `count` 為準（neatvnc 1.0.4 照要求的數量開陣列，會寫出界而當掉）。
+- **幀率上限 480**：GStreamer caps 的 framerate 設得更高（例如 `1000/1`）會協商失敗（not-negotiated）。
+- **X11 螢幕擷取速度**：Xorg（modesetting + glamor）下 `ximagesrc` 在 1080×2246 約只有 25 fps，瓶頸是從 GPU 讀回畫面，不是編碼器。要更快需要免複製的路徑（DRI3 取得 pixmap 的 DMA-BUF 交給 GPU 轉換）。
 
 ## 尚待功能驗收
 
