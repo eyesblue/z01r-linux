@@ -17,6 +17,19 @@ Nura Console combines the Z01R kernel, early userspace, device packages, and sig
 | [`msm-firmware-loader` 1.9.0-r2][loader] (until 14-r49) | A tmpfs mount was attempted before its target directory existed. Carried Barnabás Czémán’s fix to create the directory first. From 14-r50 the upstream 1.10.0-r1 package is used, which contains this fix. |
 | [`postmarketos-mkinitfs` 2.12.2-r1][mkinitfs] | Module indexes copied from the full system could reference files omitted from a combined Z01R initramfs. Checks prerequisites and regenerates indexes with `depmod` against the selected modules. Retains the Nura generator, APK triggers and boot-deploy. |
 | [`linux-asus-z01r` 7.4_rc1_git20261102_p61-r5][kernel] | Provides the kernel, DTB, modules and BTF. Its 26 patches are tracked separately. [Kernel patch inventory](KERNEL-PATCHSET.md) |
+| [`firefox-v4l2-z01r` 9.1-r0](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports/device/testing/firefox-v4l2-z01r) (optional) | Firefox fell back to software decoding on Venus. Adds a private patched FFmpeg, a library shim and a launcher. [Details](#firefox-hardware-decoding) |
+
+## Firefox hardware decoding
+
+`firefox-v4l2-z01r` is optional and not part of the image. It contains three things:
+
+- **A private FFmpeg 9.1** in `/usr/lib/firefox-v4l2`. Firefox only accepts DMABuf (`DRM_PRIME`) frames from a V4L2 decoder, while upstream FFmpeg returns mapped NV12, so Firefox gave up after the first frame. The patch exports DMABuf frames, supports seeking, keeps timestamps intact, drops VP9's hidden frames and queues several packets at once. The system FFmpeg is not touched.
+- **A shim for `libmozavcodec.so`.** Firefox decodes VP8 and VP9 with its bundled software decoder first, and no preference changes that. The shim hides those two decoders and passes everything else to Firefox's own library.
+- **A launcher, `firefox-v4l2`.** It starts Firefox from `/usr/lib/firefox-v4l2/app`, a directory of links to the installed Firefox plus the shim. An apk trigger rebuilds it whenever Firefox is updated. If it does not match, the launcher starts the regular Firefox.
+
+Tested on the phone on 2026-12-16 with Firefox 162 and kernel p61-r33: the packaged build played 720p60 and 1080p60 H.264 and 1440p60 VP9 clips in hardware, including seeking, with the decoder process at about 0.1 core. YouTube at 1440p60 and 4K60 was tested with the build this package is based on. In a headless session 12–25% of frames were dropped, most at 4K60. To check on your phone, the `RDD Process` should have the `qcom-venus-decoder` video device open (see `/sys/class/video4linux/video*/name`; the numbers can swap between boots).
+
+A new FFmpeg major version in Firefox, or a change in how Firefox loads these libraries, will need a new build of this package.
 
 ## Dependency resolution and service ownership
 

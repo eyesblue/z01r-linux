@@ -17,6 +17,19 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 | [`msm-firmware-loader` 1.9.0-r2][loader]（到 14-r49 為止） | 嘗試掛載 tmpfs 時掛載點尚未建立。沿用 Barnabás Czémán 先建立目錄的修正。14-r50 起改用已包含此修正的官方 1.10.0-r1。 |
 | [`postmarketos-mkinitfs` 2.12.2-r1][mkinitfs] | 合併 Z01R initramfs 時，整個 rootfs 的模組索引會指向未封裝的模組。檢查依賴，透過 `depmod` 為實際封裝集合產生索引；保留 Nura generator、APK triggers 與 boot-deploy。 |
 | [`linux-asus-z01r` 7.4_rc1_git20261102_p61-r5][kernel] | 提供核心、DTB、模組和 BTF。26 份補丁各自列於[核心補丁清單](KERNEL-PATCHSET.zh-TW.md)。 |
+| [`firefox-v4l2-z01r` 9.1-r0](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports/device/testing/firefox-v4l2-z01r)（選用） | Firefox 在 Venus 上會退回軟體解碼。加入私有的 FFmpeg 補丁版、替換用函式庫和啟動器。[說明](#firefox-硬體解碼) |
+
+## Firefox 硬體解碼
+
+`firefox-v4l2-z01r` 是選用套件，不在映像裡，內容有三部分：
+
+- **私有的 FFmpeg 9.1**，放在 `/usr/lib/firefox-v4l2`。Firefox 只接受 V4L2 解碼器輸出的 DMABuf（`DRM_PRIME`）畫面，官方 FFmpeg 給的是記憶體映射的 NV12，所以 Firefox 在第一格之後就放棄硬解。補丁改為輸出 DMABuf、支援跳轉、保持時間戳正確、丟掉 VP9 的隱藏影格，並一次送入多個封包。系統的 FFmpeg 不受影響。
+- **替換用的 `libmozavcodec.so`**。Firefox 會先用內建的軟體解碼器處理 VP8 和 VP9，而且沒有設定可以改。這個函式庫把這兩個解碼器藏起來，其餘功能轉給 Firefox 原本的函式庫。
+- **啟動器 `firefox-v4l2`**。它從 `/usr/lib/firefox-v4l2/app` 啟動 Firefox；這個目錄由指向已安裝 Firefox 的連結和替換用函式庫組成。Firefox 更新時，apk 觸發腳本會自動重建；如果版本不符，啟動器會改開原本的 Firefox。
+
+2026-12-16 在手機上以 Firefox 162、核心 p61-r33 測試：打包後的版本以硬體播放 720p60、1080p60 的 H.264 和 1440p60 的 VP9 片段，跳轉正常，解碼程序約用 0.1 顆核心。YouTube 1440p60 和 4K60 是用打包前的版本測的。在無螢幕的工作階段中約有 12–25% 掉格，4K60 最多。要確認是否硬解，可看 `RDD Process` 有沒有開著 `qcom-venus-decoder` 的影片裝置（見 `/sys/class/video4linux/video*/name`，編號每次開機可能對調）。
+
+如果 Firefox 改用新的 FFmpeg 主版本，或改變載入這些函式庫的方式，這個套件就要重新建置。
 
 ## 相依解析與服務所有權
 
