@@ -9,24 +9,26 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 
 ## Table of contents
 
-- **Download and install** · [Download 14-r68](#download-14-r68) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) ([how to install](#how-to-install)) · [Step-by-step installation guide](docs/INSTALL.en.md)
+- **Download and install** · [Download 14-r69](#download-14-r69) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) ([how to install](#how-to-install)) · [Step-by-step installation guide](docs/INSTALL.en.md)
 - **Hardware and testing** · [Verified hardware](#verified-hardware) · [Hardware support by version](docs/HARDWARE.en.md) · [USB OTG, charging and thermal protection](docs/porting/USB-POWER.md)
 - **Porting history** · [Complete chronology](docs/porting/HISTORY.md) · [Technical chapters by subsystem](docs/porting/README.md) · [Userspace packages and dependencies](docs/porting/PACKAGES.md)
 - **Build and source code** · [Build with pmbootstrap](docs/BUILD.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) · [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [Kernel patch inventory](docs/porting/KERNEL-PATCHSET.md)
 - **Technical references** · [Kernel build and provenance (Chinese)](docs/RELEASE.md) · [Patch sources (Chinese)](docs/PATCHES.md) · [AI handoff](docs/porting/AI-HANDOFF.md)
 
-## Download 14-r68
+## Download 14-r69
 
 | File | Size | Purpose |
 | --- | ---: | --- |
-| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r68/boot.img) | 33.9 MB | Kernel and boot image |
-| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r68/asus-z01r.img) | 996.2 MB | Nura Console system image |
-| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r68/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
+| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r69/boot.img) | 33.9 MB | Kernel and boot image |
+| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r69/asus-z01r.img) | 995.7 MB | Nura Console system image |
+| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r69/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
 
-[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r68) · [Installation instructions](docs/INSTALL.en.md)
+[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r69) · [Installation instructions](docs/INSTALL.en.md)
 
 > [!IMPORTANT]
-> **Upgrade to 14-r68: working hardware video encoding, faster and cooler charging.** Kernel p61-r33 fixes the Venus H.264 hardware encoder: on older kernels it produced no frames and then hung the whole phone at end of stream. Cause, symptoms and usage notes (NV12 input only, `video` group): [Hardware](docs/HARDWARE.en.md#venus-hardware-encoder-no-frames-then-the-whole-phone-hangs-at-the-end-fixed-in-14-r68). Since 14-r58 the kernel also requests 9 V from USB PD chargers, no longer stays at 500 mA when plugged into a computer, and lets the battery thermal service lower the charge current step by step and stop charging at 48°C while USB keeps powering the phone. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot. Details: [USB and charging](docs/porting/USB-POWER.md#userspace-battery-temperature-protection-14-r58).
+> **14-r69: USB networking uses NCM and recovers by itself after a Mac has slept.** Windows 10 has no built-in NCM driver; [switch back to ECM](docs/HARDWARE.en.md#usb-networking-uses-ncm-by-default-since-14-r69) before connecting one.
+>
+> **Since 14-r68: working hardware video encoding, faster and cooler charging.** Kernel p61-r33 fixes the Venus H.264 hardware encoder: on older kernels it produced no frames and then hung the whole phone at end of stream. Cause, symptoms and usage notes (NV12 input only, `video` group): [Hardware](docs/HARDWARE.en.md#venus-hardware-encoder-no-frames-then-the-whole-phone-hangs-at-the-end-fixed-in-14-r68). Since 14-r58 the kernel also requests 9 V from USB PD chargers, no longer stays at 500 mA when plugged into a computer, and lets the battery thermal service lower the charge current step by step and stop charging at 48°C while USB keeps powering the phone. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot. Details: [USB and charging](docs/porting/USB-POWER.md#userspace-battery-temperature-protection-14-r58).
 >
 > **Upgrade phones on 14-r52 or older to 14-r53 or later.** Older releases write about 5.5 GB a day to flash while idle (the system journal, amplified over a thousandfold by kernel huge pages); 14-r53 keeps the journal in RAM. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot, no reflash. Cause and how to check: [Hardware](docs/HARDWARE.en.md#problem-up-to-14-r52-about-55-gb-of-flash-writes-per-day-while-idle-fixed-in-14-r53).
 
@@ -53,7 +55,7 @@ Run these in a terminal on the phone (Nura Console, SSH or the Xfce terminal):
    ```sh
    sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
    ```
-3. **Add the `@z01r` repository.** You only do this once. The 14-r68 image already has it in `/etc/apk/repositories.d/z01r.list`. If `grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` prints nothing, run:
+3. **Add the `@z01r` repository.** You only do this once. The 14-r69 image already has it in `/etc/apk/repositories.d/z01r.list`. If `grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` prints nothing, run:
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
    echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee /etc/apk/repositories.d/z01r.list
@@ -71,7 +73,7 @@ To update everything later, connect to the network and run `sudo apk update && s
 | Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce on Xorg with LightDM. `xf86-input-libinput` is required, otherwise the touchscreen does nothing at the login screen. After installing, run `sudo systemctl set-default graphical.target` and reboot; set `multi-user.target` to return to the console. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
 | `device-asus-z01r-board-profile-xfce4` (`@z01r`, 1-r5) | Keeps the touchscreen aligned with the Xfce display. `z01r-xfce-touch-rotation.py` listens for RandR events and re-maps the touchscreen with `xinput map-to-output` whenever the display is rotated, for example from Xfce Display settings. Automatic rotation from the accelerometer is optional and off by default: run `z01r-autorotate on` in an Xfce terminal on the phone screen to turn it on (it is remembered for later logins), `z01r-autorotate off` to keep the current rotation, `z01r-autorotate status` to check. Over SSH `on` only saves the setting, because iio-sensor-proxy lets only the session shown on the phone read the accelerometer. Up to 1-r4 automatic rotation was always on. | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
 | `swclock-offset`, `swclock-offset-systemd`, `swclock-offset-z01r` (`@z01r`, 0.3.0-r2) | Keeps the system time across reboots. The Z01R RTC cannot be written, so the time is stored as an offset from it and restored early in boot, then corrected by NTP. Preinstalled in the 14-r58 image. From `device-asus-z01r-systemd` 14-r42 the three packages come with the device package and are enabled automatically, and the old `z01r-persistent-time` service is removed; no separate install is needed. | Comes with 14-r42: `sudo apk upgrade` |
-| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently p61-r33 and 14-r68. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
+| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently p61-r33 and 14-r69. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
 
 ## Verified hardware
 
@@ -80,5 +82,5 @@ To update everything later, connect to the network and run `sudo apk update && s
 | USB 2.0 OTG | Direct keyboard, mouse and storage; phone-powered and powered hubs; verified file readback, card reader and RTL8153 Ethernet. USB SSH and charging recovered on returning to computer mode. |
 | Charging and thermal protection | PMI8998 hardware and software JEITA, verified stop/recovery on Fuel Gauge loss, USB-C connector protection tested with injected software faults, and CPU throttling measured under load. |
 | Display and storage | Touch, on-screen keyboard, optional Xfce and four-way rotation; internal UFS and independent microSD boot. |
-| Communications and media | Wi-Fi, USB ECM/ACM, Bluetooth input and A2DP, built-in speakers/mic, 3.5 mm playback, Adreno graphics and tested Venus H.264 decoding. |
+| Communications and media | Wi-Fi, USB NCM (ECM optional)/ACM, Bluetooth input and A2DP, built-in speakers/mic, 3.5 mm playback, Adreno graphics and tested Venus H.264 decoding. |
 | Sensors and wake | Motion and raw optical sensing, power and volume keys, and selected RTC, power-key and USB Hub suspend/resume tests. |

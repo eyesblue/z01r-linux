@@ -9,7 +9,7 @@ The port targets ZS620KL/Z01R. Each result below names the hardware or software 
 | Function | Verified on the handset | Additional coverage |
 | --- | --- | --- |
 | USB 2.0 OTG | 7.4 #35 verified direct keyboard/mouse/USB storage, phone-powered Hub (Host/Source) and externally powered Hub (Host/Sink). Storage passed validated readback, the powered hub card reader worked and RTL8153 obtained an IP and reached the router. #48 switched back from phone-powered OTG to a Mac and restored Device/Sink, charging and USB SSH in the same installed A boot. | USB 2.0 High-Speed. USB 3 devices can fall back to USB 2. The port has no native DisplayPort/HDMI output. |
-| USB networking and serial | USB ECM networking/SSH and ACM console are functional. NCM was also tested on a handset/Mac combination. | Host acceptance, IP configuration and SSH are separate checks. |
+| USB networking and serial | USB NCM networking/SSH (default since 14-r69, ECM optional) and ACM console are functional. | Host acceptance, IP configuration and SSH are separate checks. |
 | USB-C charging and connector protection | Basic charging and return to Sink after OTG were observed. Software fault tests on the handset disabled Source, held it latched, and restored Sink charging and ECM after the dry/reconnect path. A 5 V/1.5 A configuration powered a low-load mouse. | True overtemperature, moisture, short/overcurrent and sustained 1.5 A load remain untested. |
 | Battery temperature protection | PMI8998 hard JEITA was read back and the six-band software JEITA runs through SMBX. Fuel Gauge loss in the handset test disabled charging; rebinding restored it. 7.4 #31 verified three charger PM stop/readback/restore cycles. Device 14-r30 adds userspace protection: charge pause at 41°C, CPU/GPU caps at 43/45/47°C, power-off at 60°C, verified with a fake sensor on the handset. | Physical battery hot/cold thresholds and sustained charging throughout suspend have not been exercised. |
 | SoC thermal management | 14-r26 verified real CPU load throttling with 75/78°C passive trips and a 110°C critical trip. Earlier device tests exercised CPU/DDR and both GPU zones using temperature emulation; GPU limit changed 710→675 MHz and restored. PMIC, UFS and RF PA temperature readings were observed. | UFS/PA 65°C are notification trips. Sustained GPU load cooling and the full connector/charger matrix remain separate tests. |
@@ -19,10 +19,10 @@ The port targets ZS620KL/Z01R. Each result below names the hardware or software 
 
 ### Known kernel message: `dwc3 a600000.usb: remote wakeup not configured`
 
-From 14-r51 on, this line can appear in `dmesg` and `journalctl -p err` while the phone is connected to a computer over USB and the computer sleeps. It is logged at error level and is harmless in itself. If it keeps appearing while the computer is awake, the USB link is stuck in suspend and USB networking is down; see "Known problem in 14-r51" below.
+From 14-r51 on, this line can appear in `dmesg` and `journalctl -p err` while the phone is connected to a computer over USB and the computer sleeps. It is logged at error level and is harmless in itself. It still appears with NCM in 14-r69. If it keeps appearing while the computer is awake, the USB link is stuck in suspend and USB networking is down; see "Known problem in 14-r51" below.
 
 **Where it comes from**
-- When the phone acts as a USB network adapter (ECM), the kernel's shared gadget network layer `drivers/usb/gadget/function/u_ether.c` can wake the host. Its source comment compares this to WOL (Wake-on-LAN).
+- When the phone acts as a USB network adapter (ECM or NCM), the kernel's shared gadget network layer `drivers/usb/gadget/function/u_ether.c` can wake the host. Its source comment compares this to WOL (Wake-on-LAN).
 - A sleeping computer suspends the USB bus. After that, whenever the phone has a packet to send, u_ether calls `usb_gadget_wakeup()` and asks the DWC3 USB controller to signal a remote wakeup.
 - `dwc3_gadget_wakeup()` (`drivers/usb/dwc3/gadget.c`) first checks whether the host enabled remote wakeup. If it did not, DWC3 prints this line and does not wake the host.
 
@@ -48,7 +48,27 @@ Until the USB port is resumed, the phone retries every time it has a packet to s
 
 When `0xa0` was introduced on 2026-11-24, the stated goal was to silence this message. In practice it also kept USB networking alive through host sleep: the p61 test was still reachable over USB SSH after about four hours. 14-r51 returned to `0x80` without weighing this; the overnight test found it.
 
+### USB networking uses NCM by default since 14-r69
+
+With ECM (14-r51 to 14-r68), USB networking did not recover after a Mac had slept (see the next section). Since 14-r69 both the initramfs and `z01r-usb-gadget` use NCM. `bmAttributes` stays at `0x80`, so the phone does not wake the computer.
+
+**Tested:** a 30 minute Mac sleep on 2026-12-12 with a temporary setting, and a sleep of about 2 minutes on 2026-12-16 with the released 14-r69 packages. USB networking came back by itself both times, without replugging.
+
+**Computer support:** macOS and Linux have a built-in NCM driver. **Windows 10 does not**, and shows no network adapter.
+
+**Switching back to ECM** (for Windows 10 or other computers without an NCM driver): run this over Wi-Fi SSH or on the phone itself.
+
+```sh
+sudo mkdir -p /etc/conf.d
+echo 'z01r_usb_network=ecm' | sudo tee /etc/conf.d/z01r-usb-gadget
+sudo reboot
+```
+
+Delete the file and reboot to return to NCM. The setting only affects the service in the running system; the initramfs still uses NCM for the first seconds of boot. With ECM, the sleep problem below returns.
+
 ### Known problem in 14-r51: USB networking does not recover after the computer sleeps
+
+> Solved in 14-r69 by switching to NCM. The text below applies to 14-r51 through 14-r68, and to phones switched back to ECM.
 
 **Symptoms**
 - With the phone connected to a Mac over USB, after the Mac has slept once, the Mac's interface to the phone (for example `en40`) shows `status: inactive` with no IP, and `ssh user@172.16.42.1` times out. It stays that way after the Mac wakes and is in use.

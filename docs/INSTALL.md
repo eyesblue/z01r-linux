@@ -2,7 +2,7 @@
 
 [English](INSTALL.en.md) · [專案首頁](../README.zh-TW.md)
 
-本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r68 安裝至手機內部儲存空間，並由 A 槽啟動。
+本指南適用於 ASUS ZenFone 5Z（ZS620KL／Z01R）。下列步驟會將 Nura Console 14-r69 安裝至手機內部儲存空間，並由 A 槽啟動。
 
 > [!WARNING]
 > 安裝測試映像會清除手機內部 `userdata` 的所有資料。開始前請備份資料並確認 bootloader 已解鎖。
@@ -11,9 +11,9 @@
 
 下載同一個版本的三個檔案，並將它們存放在電腦上的同一個目錄。
 
-- [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r68/boot.img)
-- [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r68/asus-z01r.img)
-- [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r68/SHA256SUMS)
+- [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r69/boot.img)
+- [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r69/asus-z01r.img)
+- [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r69/SHA256SUMS)
 
 在該目錄執行適用於電腦作業系統的指令。兩個映像都應顯示 `OK`。
 
@@ -101,7 +101,7 @@ sudo qbootctl -n a
 - **從手機進入 Fastboot**。在手機 Console 或 SSH 執行 `reboot-bootloader`，手機就會重開到 bootloader。一般使用者會經 sudo 執行，若要求密碼，輸入手機目前的密碼。14-r48 以前的映像沒有這個指令，請改用 `sudo systemctl reboot --reboot-argument=bootloader`。手機關機時，也可以按住電源鍵與音量增加鍵進入。接下來的 Fastboot 刷寫指令在電腦上執行。
 - **連上 Wi-Fi**。執行 `nmtui`，不需要 sudo。14-r49 起，`netdev` 群組（預設帳號已在其中）從手機 Console、SSH 或 USB 串列登入都能管理網路。要固定 IP 時，在 nmtui 把 IPv4 設定改成「手動」（Manual）；只填位址但保留「自動」，網卡會同時再拿到一個 DHCP 位址。
 - **暫時試開**。電腦端的 `fastboot boot boot.img` 只載入一次開機映像。它仍需要能找到配對的根檔案系統，正常重開後會回到內部槽位上的系統。microSD 測試需要獨立配對的映像。
-- **日後更新 RTC 套件**。14-r68 預裝已啟用的 RTC 套件，安裝完成即可使用。未來有新版時，連上網路後先直接執行 `sudo apk update` 更新索引，再執行 `sudo apk upgrade`。三個 RTC 套件會一起從 `@z01r` 升級。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
+- **日後更新 RTC 套件**。14-r69 預裝已啟用的 RTC 套件，安裝完成即可使用。未來有新版時，連上網路後先直接執行 `sudo apk update` 更新索引，再執行 `sudo apk upgrade`。三個 RTC 套件會一起從 `@z01r` 升級。[Z01R 套件索引](https://eyesblue.github.io/z01r-linux/apk/aarch64/APKINDEX.tar.gz)
 - **掛載 NAS 或 Windows 分享資料夾**。用核心的 CIFS 掛載，步驟見[掛載網路芳鄰（CIFS）](#掛載網路芳鄰cifs)。
 
 ## 掛載網路芳鄰（CIFS）
@@ -204,6 +204,7 @@ sudo mount -t cifs //192.168.1.10/share /mnt/nas \
 | 14-r53 | 與 14-r52 相同的核心。`device-asus-z01r` 14-r53 把系統日誌改成只存在記憶體（`Storage=volatile`，`/run/log/journal`，上限 32 MB，重開機清空）。核心預設的 THP `always` 讓 journald 用 mmap 開啟的日誌檔以 2 MB 大頁快取，每寫一行日誌就要寫入約 6 MB 到 UFS，待機的手機一天寫入約 5.5 GB。要查當機或開機問題時，執行 `sudo z01r-persistent-log on` 改寫到磁碟並保留到下次開機，查完用 `sudo z01r-persistent-log off` 關閉，`z01r-persistent-log status` 查看狀態。離線核對項目同 14-r52，另確認映像內有 `Storage=volatile` 設定與 `z01r-persistent-log`，且預設未開啟寫磁碟。2026-12-13 在執行 14-r52 的 ZenFone 5Z 上安裝這份 recipe 的套件：寫一行日誌的根分割區寫入從約 6.4 MB 降到和待機相同（40 秒約 0.3～0.6 MB），`journalctl` 照常可讀；`on`／`off` 切換正常，之前存在 `/var/log/journal` 的日誌仍可讀。映像本身尚未整個刷寫測試。14-r51 的 USB 已知問題仍然存在。 |
 | 14-r58 | 核心 p61-r23、裝置 14-r58。核心向 USB PD 充電頭要求 9 V（原廠的 9 V／1.67 A，不要求 12 V），USB 輸入電壓範圍維持原廠的 5–9 V；BC1.2 偵測在 PD 合約成立或重跑兩次後就停止，接電腦熱插拔不再停在 500 mA；USB 輸入恢復時重新套用輸入上限；新增 `charge_control_limit`（0–3）與 `inhibit-charge`。`z01r-battery-thermal` 改為 41／43／45°C 分段把電池充電電流降到 1.5／1.0／0.5 A，48°C 停充但 USB 仍供電，CPU 降頻維持 43／45／47°C。說明見 [USB 與充電](porting/USB-POWER.zh-TW.md#使用者空間電池溫度保護14-r58)。離線核對項目同 14-r53，另確認核心版本為 p61-r23、溫控腳本使用新的充電控制。2026-12-14 在 ZenFone 5Z 上安裝這份 recipe 的套件：9 V PD 充電頭協商為 9 V、輸入上限 1650 mA；Mac 熱插拔輸入上限 3000 mA；手動設定 `charge_control_limit` 1／2／3 時電池電流 1.54／1.03／0.54 A，`inhibit-charge` 時約 0.01 A 且 USB 仍在線。映像本身尚未整個刷寫測試。14-r51 的 USB 已知問題仍然存在。 |
 | 14-r68 | 核心 p61-r33、裝置 14-r68，充電部分與 14-r58 相同。修正 Venus H.264 硬體編碼器（補丁 0055）：輸出 buffer 依韌體需求配置，原本太小被韌體全部拒收、一幀都不輸出；結束標記改用真正映射的 buffer，原本的假位址 `0xdeadb000` 會讓韌體當機、引發中斷風暴而卡死整支手機；另加中斷風暴保護。說明見[硬體文件](HARDWARE.md#venus-硬體編碼器一幀都編不出來結束時讓整支手機卡死14-r68-已修正)。14-r59～14-r67 與 p61-r24～r32 是未發布的測試編號。離線核對項目同 14-r58，另確認核心版本為 p61-r33、開機目標為文字介面 `multi-user.target`、映像內沒有圖形桌面或遠端桌面程式（LightDM、Xfce、Xorg、wayvnc、labwc、RustDesk）。2026-12-15 在執行 p61-r32 測試核心的 ZenFone 5Z 上安裝這份 recipe 的套件並重開機：以一般帳號（`video` 群組）跑 1920×1080、1080×2246、2246×1080 NV12 硬體編碼各 60 張、兩輪，全部輸出，ffmpeg 解碼 0 錯誤，沒有 SMMU 或韌體錯誤，Venus 中斷共 839 次，無失敗服務。映像本身尚未整個刷寫測試。14-r51 的 USB 已知問題仍然存在。 |
+| 14-r69 | 與 14-r68 相同的核心 p61-r33。USB 網路預設由 ECM 改為 NCM，initramfs 和系統服務一起改，修正 14-r51 起「電腦睡過之後 USB 網路不會自己恢復」的問題；Windows 10 需[改回 ECM](HARDWARE.md#14-r69-起-usb-網路預設用-ncm)。離線核對項目同 14-r68，另確認 `deviceinfo` 與 `z01r-usb-gadget` 預設為 NCM、initramfs 內有 `usb_f_ncm`。2026-12-16 在 14-r68 手機上安裝同一批套件並重開機：`boot_a` 已更新，無失敗服務，A 槽成功旗標保留；接著 Mac 開機，Mac 自動取得位址，USB SSH 可用（手機到 Mac 約 39 MB/s、Mac 到手機約 35 MB/s），Mac 出現 USB 串列埠（未測登入）；Mac 睡眠約 2 分鐘後喚醒，USB 網路不需拔插即可用。映像本身尚未整個刷寫測試；改回 ECM 的設定未在這一版重測。 |
 | 14-r48 | 與 14-r47 相同的核心與套件，僅裝置套件把 `postmarketos-ui-buffyboard-systemd` 改為最低版本相依，避免鏡像更新後無法安裝。驗證項目同 14-r47，並通過版本鎖定檢查。2026-12-09 已在 ZenFone 5Z 內部 A 槽刷寫：以 `user`／`00000000` 經 USB SSH 登入，`boot_a` 讀回雜湊相符、根與 `/boot` UUID 與核心命令列一致、無失敗服務，A 槽已標記成功。 |
 | 14-r47 | 以公開 `@z01r` 套件重製（核心 p61-r18、裝置 14-r47）。離線核對映像配對、SHA-256、檔案系統、帳密 `user`／`00000000`、套件校驗值與公開索引一致、world 標記 `@z01r`；整套映像尚未實機刷寫。核心 p61-r18 已在手機上實測 PD 5V/3A 充電。 |
 | 14-r27.4 | 核對映像配對、SHA-256、套件索引及三個 RTC 套件的隔離升級模擬。 |

@@ -9,7 +9,7 @@
 | 功能 | 手機實機驗收 | 適用範圍 |
 | --- | --- | --- |
 | USB 2.0 OTG | 7.4 #35 實測鍵盤、滑鼠、隨身碟直連、手機供電 Hub（Host／Source）及外供電 Hub（Host／Sink）。隨身碟、卡片資料寫入及讀回一致。讀卡機正常，RTL8153 取得 IP 並連到閘道。#48 在 A 槽安裝版從手機供電 Hub 切回 Mac，Device／Sink、充電和 USB SSH 在同次開機恢復。 | USB 2.0 High-Speed。USB 3 裝置可退回 USB 2，USB-C 無原生 DisplayPort／HDMI。 |
-| USB 網路及串列 | ECM 網路／SSH、ACM 串列可用，另有同台手機和 Mac 的 NCM 實測。 | USB 枚舉、主機網卡、IP 和 SSH 需分別判定。 |
+| USB 網路及串列 | NCM 網路／SSH（14-r69 起預設，可改 ECM）、ACM 串列可用。 | USB 枚舉、主機網卡、IP 和 SSH 需分別判定。 |
 | USB-C 充電與接頭保護 | 基本充電、OTG 後回到 Sink 曾實測。手機上的軟體故障案例確認 Source 關閉且維持鎖定，乾燥回復後 Sink 可充電、ECM 可用。5 V／1.5 A 設定已帶低功耗滑鼠。 | 實體過熱、進水、短路／過流及持續 1.5 A 實際負載尚未驗證。 |
 | 電池溫度保護 | 讀回 PMI8998 硬體 hard JEITA，SMBX 實作六區軟體 JEITA。手機中斷 Fuel Gauge 時停充、重綁後恢復。7.4 #31 另實測三次 PM stop／readback／restore。 device 14-r30 另加使用者空間保護：41°C 停充、43／45／47°C 限制 CPU／GPU、60°C 關機，已用假溫度檔實機驗證。 | 尚未量測電池真實冷／熱門檻或休眠全程持續充電。 |
 | SoC 溫控 | 14-r26 實際 CPU 負載驗證 75／78°C 降頻、110°C 臨界門檻仍保留。早期實機以軟體溫度驗證 CPU／DDR、GPU 上下兩區；GPU 上限 710→675 MHz 後回復。PMIC、UFS 和 RF PA 溫度已讀回。 | UFS／PA 65°C 是通知事件。GPU 長時間真實負載和完整電源組合另驗。 |
@@ -19,10 +19,10 @@
 
 ### 已知核心訊息：`dwc3 a600000.usb: remote wakeup not configured`
 
-自 14-r51 起，手機用 USB 線接著電腦、而電腦進入睡眠時，`dmesg` 和 `journalctl -p err` 可能出現這行。它是 err 等級，訊息本身無害；但如果它在電腦醒著時仍持續出現，表示 USB 連線卡在暫停狀態，USB 網路已經斷了，處理方式見下方「14-r51 已知問題」。
+自 14-r51 起，手機用 USB 線接著電腦、而電腦進入睡眠時，`dmesg` 和 `journalctl -p err` 可能出現這行。它是 err 等級，訊息本身無害，14-r69 改用 NCM 後仍會出現；但如果它在電腦醒著時仍持續出現，表示 USB 連線卡在暫停狀態，USB 網路已經斷了，處理方式見下方「14-r51 已知問題」。
 
 **訊息由來**
-- 手機用 USB 當網路卡（ECM）時，核心的共用網路層 `drivers/usb/gadget/function/u_ether.c` 有「喚醒主機」功能。原始碼註解把它比作 WOL（Wake-on-LAN）。
+- 手機用 USB 當網路卡（ECM 或 NCM）時，核心的共用網路層 `drivers/usb/gadget/function/u_ether.c` 有「喚醒主機」功能。原始碼註解把它比作 WOL（Wake-on-LAN）。
 - 電腦睡眠時會讓 USB 匯流排暫停（suspend）。之後手機只要有封包要送，u_ether 就呼叫 `usb_gadget_wakeup()`，請 USB 控制器 DWC3 向電腦發出遠端喚醒。
 - DWC3 的 `dwc3_gadget_wakeup()`（`drivers/usb/dwc3/gadget.c`）會先檢查電腦是否允許遠端喚醒。不允許時，它印出這行訊息並放棄喚醒。
 
@@ -48,7 +48,27 @@
 
 2026-11-24 改成 `0xa0` 時，紀錄寫的目的是消除這行訊息。但它實際上也讓 USB 網路撐過電腦睡眠：當時 p61 測試等了約四小時，仍能經 USB SSH 連線。14-r51 改回 `0x80` 時沒有先評估這一點，是過夜測試才發現的。
 
+### 14-r69 起 USB 網路預設用 NCM
+
+14-r51～14-r68 用 ECM 時，Mac 睡過之後 USB 網路不會自己恢復（見下節）。14-r69 起 initramfs 和 `z01r-usb-gadget` 都改用 NCM，`bmAttributes` 維持 `0x80`，所以手機也不會叫醒電腦。
+
+**實測**：2026-12-12 用暫時設定讓 Mac 睡 30 分鐘，2026-12-16 用 14-r69 正式套件讓 Mac 睡約 2 分鐘，醒來後 USB 網路都自己恢復，不需拔插。
+
+**電腦支援**：macOS 和 Linux 有內建 NCM 驅動。**Windows 10 沒有**，接上後不會出現網卡。
+
+**改回 ECM**（接 Windows 10 或其他沒有 NCM 驅動的電腦時）：先從 Wi-Fi SSH 或手機本機執行，再重開機。
+
+```sh
+sudo mkdir -p /etc/conf.d
+echo 'z01r_usb_network=ecm' | sudo tee /etc/conf.d/z01r-usb-gadget
+sudo reboot
+```
+
+刪除這個檔案再重開機就回到 NCM。這個設定只影響系統啟動後的服務，開機最初幾秒的 initramfs 仍是 NCM。改回 ECM 後，下節的睡眠問題也會回來。
+
 ### 14-r51 已知問題：電腦睡眠後 USB 網路不會自己恢復
+
+> 14-r69 改用 NCM 後已解決。以下適用於 14-r51～14-r68，以及自行改回 ECM 的情況。
 
 **現象**
 - 手機用 USB 接著 Mac，Mac 睡過一次之後，Mac 上連手機的網卡（例如 `en40`）變成 `status: inactive`、沒有 IP，`ssh user@172.16.42.1` 逾時。Mac 醒來、開始使用後也不會恢復。

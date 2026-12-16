@@ -16,7 +16,7 @@ ECM／ACM 是 Device／Sink 路徑。7.4 #48 已在已安裝 A 槽實測 Host／
 
 早期 initramfs 缺 `usb_f_ecm`，無法建立 ECM 時退到 RNDIS，macOS 沒出現預期介面。裝置 initramfs 加入 ECM，並在成品核對 `u_ether`。另一次手機已正常枚舉，Mac 卻因鎖定而忽略新介面，解鎖後原映像即可用。USB 枚舉、電腦上建立介面、IP、SSH 是不同階段。
 
-手機位址為 `172.16.42.1`。歷史設定同時出現 /16 和 /24，統一裝置配置後不再重複。執行期以 configfs 提供 ECM/ACM，另驗過選用 NCM。透過實際 gadget driver 比對，以免政策套到一般網卡。systemd 的 DHCP instance 用 `PartOf` 隨 gadget 重啟，OpenRC 使用對應 DHCP 與 USB hooks。systemd gadget 在本機從裝置身分推導穩定的 USB MAC，並原子建立持久檔，避免第一次產生中斷留下不完整檔案。正常重開、重插與部分休眠情境重新驗證連線。
+手機位址為 `172.16.42.1`。歷史設定同時出現 /16 和 /24，統一裝置配置後不再重複。執行期以 configfs 提供網路與 ACM：裝置 14-r69 起用 NCM，之前用 ECM（仍可用 `z01r_usb_network=ecm` 改回，見[硬體文件](../HARDWARE.md#14-r69-起-usb-網路預設用-ncm)）。透過實際 gadget driver 比對，以免政策套到一般網卡。systemd 的 DHCP instance 用 `PartOf` 隨 gadget 重啟，OpenRC 使用對應 DHCP 與 USB hooks。systemd gadget 在本機從裝置身分推導穩定的 USB MAC，並原子建立持久檔，避免第一次產生中斷留下不完整檔案。正常重開、重插與部分休眠情境重新驗證連線。
 
 同一套系統正常重開會保留 SSH 主機金鑰，乾淨安裝則可生成新的身分。公開 14-r27 成品核對未預放主機私鑰，首開透過原 OpenSSH 服務產生。從手機讀回指紋後再用電腦接受。Wi-Fi profile、硬體 MAC、主機金鑰與使用者密碼分別管理。[裝置 USB 配方][device] · [SSH 登入步驟](../INSTALL.md#usb-網路登入)
 
