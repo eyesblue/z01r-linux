@@ -1,0 +1,78 @@
+maintainer="eyesblue <kinofeyesblue@gmail.com>"
+pkgname=firefox-v4l2-z01r
+pkgver=9.1
+pkgrel=0
+pkgdesc="Firefox launcher with Venus (V4L2) hardware decoding of H.264 and VP9"
+url="https://github.com/eyesblue/z01r-linux"
+arch="aarch64"
+license="GPL-2.0-or-later AND LGPL-2.1-or-later AND MIT"
+depends="firefox"
+makedepends="libdrm-dev linux-headers pkgconf"
+install="$pkgname.post-install $pkgname.post-upgrade $pkgname.pre-deinstall"
+triggers="$pkgname.trigger=/usr/lib/firefox:/usr/lib/firefox/browser"
+source="
+	https://ffmpeg.org/releases/ffmpeg-$pkgver.tar.xz
+	v4l2m2m-drm-prime.patch
+	ffvpx-novpx.c
+	firefox-v4l2
+	firefox-v4l2-setup
+	firefox-v4l2.desktop
+	z01r-v4l2.js
+	"
+builddir="$srcdir/ffmpeg-$pkgver"
+options="!check" # needs the phone's video decoder
+
+# Private copies for Firefox only: neither provide nor require the system ones.
+_libdir=/usr/lib/firefox-v4l2
+_ffvpx=/usr/lib/firefox/libmozavcodec.so
+somask="libavcodec.so.63 libavutil.so.61 libswresample.so.7 $_ffvpx"
+
+build() {
+	./configure \
+		--prefix=/usr \
+		--enable-shared \
+		--disable-static \
+		--disable-programs \
+		--disable-doc \
+		--disable-debug \
+		--disable-autodetect \
+		--disable-avdevice \
+		--disable-avfilter \
+		--disable-avformat \
+		--disable-swscale \
+		--enable-pthreads \
+		--enable-v4l2-m2m \
+		--enable-libdrm \
+		--enable-gpl \
+		--extra-cflags="$(pkg-config --cflags libdrm)"
+	make
+
+	# The shim only overrides a few functions. Everything else has to resolve
+	# to Firefox's own library, so link it by absolute path. An empty stub
+	# with that soname stands in for it at build time.
+	${CC:-gcc} -shared -fPIC -Wl,-soname,$_ffvpx -x c /dev/null -o stub.so
+	${CC:-gcc} $CFLAGS -shared -fPIC -Wl,-soname,libmozavcodec.so \
+		"$srcdir"/ffvpx-novpx.c -Wl,--no-as-needed ./stub.so \
+		-o libmozavcodec.so
+	readelf -d libmozavcodec.so | grep -qF "[$_ffvpx]"
+}
+
+package() {
+	install -Dm755 libavcodec/libavcodec.so.63 libavutil/libavutil.so.61 \
+		libswresample/libswresample.so.7 libmozavcodec.so \
+		-t "$pkgdir"$_libdir
+	install -Dm644 "$srcdir"/z01r-v4l2.js -t "$pkgdir"$_libdir
+	install -Dm755 "$srcdir"/firefox-v4l2 -t "$pkgdir"/usr/bin
+	install -Dm755 "$srcdir"/firefox-v4l2-setup -t "$pkgdir"/usr/libexec
+	install -Dm644 "$srcdir"/firefox-v4l2.desktop -t "$pkgdir"/usr/share/applications
+}
+
+sha512sums="
+9f1578270ebe924fad8309d254b6adbef9a710d0d5a8a78628b94ef01ae0f8ce9286a780901d9aa37f663d26c685acffaa8f4c2d6ffce956a06b6a0928d2cf96  ffmpeg-9.1.tar.xz
+69081a88c203d128ee3f4b0d201bc8dabdcf47f7b971dbdf9a05ef5c0da9dadd1581a2b6838e4ac55e5b808c5991f5a2f2d14fe76c442a9ff58eb338e7ef3437  v4l2m2m-drm-prime.patch
+8f2fd96cc921f9f3195418bd6d4241a4e0383c02b7de1df12172f8e95a0cdf14e8842ffa68c0a75d991de66ab26d9d2cab955d64038176e6104879450fe7bdf8  ffvpx-novpx.c
+fd104b4988a5f617b3619f08d25d85f96f0c8a2ca6fc7bf8d18c9383ce87feb2d8851cde7164c78d3100e185b49d5c68b45cf40c637035450a41bc5abb47d257  firefox-v4l2
+42711b88a8ed84e3ee38d2ebfe75a945a31d62a336965c02b610a9fdbc43d60505054d5962d6ca7d5669baedc674a79dd6a72a78b288518de80e8ab7eb3fc841  firefox-v4l2-setup
+657b121fb7b0865263a1f253fa049ea2c76b36b5fdb1c8523d1b16597f22181dc7a4ae1171c412c9f7ae813a79ca6006c951220e4d219580c0464a1c68d128a3  firefox-v4l2.desktop
+4598298e1d41c002630a129485357cbae0b9388ecb5ab8c1f2e5149edccd214a5fe6634c025ecb7ccf2e20c709f985b2be22d60e0f0eb09f6a3c0f6006da3e9e  z01r-v4l2.js
+"

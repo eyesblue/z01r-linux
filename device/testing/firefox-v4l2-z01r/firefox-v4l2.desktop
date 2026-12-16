@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Firefox (hardware video)
+Name[zh_TW]=Firefox（影片硬體解碼）
+GenericName=Web Browser
+GenericName[zh_TW]=網頁瀏覽器
+Exec=firefox-v4l2 %u
+Icon=firefox
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true

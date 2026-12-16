@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Build the private Firefox application directory: links to /usr/lib/firefox,
+# except for libmozavcodec.so (a shim that hides the bundled software VP8/VP9
+# decoders) and extra default preferences. Firefox finds this directory through
+# its own path, so `firefox` has to be a copy. Run after Firefox is updated.
+set -eu
+src=/usr/lib/firefox
+lib=/usr/lib/firefox-v4l2
+app=$lib/app
+
+rm -rf "$app.new"
+if [ "${1:-}" = remove ] || [ ! -x "$src/firefox" ]; then
+	rm -rf "$app"
+	exit 0
+fi
+
+mkdir -p "$app.new/browser/defaults/preferences"
+for f in "$src"/*; do
+	case "${f##*/}" in firefox|libmozavcodec.so|browser) continue ;; esac
+	ln -s "$f" "$app.new/"
+done
+for f in "$src"/browser/*; do
+	[ "${f##*/}" = defaults ] || ln -s "$f" "$app.new/browser/"
+done
+for f in "$src"/browser/defaults/*; do
+	[ ! -e "$f" ] || [ "${f##*/}" = preferences ] || ln -s "$f" "$app.new/browser/defaults/"
+done
+for f in "$src"/browser/defaults/preferences/*; do
+	[ ! -e "$f" ] || ln -s "$f" "$app.new/browser/defaults/preferences/"
+done
+ln -s "$lib/z01r-v4l2.js" "$app.new/browser/defaults/preferences/"
+ln -s "$lib/libmozavcodec.so" "$app.new/"
+cp "$src/firefox" "$app.new/firefox"
+chmod 755 "$app.new/firefox"
+rm -rf "$app"
+mv "$app.new" "$app"

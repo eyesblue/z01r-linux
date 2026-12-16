@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Firefox with Venus hardware decoding (H.264 and VP9).
+lib=/usr/lib/firefox-v4l2
+bin=$lib/app/firefox
+# Not set up for the installed Firefox: run the normal one.
+cmp -s /usr/lib/firefox/firefox "$bin" || exec firefox "$@"
+export LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+for a in "$@"; do
+	case "$a" in
+		-P|-p|-profile|--profile|--profile=*|-ProfileManager|--ProfileManager|-CreateProfile|--CreateProfile) exec "$bin" "$@" ;;
+	esac
+done
+# Firefox keeps one default profile per install directory. Use the one that
+# belongs to /usr/lib/firefox (4F96D1932A9F858E), so both share bookmarks.
+for d in "${XDG_CONFIG_HOME:-$HOME/.config}/mozilla/firefox" "$HOME/.mozilla/firefox"; do
+	[ -f "$d/profiles.ini" ] || continue
+	p=$(awk -F= '/^\[/{s=$0} s=="[Install4F96D1932A9F858E]" && $1=="Default"{print substr($0,9); exit}' "$d/profiles.ini")
+	[ -n "$p" ] || continue
+	case "$p" in /*) ;; *) p=$d/$p ;; esac
+	[ -d "$p" ] && exec "$bin" --profile "$p" "$@"
+done
+exec "$bin" "$@"
