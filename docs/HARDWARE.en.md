@@ -52,7 +52,7 @@ When `0xa0` was introduced on 2026-11-24, the stated goal was to silence this me
 
 With ECM (14-r51 to 14-r68), USB networking did not recover after a Mac had slept (see the next section). Since 14-r69 both the initramfs and `z01r-usb-gadget` use NCM. `bmAttributes` stays at `0x80`, so the phone does not wake the computer.
 
-**Tested:** a 30 minute Mac sleep on 2026-12-12 with a temporary setting, and a sleep of about 2 minutes on 2026-12-16 with the released 14-r69 packages. USB networking came back by itself both times, without replugging.
+**Tested:** a 30 minute Mac sleep on 2026-12-12 with a temporary setting, and a sleep of about 2 minutes on 2026-12-16 with the released 14-r69 packages. USB networking came back by itself both times, without replugging. On 2026-12-17 a Mac slept overnight (about 6 hours; macOS woke briefly 24 times, the longest unbroken sleep was about 17 minutes). After every wake USB networking was stable within 12 seconds without replugging.
 
 **Computer support:** macOS and Linux have a built-in NCM driver. **Windows 10 does not**, and shows no network adapter.
 
