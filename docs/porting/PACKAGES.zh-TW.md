@@ -27,7 +27,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 - **替換用的 `libmozavcodec.so`**。Firefox 會先用內建的軟體解碼器處理 VP8 和 VP9，而且沒有設定可以改。這個函式庫把這兩個解碼器藏起來，其餘功能轉給 Firefox 原本的函式庫。
 - **啟動器 `firefox-v4l2`**。它從 `/usr/lib/firefox-v4l2/app` 啟動 Firefox；這個目錄由指向已安裝 Firefox 的連結和替換用函式庫組成。Firefox 更新時，apk 觸發腳本會自動重建；如果版本不符，啟動器會改開原本的 Firefox。
 
-2026-12-16 在手機上以 Firefox 162、核心 p61-r33 測試：打包後的版本以硬體播放 720p60、1080p60 的 H.264 和 1440p60 的 VP9 片段，跳轉正常，解碼程序約用 0.1 顆核心。YouTube 1440p60 和 4K60 是用打包前的版本測的。在無螢幕的工作階段中約有 12–25% 掉格，4K60 最多。要確認是否硬解，可看 `RDD Process` 有沒有開著 `qcom-venus-decoder` 的影片裝置（見 `/sys/class/video4linux/video*/name`，編號每次開機可能對調）。
+2026-12-16 在手機上以 Firefox 162、核心 p61-r33 測試：打包後的版本以硬體播放 720p60、1080p60 的 H.264 和 1440p60 的 VP9 片段，跳轉正常，解碼程序約用 0.1 顆核心。從 `@z01r` 正式安裝後，YouTube 1440p60 和 4K60（VP9）也都是硬體解碼。在無螢幕的工作階段中約有 12–25% 掉格，4K60 最多。要確認是否硬解，可看 `RDD Process` 有沒有開著 `qcom-venus-decoder` 的影片裝置（見 `/sys/class/video4linux/video*/name`，編號每次開機可能對調）。
 
 如果 Firefox 改用新的 FFmpeg 主版本，或改變載入這些函式庫的方式，這個套件就要重新建置。
 
