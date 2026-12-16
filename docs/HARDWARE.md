@@ -11,7 +11,7 @@
 | USB 2.0 OTG | 7.4 #35 實測鍵盤、滑鼠、隨身碟直連、手機供電 Hub（Host／Source）及外供電 Hub（Host／Sink）。隨身碟、卡片資料寫入及讀回一致。讀卡機正常，RTL8153 取得 IP 並連到閘道。#48 在 A 槽安裝版從手機供電 Hub 切回 Mac，Device／Sink、充電和 USB SSH 在同次開機恢復。 | USB 2.0 High-Speed。USB 3 裝置可退回 USB 2，USB-C 無原生 DisplayPort／HDMI。 |
 | USB 網路及串列 | NCM 網路／SSH（14-r69 起預設，可改 ECM）、ACM 串列可用。 | USB 枚舉、主機網卡、IP 和 SSH 需分別判定。 |
 | USB-C 充電與接頭保護 | 基本充電、OTG 後回到 Sink 曾實測。手機上的軟體故障案例確認 Source 關閉且維持鎖定，乾燥回復後 Sink 可充電、ECM 可用。5 V／1.5 A 設定已帶低功耗滑鼠。 | 實體過熱、進水、短路／過流及持續 1.5 A 實際負載尚未驗證。 |
-| 電池溫度保護 | 讀回 PMI8998 硬體 hard JEITA，SMBX 實作六區軟體 JEITA。手機中斷 Fuel Gauge 時停充、重綁後恢復。7.4 #31 另實測三次 PM stop／readback／restore。 device 14-r30 另加使用者空間保護：41°C 停充、43／45／47°C 限制 CPU／GPU、60°C 關機，已用假溫度檔實機驗證。 | 尚未量測電池真實冷／熱門檻或休眠全程持續充電。 |
+| 電池溫度保護 | 讀回 PMI8998 硬體 hard JEITA，SMBX 實作六區軟體 JEITA。手機中斷 Fuel Gauge 時停充、重綁後恢復。7.4 #31 另實測三次 PM stop／readback／restore。 device 14-r30 起另有使用者空間保護；14-r58 起為 41／43／45°C 分段降低電池充電電流、48°C 停充、43／45／47°C 限制 CPU／GPU、60°C 關機。 | 尚未量測電池真實冷／熱門檻或休眠全程持續充電。 |
 | SoC 溫控 | 14-r26 實際 CPU 負載驗證 75／78°C 降頻、110°C 臨界門檻仍保留。早期實機以軟體溫度驗證 CPU／DDR、GPU 上下兩區；GPU 上限 710→675 MHz 後回復。PMIC、UFS 和 RF PA 溫度已讀回。 | UFS／PA 65°C 是通知事件。GPU 長時間真實負載和完整電源組合另驗。 |
 | 休眠、實體鍵 | RTC 與電源鍵喚醒曾實測。選定 s2idle 案例復測觸控／BLE、Wi-Fi、USB SSH、SSC、充電及外供電 Hub。短按息屏／喚亮、長按關機及 Xfce 音量鍵已測。 | 長時間待機、全部 Hub 與 charging 組合、watchdog 觸發重啟及恢復外電另驗。 |
 
@@ -64,7 +64,7 @@ echo 'z01r_usb_network=ecm' | sudo tee /etc/conf.d/z01r-usb-gadget
 sudo reboot
 ```
 
-刪除這個檔案再重開機就回到 NCM。這個設定只影響系統啟動後的服務，開機最初幾秒的 initramfs 仍是 NCM。改回 ECM 後，下節的睡眠問題也會回來。
+刪除這個檔案再重開機就回到 NCM。這個設定只影響系統啟動後的服務，開機最初幾秒的 initramfs 仍是 NCM。改回 ECM 後，下節的睡眠問題也會回來。2026-12-17 在刷入 14-r69 映像的手機上依說明改成 ECM 並重開：Mac 自動連線，USB SSH 可用（手機到 Mac 約 40 MB/s），序列埠仍在；刪除設定再重開後回到 NCM。沒有用 Windows 10 電腦實測。
 
 ### 14-r51 已知問題：電腦睡眠後 USB 網路不會自己恢復
 
