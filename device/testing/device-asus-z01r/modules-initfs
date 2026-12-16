@@ -20,5 +20,5 @@ videobuf2_dma_sg
 led_class_multicolor
 v4l2_fwnode
 
-# Required before switch_root when the device requests ecm.usb0.
-usb_f_ecm
+# Required before switch_root when the device requests ncm.usb0.
+usb_f_ncm

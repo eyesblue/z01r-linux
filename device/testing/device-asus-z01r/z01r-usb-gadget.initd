@@ -1,5 +1,5 @@
 #!/sbin/openrc-run
-description="ZenFone 5Z USB ECM network and ACM serial console"
+description="ZenFone 5Z USB network and ACM serial console"
 
 depend() {
 	need dev localmount
@@ -8,7 +8,7 @@ depend() {
 }
 
 start() {
-	z01r_usb_network="${z01r_usb_network:-ecm}" /usr/libexec/z01r-usb-gadget start
+	z01r_usb_network="${z01r_usb_network:-ncm}" /usr/libexec/z01r-usb-gadget start
 }
 
 stop() {
