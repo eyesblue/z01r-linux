@@ -47,10 +47,10 @@ sudo qbootctl
 findmnt -no SOURCE,FSTYPE,UUID /
 findmnt -no SOURCE,FSTYPE,UUID /boot
 systemctl is-active multi-user.target
-sudo head -c 33882112 /dev/disk/by-partlabel/boot_a | sha256sum
+sudo head -c 33873920 /dev/disk/by-partlabel/boot_a | sha256sum
 ```
 
-Check the serial, `androidboot.slot_suffix=_a`, current and active slot A, and an active `multi-user.target`. `/` should be the ext4 loop `p2` with UUID `3628e763-b016-4db7-bcb2-de4979b6d207`; `/boot` should be ext2 loop `p1` with UUID `b70def1d-aa82-42a5-9398-54b467674a13`. Both should be on the same loop device backed by internal `userdata`; `sudo losetup -l` shows the backing device. The last command must match the `boot.img` line in the downloaded checksum manifest.
+Check the serial, `androidboot.slot_suffix=_a`, current and active slot A, and an active `multi-user.target`. `/` should be the ext4 loop `p2` with UUID `0defe6a9-e827-425f-9d7d-7a5fe8e4a70f`; `/boot` should be ext2 loop `p1` with UUID `8ab6f1a8-db6b-4384-95f5-acf9c5288d8d`. Both should be on the same loop device backed by internal `userdata`; `sudo losetup -l` shows the backing device. The last command must match the `boot.img` line in the downloaded checksum manifest.
 
 If every check passes and `sudo qbootctl -n a` says A is not marked successful, run:
 

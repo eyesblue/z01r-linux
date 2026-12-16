@@ -76,12 +76,12 @@ findmnt -no SOURCE,FSTYPE,UUID /boot
 systemctl is-active multi-user.target
 ```
 
-確認序號相符、命令列有 `androidboot.slot_suffix=_a`，且 `qbootctl` 顯示目前和作用中的槽位都是 A。根檔案系統應為內部 `userdata` 上的 `/dev/loopNp2`（ext4，UUID `3628e763-b016-4db7-bcb2-de4979b6d207`），`/boot` 應為同一組的 `/dev/loopNp1`（ext2，UUID `b70def1d-aa82-42a5-9398-54b467674a13`）。要查 loop 裝置對應的分割區，可用 `sudo losetup -l`。系統目標應顯示 `active`。
+確認序號相符、命令列有 `androidboot.slot_suffix=_a`，且 `qbootctl` 顯示目前和作用中的槽位都是 A。根檔案系統應為內部 `userdata` 上的 `/dev/loopNp2`（ext4，UUID `0defe6a9-e827-425f-9d7d-7a5fe8e4a70f`），`/boot` 應為同一組的 `/dev/loopNp1`（ext2，UUID `8ab6f1a8-db6b-4384-95f5-acf9c5288d8d`）。要查 loop 裝置對應的分割區，可用 `sudo losetup -l`。系統目標應顯示 `active`。
 
 用下列指令讀回實體 `boot_a`，將結果和下載的 `SHA256SUMS` 裡 `boot.img` 的雜湊核對。
 
 ```sh
-sudo head -c 33882112 /dev/disk/by-partlabel/boot_a | sha256sum
+sudo head -c 33873920 /dev/disk/by-partlabel/boot_a | sha256sum
 ```
 
 以上核對通過後，執行 `sudo qbootctl -n a`。如果顯示 A 槽尚未標記成功，執行以下指令後再次確認。
