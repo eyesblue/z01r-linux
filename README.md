@@ -9,24 +9,26 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 
 ## Table of contents
 
-- **Download and install** · [Download 14-r73](#download-14-r73) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) ([how to install](#how-to-install)) · [Step-by-step installation guide](docs/INSTALL.en.md)
+- **Download and install** · [Download 14-r75](#download-14-r75) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) ([how to install](#how-to-install)) · [Step-by-step installation guide](docs/INSTALL.en.md)
 - **Hardware and testing** · [Verified hardware](#verified-hardware) · [Hardware support by version](docs/HARDWARE.en.md) · [USB OTG, charging and thermal protection](docs/porting/USB-POWER.md)
 - **Porting history** · [Complete chronology](docs/porting/HISTORY.md) · [Technical chapters by subsystem](docs/porting/README.md) · [Userspace packages and dependencies](docs/porting/PACKAGES.md)
 - **Build and source code** · [Build with pmbootstrap](docs/BUILD.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) · [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [Kernel patch inventory](docs/porting/KERNEL-PATCHSET.md)
 - **Technical references** · [Kernel build and provenance (Chinese)](docs/RELEASE.md) · [Patch sources (Chinese)](docs/PATCHES.md) · [AI handoff](docs/porting/AI-HANDOFF.md)
 
-## Download 14-r73
+## Download 14-r75
 
 | File | Size | Purpose |
 | --- | ---: | --- |
-| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r73/boot.img) | 33.9 MB | Kernel and boot image |
-| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r73/asus-z01r.img) | 995.5 MB | Nura Console system image |
-| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r73/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
+| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r75/boot.img) | 33.9 MB | Kernel and boot image |
+| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r75/asus-z01r.img) | 995.2 MB | Nura Console system image |
+| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r75/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
 
-[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r73) · [Installation instructions](docs/INSTALL.en.md)
+[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r75) · [Installation instructions](docs/INSTALL.en.md)
 
 > [!IMPORTANT]
-> **14-r73: USB-C hubs, wired networking and speaker volume fixed.** A powered USB-C hub no longer disconnects in a loop when its power is plugged in after the phone, the phone notices when the USB cable is removed, USB Ethernet adapters get an IPv4 address, the speaker is no longer far too quiet, and the panel really turns off with the screen. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot. [Details](docs/HARDWARE.en.md#fixed-in-14-r73-usb-c-hubs-unplug-detection-wired-networking-speaker-and-screen). For heavy transfers, connect the power supply of the hub.
+> **14-r75: the console shows "Welcome to Nura!" again** without reprinting the login prompt on network changes, and the initramfs package is merged with upstream 3.12.9.
+>
+> **Since 14-r73: USB-C hubs, wired networking and speaker volume fixed.** A powered USB-C hub no longer disconnects in a loop when its power is plugged in after the phone, the phone notices when the USB cable is removed, USB Ethernet adapters get an IPv4 address, the speaker is no longer far too quiet, and the panel really turns off with the screen. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot. [Details](docs/HARDWARE.en.md#fixed-in-14-r73-usb-c-hubs-unplug-detection-wired-networking-speaker-and-screen). For heavy transfers, connect the power supply of the hub.
 >
 > **Since 14-r69: USB networking uses NCM and recovers by itself after a Mac has slept.** Windows 10 has no built-in NCM driver; [switch back to ECM](docs/HARDWARE.en.md#usb-networking-uses-ncm-by-default-since-14-r69) before connecting one.
 >
@@ -57,7 +59,7 @@ Run these in a terminal on the phone (Nura Console, SSH or the Xfce terminal):
    ```sh
    sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
    ```
-3. **Add the `@z01r` repository.** You only do this once. The 14-r73 image already has it in `/etc/apk/repositories.d/z01r.list`. If `grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` prints nothing, run:
+3. **Add the `@z01r` repository.** You only do this once. The 14-r75 image already has it in `/etc/apk/repositories.d/z01r.list`. If `grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` prints nothing, run:
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
    echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee /etc/apk/repositories.d/z01r.list
@@ -76,7 +78,7 @@ To update everything later, connect to the network and run `sudo apk update && s
 | `device-asus-z01r-board-profile-xfce4` (`@z01r`, 1-r5) | Keeps the touchscreen aligned with the Xfce display. `z01r-xfce-touch-rotation.py` listens for RandR events and re-maps the touchscreen with `xinput map-to-output` whenever the display is rotated, for example from Xfce Display settings. Automatic rotation from the accelerometer is optional and off by default: run `z01r-autorotate on` in an Xfce terminal on the phone screen to turn it on (it is remembered for later logins), `z01r-autorotate off` to keep the current rotation, `z01r-autorotate status` to check. Over SSH `on` only saves the setting, because iio-sensor-proxy lets only the session shown on the phone read the accelerometer. Up to 1-r4 automatic rotation was always on. | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
 | `firefox-v4l2-z01r` (`@z01r`, 9.1-r0) | Firefox with hardware decoding of H.264 and VP9 (YouTube up to 4K60) by the Venus decoder. Needs a desktop. Start **Firefox (hardware video)** from the menu or run `firefox-v4l2`; the regular Firefox stays unchanged and shares the same profile. Close Firefox before switching between the two. Decoding takes about 0.1 CPU core instead of about 2; the page and compositing still use CPU, and some frames are dropped at 60 fps. 1440p is recommended, because 4K60 is at the decoder's limit. AV1 is turned off, as the SoC cannot decode it. [How it works](docs/porting/PACKAGES.md#firefox-hardware-decoding) | `sudo apk add firefox-v4l2-z01r@z01r` |
 | `swclock-offset`, `swclock-offset-systemd`, `swclock-offset-z01r` (`@z01r`, 0.3.0-r2) | Keeps the system time across reboots. The Z01R RTC cannot be written, so the time is stored as an offset from it and restored early in boot, then corrected by NTP. Preinstalled in the 14-r58 image. From `device-asus-z01r-systemd` 14-r42 the three packages come with the device package and are enabled automatically, and the old `z01r-persistent-time` service is removed; no separate install is needed. | Comes with 14-r42: `sudo apk upgrade` |
-| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently p61-r37 and 14-r73. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
+| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently p61-r37 and 14-r75. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
 
 ## Verified hardware
 

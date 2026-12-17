@@ -44,7 +44,7 @@ pmb build --lax firmware-asus-z01r z01r-server-recovery buffyboard postmarketos-
 先釘選 Z01R 套件版本，再把預設目標設為 Console，字型設為 12×24。
 
 ```sh
-extra='device-asus-z01r=14-r73,device-asus-z01r-board-profile=1-r5,linux-asus-z01r=7.4_rc1_git20261102_p61-r37,msm-firmware-loader=1.10.0-r1,postmarketos-mkinitfs=2.12.2-r1'
+extra='device-asus-z01r=14-r75,device-asus-z01r-board-profile=1-r5,linux-asus-z01r=7.4_rc1_git20261102_p61-r37,msm-firmware-loader=1.10.0-r1,postmarketos-mkinitfs=2.12.2-r1'
 pmb install --no-image --add "$extra"
 pmb chroot --rootfs -- systemctl --root=/ set-default multi-user.target
 pmb chroot --rootfs -- sh -c 'printf "%s\n" FONT=ter-v24n > /etc/vconsole.conf'

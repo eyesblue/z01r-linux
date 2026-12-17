@@ -9,24 +9,26 @@
 
 ## 目錄
 
-- **下載與安裝** · [下載 14-r73](#下載-14-r73) · [安裝與首次登入](#安裝與首次登入) · [選擇性安裝套件](#選擇性安裝套件)（[安裝方法](#安裝方法)） · [完整安裝指南](docs/INSTALL.md)
+- **下載與安裝** · [下載 14-r75](#下載-14-r75) · [安裝與首次登入](#安裝與首次登入) · [選擇性安裝套件](#選擇性安裝套件)（[安裝方法](#安裝方法)） · [完整安裝指南](docs/INSTALL.md)
 - **硬體支援與實測** · [硬體支援摘要](#硬體支援) · [各版本硬體驗收](docs/HARDWARE.md) · [USB OTG、充電與溫控](docs/porting/USB-POWER.zh-TW.md)
 - **移植歷程** · [完整時間線](docs/porting/HISTORY.zh-TW.md) · [依子系統查閱技術章節](docs/porting/README.zh-TW.md) · [使用者空間套件與相依](docs/porting/PACKAGES.zh-TW.md)
 - **建置與原始碼** · [使用 pmbootstrap 建置](docs/BUILD.md) · [Nura 套件配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) · [核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/integration) · [核心補丁清單](docs/porting/KERNEL-PATCHSET.zh-TW.md)
 - **技術參考** · [核心建置與來源](docs/RELEASE.md) · [補丁來源](docs/PATCHES.md) · [AI 技術交接](docs/porting/AI-HANDOFF.md)
 
-## 下載 14-r73
+## 下載 14-r75
 
 | 檔案 | 大小 | 用途 |
 | --- | ---: | --- |
-| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r73/boot.img) | 33.9 MB | 核心與開機映像 |
-| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r73/asus-z01r.img) | 995.5 MB | Nura Console 系統映像 |
-| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r73/SHA256SUMS) | 155 B | 映像檔的 SHA-256 校驗值 |
+| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r75/boot.img) | 33.9 MB | 核心與開機映像 |
+| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r75/asus-z01r.img) | 995.2 MB | Nura Console 系統映像 |
+| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r75/SHA256SUMS) | 155 B | 映像檔的 SHA-256 校驗值 |
 
-[GitHub 發布頁](https://github.com/eyesblue/z01r-linux/releases/tag/14-r73) · [安裝指南](docs/INSTALL.md)
+[GitHub 發布頁](https://github.com/eyesblue/z01r-linux/releases/tag/14-r75) · [安裝指南](docs/INSTALL.md)
 
 > [!IMPORTANT]
-> **14-r73：修正 USB-C hub、有線網路與喇叭音量。** 先插手機、後接 hub 電源時不再反覆斷線；拔掉 USB 線後手機會正確知道；USB 有線網卡能取得 IPv4；喇叭不再過小聲；關螢幕時面板會真正關閉。已安裝的手機執行 `sudo apk update && sudo apk upgrade` 後重開機即可。[說明](docs/HARDWARE.md#14-r73-修正的問題usb-c-hub拔線偵測有線網路喇叭與螢幕)。大量傳輸時請接上 hub 的電源。
+> **14-r75：登入畫面再次顯示「Welcome to Nura!」**，網路變動時也不會重複出現登入提示；開機程式套件併入上游 3.12.9。
+>
+> **14-r73 起：修正 USB-C hub、有線網路與喇叭音量。** 先插手機、後接 hub 電源時不再反覆斷線；拔掉 USB 線後手機會正確知道；USB 有線網卡能取得 IPv4；喇叭不再過小聲；關螢幕時面板會真正關閉。已安裝的手機執行 `sudo apk update && sudo apk upgrade` 後重開機即可。[說明](docs/HARDWARE.md#14-r73-修正的問題usb-c-hub拔線偵測有線網路喇叭與螢幕)。大量傳輸時請接上 hub 的電源。
 >
 > **14-r69 起：USB 網路改用 NCM，Mac 睡過之後會自己恢復。** Windows 10 沒有內建 NCM 驅動，接 Windows 10 前請先[改回 ECM](docs/HARDWARE.md#14-r69-起-usb-網路預設用-ncm)。
 >
@@ -57,7 +59,7 @@
    ```sh
    sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
    ```
-3. **確認已加入 `@z01r` 套件庫。** 這一步也只要做一次。14-r73 映像已寫在 `/etc/apk/repositories.d/z01r.list`。`grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` 沒有輸出時，執行：
+3. **確認已加入 `@z01r` 套件庫。** 這一步也只要做一次。14-r75 映像已寫在 `/etc/apk/repositories.d/z01r.list`。`grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` 沒有輸出時，執行：
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
    echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee /etc/apk/repositories.d/z01r.list
@@ -76,7 +78,7 @@
 | `device-asus-z01r-board-profile-xfce4`（`@z01r`，1-r5） | 讓觸控對齊 Xfce 的畫面方向。`z01r-xfce-touch-rotation.py` 監聽 RandR 事件，畫面一旋轉（例如在 Xfce「顯示」設定裡改方向）就用 `xinput map-to-output` 重新對應觸控。依加速度計自動轉向是選用功能，預設關閉：在手機畫面上的 Xfce 終端機執行 `z01r-autorotate on` 開啟（之後登入也會保持），`z01r-autorotate off` 關閉並停在目前方向，`z01r-autorotate status` 查看狀態。從 SSH 執行 `on` 只會存下設定，因為 iio-sensor-proxy 只讓手機畫面上的工作階段讀加速度計。1-r4 以前自動轉向一律開啟。 | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
 | `firefox-v4l2-z01r`（`@z01r`，9.1-r0） | 讓 Firefox 用 Venus 硬體解碼 H.264 和 VP9（YouTube 最高 4K60）。需要先有桌面。從選單開啟「Firefox（影片硬體解碼）」或執行 `firefox-v4l2`；原本的 Firefox 不受影響，兩者共用同一個設定檔，切換前請先關閉 Firefox。解碼約用 0.1 顆 CPU 核心，軟體解碼約 2 顆；網頁和畫面合成仍會用到 CPU，60 fps 影片會有部分掉格。4K60 已到解碼器上限，建議用 1440p。晶片不支援 AV1 硬解，所以停用 AV1。[運作方式](docs/porting/PACKAGES.zh-TW.md#firefox-硬體解碼) | `sudo apk add firefox-v4l2-z01r@z01r` |
 | `swclock-offset`、`swclock-offset-systemd`、`swclock-offset-z01r`（`@z01r`，0.3.0-r2） | 重開機後保留系統時間。Z01R 的 RTC 無法寫入，所以改存與 RTC 的差值，開機早期還原，之後再由 NTP 校正。14-r58 映像已預裝；從 `device-asus-z01r-systemd` 14-r42 起，這三個套件會隨裝置套件自動安裝並啟用，舊的 `z01r-persistent-time` 服務同時移除，不必另外安裝。 | 升級到 14-r42 即自動帶入：`sudo apk upgrade` |
-| 核心與裝置更新：`linux-asus-z01r`、`device-asus-z01r`（`@z01r`） | 比映像更新的核心與裝置套件，目前是 p61-r37 和 14-r73。安裝時會改寫開機分割區，請接著電源，完成後重開機。[更新內容](docs/porting/PACKAGES.zh-TW.md) | `sudo apk upgrade` |
+| 核心與裝置更新：`linux-asus-z01r`、`device-asus-z01r`（`@z01r`） | 比映像更新的核心與裝置套件，目前是 p61-r37 和 14-r75。安裝時會改寫開機分割區，請接著電源，完成後重開機。[更新內容](docs/porting/PACKAGES.zh-TW.md) | `sudo apk upgrade` |
 
 ## 硬體支援
 

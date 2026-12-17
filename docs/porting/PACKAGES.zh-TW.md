@@ -11,7 +11,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 | [`device-asus-z01r-sensors` 1-r5][sensors] | FastRPC 和核心 IIO 可載入時，動作感測仍需要 SSC 設定及樣本就緒。沿用 hexagonrpcd、libssc 和 iio-sensor-proxy，備妥原廠設定並等候樣本。另提供光學 raw 讀取工具。 |
 | [`firmware-asus-z01r` 5-r4][firmware] | 原配方依賴私人 OEM 韌體封存。改用 Linux firmware 提供通用韌體，在手機依原廠分割區產生 WLAN 校正資料，並用 mkinitfs 清單選入 Adreno 早期韌體。 |
 | [`ath10k-bdencoder` 0_git20261112-r0][encoder] | 封裝既有 Qualcomm 轉檔工具。board-2.bin 使用通用格式，但內部校正資料來自本機。 |
-| [`postmarketos-initramfs-z01r` 3.12.5.1-r5][initfs] | 較新的上游套件曾取代本地版本。具名 fork 由裝置包明確依賴，保留 Nura 流程並修正 loop 等待、UUID、清理和 ext4 擴容。 |
+| [`postmarketos-initramfs-z01r` 3.12.9.1-r0][initfs] | 14-r75 併入上游 3.12.9。較新的上游套件曾取代本地版本。具名 fork 由裝置包明確依賴，保留 Nura 流程並修正 loop 等待、UUID、清理和 ext4 擴容。 |
 | [`z01r-server-recovery` 2-r3][recovery] | 沿用 BusyBox watchdog 與 init 服務。裝置守門確認 watchdog 類型後才交給 daemon。 |
 | [`buffybox` 3.6.0-r1][buffy] | udev monitor 建立後未啟用接收。補 `udev_monitor_enable_receiving()`，讓 BuffyBoard 子套件可於重插後打開新輸入節點。 |
 | [`msm-firmware-loader` 1.9.0-r2][loader]（到 14-r49 為止） | 嘗試掛載 tmpfs 時掛載點尚未建立。沿用 Barnabás Czémán 先建立目錄的修正。14-r50 起改用已包含此修正的官方 1.10.0-r1。 |
@@ -79,13 +79,14 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 - `linux-asus-z01r` p61-r33 與 `device-asus-z01r` 14-r68（2026-12-15，`@z01r` 與預製映像 14-r68）：Venus H.264 硬體編碼修正。補丁 0055：CAPTURE buffer 至少配置成韌體回報的大小（1080p 時 GStreamer 要求 2,076,672 bytes，韌體要 2,088,960 bytes，太小時韌體回 `0x1008` 而主線驅動靜靜忽略，結果沒有任何輸出）；結束標記改用真正配置、有映射的 buffer，不再送假位址 `0xdeadb000`（韌體讀到後回 `0x1001`、SMMU 錯誤並當機）；Venus 中斷每秒超過 2 萬次時停用，避免準位觸發的中斷風暴佔滿 CPU0 拖垮儲存。`device-asus-z01r` 只是改鎖新核心。[說明](../HARDWARE.md#venus-硬體編碼器一幀都編不出來結束時讓整支手機卡死14-r68-已修正)
 - `device-asus-z01r` 14-r69（2026-12-16，`@z01r` 與預製映像 14-r69，核心同為 p61-r33）：USB 網路預設改用 NCM。`deviceinfo_usb_network_function` 為 `ncm.usb0`，`z01r-usb-gadget` 預設 `ncm`，裝置的 initramfs 模組清單由 `usb_f_ecm` 改為 `usb_f_ncm`。修正 Mac 睡過之後 USB 網路不會恢復的問題。Windows 10 沒有 NCM 驅動，需設定 `z01r_usb_network=ecm`。[說明](../HARDWARE.md#14-r69-起-usb-網路預設用-ncm)
 - `linux-asus-z01r` p61-r37 與 `device-asus-z01r` 14-r73（2026-12-18，`@z01r` 與預製映像 14-r73）：補丁 0056–0061 修正外接電源 USB-C hub 的供電互換循環，以及偵測不到 USB 拔線。`device-asus-z01r` 新增 `21-factory-ethernet-mac.conf`（有線網卡用原廠 MAC）與 `60-z01r-s16.conf`（內建音效固定 16 位元），`z01r-usb-gadget.service` 會帶起 `unudhcpd@usb0.service`，`z01r-power-key.py` 在主控台重繪後再次關閉面板。[說明](../HARDWARE.md#14-r73-修正的問題usb-c-hub拔線偵測有線網路喇叭與螢幕)
+- `device-asus-z01r` 14-r75 與 `postmarketos-initramfs-z01r` 3.12.9.1-r0（2026-12-18，`@z01r` 與預製映像 14-r75，核心同為 p61-r37）：tty1 改用 `agetty --issue-file /etc/issue` 取代 `--noissue`，再次顯示「Welcome to Nura!」，網路變動也不會重印登入提示（util-linux #4306；Redmi Note 8 Pro 移植用同樣的修法）。開機程式套件併入上游 3.12.9（預設模組清單多 `libcomposite`、`mmc_block`、`uas`，修正兩個錯字）。
 [ports]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b
 [device]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r
 [profile]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r-board-profile
 [sensors]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r-sensors
 [firmware]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/firmware-asus-z01r
 [encoder]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/ath10k-bdencoder
-[initfs]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/postmarketos-initramfs-z01r
+[initfs]: https://github.com/eyesblue/z01r-linux/tree/365f56a4869105f1ce41aacafdeacd281e69b7fe/device/testing/postmarketos-initramfs-z01r
 [recovery]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/z01r-server-recovery
 [buffy]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/buffybox
 [loader]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/msm-firmware-loader
