@@ -75,6 +75,16 @@ static const struct regulator_ops qcom_usb_vbus_reg_ops = {
 #define PMI8998_OTG_FAULTS		GENMASK(1, 0)
 #define PMI8998_500MA_SELECTOR		1
 
+/* Registers from offset 0xa0 up take one write after each unlock. */
+#define PMI8998_SEC_ACCESS		0xd0
+#define PMI8998_SEC_UNLOCK		0xa5
+#define PMI8998_OTG_ENG_CFG		0xc0
+#define PMI8998_HALT1_8_MODE		BIT(0)
+/* DC_ENG_SSUPPLY_CFG2 is in the DCIN peripheral, 0x300 above OTG. */
+#define PMI8998_SSUPPLY_CFG2		0x3c1
+#define PMI8998_OTG_SS_MASK		GENMASK(2, 0)
+#define PMI8998_OTG_SS_SLOW		0x3
+
 struct pmi8998_vbus_safety {
 	struct device *dev;
 	struct regmap *regmap;
@@ -116,6 +126,43 @@ static int pmi8998_set_otg(struct pmi8998_vbus_safety *s, bool on)
 	return ret;
 }
 
+static int pmi8998_secure_update(struct pmi8998_vbus_safety *s, u32 offset,
+				 u8 mask, u8 val)
+{
+	u32 reg = s->base + offset;
+	struct reg_sequence seq[] = {
+		{ (reg & 0xff00) | PMI8998_SEC_ACCESS, PMI8998_SEC_UNLOCK },
+		{ reg, 0 },
+	};
+	unsigned int old, now;
+	int ret;
+
+	ret = regmap_read(s->regmap, reg, &old);
+	if (ret || (old & mask) == val)
+		return ret;
+
+	/* One sequence, so no other write can use up the unlock. */
+	seq[1].def = (old & ~mask) | val;
+	ret = regmap_multi_reg_write(s->regmap, seq, ARRAY_SIZE(seq));
+	if (!ret)
+		ret = regmap_read(s->regmap, reg, &now);
+	if (!ret && (now & mask) != val)
+		ret = -EIO;
+	return ret;
+}
+
+/* Downstream halts the 1-in-8 pulse mode for as long as OTG is on. */
+static void pmi8998_halt_1_in_8(struct pmi8998_vbus_safety *s, bool halt)
+{
+	int ret = pmi8998_secure_update(s, PMI8998_OTG_ENG_CFG,
+					PMI8998_HALT1_8_MODE,
+					halt ? PMI8998_HALT1_8_MODE : 0);
+
+	if (ret)
+		dev_warn_ratelimited(s->dev, "cannot %s OTG 1-in-8 mode: %d\n",
+				     halt ? "halt" : "restart", ret);
+}
+
 static int pmi8998_stop_otg(struct pmi8998_vbus_safety *s)
 {
 	int ret = pmi8998_set_otg(s, false);
@@ -124,8 +171,10 @@ static int pmi8998_stop_otg(struct pmi8998_vbus_safety *s)
 		s->faulted = true;
 		dev_err_ratelimited(s->dev, "cannot confirm OTG shutdown: %d\n", ret);
 	}
-	if (!ret)
+	if (!ret) {
 		s->sourcing = false;
+		pmi8998_halt_1_in_8(s, false);
+	}
 	return ret;
 }
 
@@ -475,8 +524,10 @@ static int pmi8998_safe_enable(struct regulator_dev *rdev)
 		ret = regmap_read(s->regmap, s->base + OTG_CURRENT_LIMIT_CFG, &val);
 	if (!ret && (val & OTG_CURRENT_LIMIT_MASK) != s->current_selector)
 		ret = -EINVAL;
-	if (!ret)
+	if (!ret) {
+		pmi8998_halt_1_in_8(s, true);
 		ret = pmi8998_set_otg(s, true);
+	}
 	if (ret)
 		goto fault;
 	s->sourcing = true;
@@ -746,6 +797,13 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 						 OTG_CURRENT_LIMIT_MASK, s->current_selector);
 		if (ret)
 			return dev_err_probe(dev, ret, "cannot initialize safe OTG\n");
+
+		ret = pmi8998_secure_update(s, PMI8998_SSUPPLY_CFG2,
+					    PMI8998_OTG_SS_MASK,
+					    PMI8998_OTG_SS_SLOW);
+		if (ret)
+			dev_warn(dev, "cannot select slow OTG soft start: %d\n",
+				 ret);
 	}
 
 	config.dev = dev;
