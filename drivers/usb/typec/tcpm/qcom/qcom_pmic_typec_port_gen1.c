@@ -77,6 +77,8 @@
 
 /* GEN1 TYPEC_PBS_WA_BIT workaround used by the downstream SMB2 driver. */
 #define MISC_BASE_OFFSET				0x300
+#define MISC_CFG_REG					0x52
+#define  TCC_DEBOUNCE_20MS				BIT(5)
 #define TM_IO_DTEST4_SEL				0xe9
 #define PBS_CRUDE_SENSOR_ENABLE				0xa5
 /* MISC registers from 0xa0 up take one write after each unlock. */
@@ -110,6 +112,8 @@ struct gen1_typec_port {
 	bool			vbus_enabled;
 	bool			vbus_present;
 	bool			vbus_valid;
+	bool			fast_debounce;
+	unsigned int		role;	/* last commanded power role */
 	struct mutex		lock; /* serializes register RMW and VBUS state */
 };
 
@@ -146,10 +150,40 @@ static void gen1_typec_pbs_wa(struct gen1_typec_port *port, bool sink)
 		 ret);
 }
 
+/* Failure is not fatal: the port then keeps the previous debounce time. */
+static void gen1_typec_set_fast_debounce(struct gen1_typec_port *port, bool on)
+{
+	int ret;
+
+	if (port->fast_debounce == on)
+		return;
+
+	ret = regmap_update_bits(port->regmap, port->base +
+				 MISC_BASE_OFFSET + MISC_CFG_REG,
+				 TCC_DEBOUNCE_20MS,
+				 on ? TCC_DEBOUNCE_20MS : 0);
+	if (ret)
+		dev_warn(port->dev, "failed to set GEN1 tCC debounce: %d\n",
+			 ret);
+	else
+		port->fast_debounce = on;
+}
+
 static int gen1_typec_set_power_role(struct gen1_typec_port *port,
 				     unsigned int role)
 {
 	int ret;
+
+	/*
+	 * Like downstream, debounce CC for 20 ms instead of about 120 ms while
+	 * the port goes straight from source to sink or back, which happens in
+	 * a power role swap and in Try.SNK. The IRQ handler restores the
+	 * default when CC has settled in the new role.
+	 */
+	gen1_typec_set_fast_debounce(port,
+				     (port->role == DFP_EN_CMD && role == UFP_EN_CMD) ||
+				     (port->role == UFP_EN_CMD && role == DFP_EN_CMD) ||
+				     (port->role == role && port->fast_debounce));
 
 	gen1_typec_pbs_wa(port, role == UFP_EN_CMD);
 
@@ -158,6 +192,8 @@ static int gen1_typec_set_power_role(struct gen1_typec_port *port,
 				 POWER_ROLE_CMD_MASK, role);
 	if (ret)
 		dev_err(port->dev, "failed to set Type-C power role: %d\n", ret);
+	else
+		port->role = role;
 
 	return ret;
 }
@@ -528,6 +564,10 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 					    "GEN1 VBUS detection status: %#x\n",
 					    status4);
 
+		if ((status4 & CC_ATTACHED) && (status4 & TYPEC_DEBOUNCE_DONE) &&
+		    !!(status4 & UFP_DFP_MODE_STATUS) == (port->role == DFP_EN_CMD))
+			gen1_typec_set_fast_debounce(port, false);
+
 		vbus = !!(status4 & TYPEC_VBUS_STATUS);
 
 		if (!port->vbus_valid || vbus != port->vbus_present) {
@@ -590,6 +630,13 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
 	ret = regmap_write(port->regmap,
 			   port->base + TYPEC_INTRPT_ENB_REG,
 			   irq_mask);
+	if (ret)
+		return ret;
+
+	/* A previous boot stage or driver instance may have left this set. */
+	ret = regmap_update_bits(port->regmap, port->base +
+				 MISC_BASE_OFFSET + MISC_CFG_REG,
+				 TCC_DEBOUNCE_20MS, 0);
 	if (ret)
 		return ret;
 
