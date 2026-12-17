@@ -59,6 +59,10 @@
 #define TYPEC_CFG_3_REG					0x5a
 #define  EN_TRYSINK_MODE				BIT(2)
 
+/* Software selects the CC pin through VCONN_EN_ORIENTATION. */
+#define TAPER_TIMER_SEL_CFG_REG				0x64
+#define  TYPEC_SPARE_CFG				BIT(7)
+
 #define TYPEC_INTRPT_ENB_REG				0x67
 #define  VBUS_ERROR_INT_EN				BIT(5)
 #define  DEBOUNCE_DONE_INT_EN				BIT(3)
@@ -113,6 +117,7 @@ struct gen1_typec_port {
 	bool			vbus_present;
 	bool			vbus_valid;
 	bool			fast_debounce;
+	bool			cc_locked;	/* CC pin selected by software */
 	unsigned int		role;	/* last commanded power role */
 	struct mutex		lock; /* serializes register RMW and VBUS state */
 };
@@ -169,10 +174,32 @@ static void gen1_typec_set_fast_debounce(struct gen1_typec_port *port, bool on)
 		port->fast_debounce = on;
 }
 
+static int gen1_typec_unlock_cc(struct gen1_typec_port *port)
+{
+	int ret;
+
+	ret = regmap_update_bits(port->regmap,
+				 port->base + TAPER_TIMER_SEL_CFG_REG,
+				 TYPEC_SPARE_CFG, 0);
+	if (ret)
+		dev_err(port->dev, "failed to release the CC pin: %d\n", ret);
+	else
+		port->cc_locked = false;
+
+	return ret;
+}
+
 static int gen1_typec_set_power_role(struct gen1_typec_port *port,
 				     unsigned int role)
 {
 	int ret;
+
+	/* Disabled or toggling: hardware must find the CC pin again. */
+	if (role != UFP_EN_CMD && role != DFP_EN_CMD) {
+		ret = gen1_typec_unlock_cc(port);
+		if (ret)
+			return ret;
+	}
 
 	/*
 	 * Like downstream, debounce CC for 20 ms instead of about 120 ms while
@@ -442,8 +469,49 @@ out:
 static int gen1_typec_set_polarity(struct tcpc_dev *tcpc,
 				   enum typec_cc_polarity polarity)
 {
-	/* USB PHY orientation is handled outside this PMIC Type-C block. */
-	return 0;
+	struct pmic_typec *tcpm = tcpc_to_tcpm(tcpc);
+	struct gen1_typec_port *port = tcpm->pmic_typec_port;
+	unsigned int status4;
+	int ret;
+
+	/*
+	 * USB PHY orientation is handled outside this PMIC Type-C block, but
+	 * the PD PHY uses the CC pin that this block selects. In a power role
+	 * swap both ports present Rd for a while. GEN1 then reports a detach
+	 * and loses the orientation, so PS_RDY would go out on the wrong pin.
+	 * Like downstream, let software hold the pin while attached.
+	 * VCONN_EN_ORIENTATION selects the VCONN pin, the opposite one.
+	 */
+	mutex_lock(&port->lock);
+
+	ret = regmap_read(port->regmap, port->base +
+			  TYPEC_STATUS_4_REG, &status4);
+	if (ret)
+		goto out;
+
+	/* TCPM also resets the polarity after a detach. */
+	if (!(status4 & CC_ATTACHED)) {
+		ret = gen1_typec_unlock_cc(port);
+		goto out;
+	}
+
+	ret = regmap_update_bits(port->regmap,
+				 port->base + TYPEC_SW_CTRL_REG,
+				 VCONN_EN_ORIENTATION,
+				 polarity == TYPEC_POLARITY_CC2 ?
+				 0 : VCONN_EN_ORIENTATION);
+	if (ret)
+		goto out;
+
+	ret = regmap_update_bits(port->regmap,
+				 port->base + TAPER_TIMER_SEL_CFG_REG,
+				 TYPEC_SPARE_CFG, TYPEC_SPARE_CFG);
+	if (!ret)
+		port->cc_locked = true;
+
+out:
+	mutex_unlock(&port->lock);
+	return ret;
 }
 
 static int gen1_typec_set_vconn(struct tcpc_dev *tcpc, bool on)
@@ -464,7 +532,11 @@ static int gen1_typec_set_vconn(struct tcpc_dev *tcpc, bool on)
 	orientation = (status4 & CC_ORIENTATION) ?
 		      0 : VCONN_EN_ORIENTATION;
 
-	if (on) {
+	if (on && port->cc_locked) {
+		/* set_polarity() has already selected the pin. */
+		mask = VCONN_EN_VALUE;
+		val = VCONN_EN_VALUE;
+	} else if (on) {
 		mask = VCONN_EN_ORIENTATION | VCONN_EN_VALUE;
 		val = orientation | VCONN_EN_VALUE;
 	} else {
@@ -637,6 +709,10 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
 	ret = regmap_update_bits(port->regmap, port->base +
 				 MISC_BASE_OFFSET + MISC_CFG_REG,
 				 TCC_DEBOUNCE_20MS, 0);
+	if (ret)
+		return ret;
+
+	ret = gen1_typec_unlock_cc(port);
 	if (ret)
 		return ret;
 
