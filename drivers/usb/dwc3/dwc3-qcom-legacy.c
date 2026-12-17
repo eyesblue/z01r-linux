@@ -84,6 +84,7 @@ struct dwc3_qcom {
 	struct extcon_dev	*host_edev;
 	struct notifier_block	vbus_nb;
 	struct notifier_block	host_nb;
+	struct notifier_block	core_nb;
 
 	enum usb_dr_mode	mode;
 	bool			is_suspended;
@@ -203,6 +204,46 @@ static int dwc3_qcom_register_extcon(struct dwc3_qcom *qcom)
 		dwc3_qcom_vbus_notifier(&qcom->vbus_nb, false, qcom->edev);
 
 	return 0;
+}
+
+/*
+ * The VBUS override tells the controller that a USB host is present. Without
+ * extcon only the role switch knows when the cable is gone. Drop the override
+ * then, or the controller takes the silent bus for a suspended host and the
+ * gadget stays configured. Called from drd_work, with dwc->mutex held.
+ */
+static void dwc3_qcom_pre_set_role(struct dwc3 *dwc, enum usb_role role)
+{
+	struct dwc3_qcom *qcom = dev_get_drvdata(dwc->dev->parent);
+
+	if (!qcom->edev)
+		dwc3_qcom_vbus_override_enable(qcom, role != USB_ROLE_NONE);
+}
+
+static const struct dwc3_glue_ops dwc3_qcom_glue_ops = {
+	.pre_set_role	= dwc3_qcom_pre_set_role,
+};
+
+/* The core is a child device and may probe later, so wait for it. */
+static int dwc3_qcom_core_notifier(struct notifier_block *nb,
+				   unsigned long event, void *data)
+{
+	struct dwc3_qcom *qcom = container_of(nb, struct dwc3_qcom, core_nb);
+	struct device *dev = data;
+	struct dwc3 *dwc;
+
+	if (event != BUS_NOTIFY_BOUND_DRIVER || dev->parent != qcom->dev ||
+	    !of_device_is_compatible(dev->of_node, "snps,dwc3"))
+		return NOTIFY_DONE;
+
+	dwc = dev_get_drvdata(dev);
+	if (dwc) {
+		mutex_lock(&dwc->mutex);
+		dwc->glue_ops = &dwc3_qcom_glue_ops;
+		mutex_unlock(&dwc->mutex);
+	}
+
+	return NOTIFY_OK;
 }
 
 static int dwc3_qcom_interconnect_enable(struct dwc3_qcom *qcom)
@@ -792,10 +833,15 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	if (ignore_pipe_clk)
 		dwc3_qcom_select_utmi_clk(qcom);
 
+	qcom->core_nb.notifier_call = dwc3_qcom_core_notifier;
+	ret = bus_register_notifier(&platform_bus_type, &qcom->core_nb);
+	if (ret)
+		goto clk_disable;
+
 	ret = dwc3_qcom_of_register_core(pdev);
 	if (ret) {
 		dev_err(dev, "failed to register DWC3 Core, err=%d\n", ret);
-		goto clk_disable;
+		goto unregister_notifier;
 	}
 
 	ret = dwc3_qcom_interconnect_init(qcom);
@@ -829,6 +875,8 @@ interconnect_exit:
 depopulate:
 	of_platform_depopulate(&pdev->dev);
 	platform_device_put(qcom->dwc3);
+unregister_notifier:
+	bus_unregister_notifier(&platform_bus_type, &qcom->core_nb);
 clk_disable:
 	for (i = qcom->num_clocks - 1; i >= 0; i--) {
 		clk_disable_unprepare(qcom->clks[i]);
@@ -846,6 +894,7 @@ static void dwc3_qcom_remove(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	int i;
 
+	bus_unregister_notifier(&platform_bus_type, &qcom->core_nb);
 	of_platform_depopulate(&pdev->dev);
 	platform_device_put(qcom->dwc3);
 
