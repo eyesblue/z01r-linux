@@ -48,6 +48,27 @@ Until the USB port is resumed, the phone retries every time it has a packet to s
 
 When `0xa0` was introduced on 2026-11-24, the stated goal was to silence this message. In practice it also kept USB networking alive through host sleep: the p61 test was still reachable over USB SSH after about four hours. 14-r51 returned to `0x80` without weighing this; the overnight test found it.
 
+### Fixed in 14-r73: USB-C hubs, unplug detection, wired networking, speaker and screen
+
+Kernel p61-r37 (patches 0056-0061) and device package 14-r73 fix the problems below. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot.
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| With the hub plugged into the phone first and its power supply connected afterwards, USB disconnected and reconnected about every 2 seconds | During the power role swap (PR_SWAP) both ends are briefly sinks. The PMI8998 Type-C hardware treated that as a detach and forgot the plug orientation, so PS_RDY from the phone got no reply, the connection was reset and the swap started again | Patch 0060 holds the CC pin in software while attached, like the stock driver. 0056-0059 also add the stock register unlock, 500 ms discharge wait, CC debounce and slow 5 V start; those four alone do not stop the disconnects |
+| After the cable to a computer was removed, the phone still reported `configured`, `usb0` kept its carrier and `remote wakeup not configured` was logged again and again | `dwc3-qcom-legacy` kept the VBUS override. Nothing cleared it on boards that use a USB role switch, so the controller never saw the disconnect | Patch 0061 drops the override when the USB role becomes none |
+| A computer connected after a hub (or after booting with one) only got `169.254.x.x` | Restarting the USB network service did not start `unudhcpd@usb0`, which hands out the address | `z01r-usb-gadget.service` now has `Wants=unudhcpd@usb0.service` |
+| Some USB Ethernet adapters got IPv6 but no IPv4 | postmarketOS gives wired adapters a virtual MAC by default; some chips using the generic `cdc_ether` driver only accept frames sent to their factory MAC | `21-factory-ethernet-mac.conf` keeps the factory MAC on wired adapters. The router sees the real MAC |
+| The speaker was very quiet even at 100% | With 24-bit audio (`S24_LE`, chosen by PipeWire) the QDSP6 playback path is about 48 dB too quiet | A WirePlumber rule keeps the built-in sound card on 16-bit. This is a workaround; the 24-bit path in the kernel is not fixed |
+| With the screen off only the backlight was off while the panel kept running; after suspend the backlight stayed on without a picture | Stopping the on-screen keyboard switched the console, and the kernel turned the panel on again | `z01r-power-key.py` turns the panel off again when it finds it still on. Power use of the whole phone with the screen off fell from about 0.58 W to 0.32 W (unplugged, Wi-Fi on) |
+
+**Tested** on 2026-12-17 and 18 with a Mac and two externally powered hubs: all 12 recorded power swaps failed before; with the fix they succeed on the first try in about 0.7-0.9 seconds and the hub stays connected, in both plug orientations. With hub power, a 100M adapter ran at full load in both directions for 55 minutes without a disconnect (p61-r35). After physically unplugging, the UDC reports `not attached`. A night connected to a sleeping Mac (5 hours) had no disconnects, and networking was back within 3 seconds of each wake (p61-r36).
+
+**Limits:**
+
+- Powered only by the phone, the same hub disconnected once after about 45 seconds of full load in both directions and recovered by itself. The cause is not known. Connect the power supply of the hub for heavy transfers.
+- Removing the power supply of a hub interrupts the devices on it for about 1-2 seconds.
+- The headphone jack, Bluetooth audio and sourcing more than 1.5 A have not been tested. A desktop (Xorg) turns the screen off in a different way, which was not changed.
+
 ### USB networking uses NCM by default since 14-r69
 
 With ECM (14-r51 to 14-r68), USB networking did not recover after a Mac had slept (see the next section). Since 14-r69 both the initramfs and `z01r-usb-gadget` use NCM. `bmAttributes` stays at `0x80`, so the phone does not wake the computer.
