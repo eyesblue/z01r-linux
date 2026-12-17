@@ -76,6 +76,9 @@
 #define MISC_BASE_OFFSET				0x300
 #define TM_IO_DTEST4_SEL				0xe9
 #define PBS_CRUDE_SENSOR_ENABLE				0xa5
+/* MISC registers from 0xa0 up take one write after each unlock. */
+#define MISC_SEC_ACCESS					0xd0
+#define  MISC_SEC_UNLOCK				0xa5
 
 /* Interrupt numbers */
 #define PMIC_TYPEC_CHANGE_IRQ				0x0
@@ -111,11 +114,15 @@ const struct pmic_typec_port_resources gen1_port_res = {
  */
 static void gen1_typec_pbs_wa(struct gen1_typec_port *port, bool sink)
 {
-	unsigned int val = sink ? 0 : PBS_CRUDE_SENSOR_ENABLE;
+	const struct reg_sequence seq[] = {
+		{ port->base + MISC_BASE_OFFSET + MISC_SEC_ACCESS,
+		  MISC_SEC_UNLOCK },
+		{ port->base + MISC_BASE_OFFSET + TM_IO_DTEST4_SEL,
+		  sink ? 0 : PBS_CRUDE_SENSOR_ENABLE },
+	};
 	int ret;
 
-	ret = regmap_write(port->regmap, port->base +
-			   MISC_BASE_OFFSET + TM_IO_DTEST4_SEL, val);
+	ret = regmap_multi_reg_write(port->regmap, seq, ARRAY_SIZE(seq));
 	if (!ret)
 		return;
 
