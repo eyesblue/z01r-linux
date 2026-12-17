@@ -25,7 +25,10 @@ EVIOCGRAB = 0x40044590
 EVIOCSCLOCKID = 0x400445a0
 BACKLIGHT = '/sys/class/backlight/backlight/brightness'
 BACKLIGHT_POWER = Path('/sys/class/backlight/backlight/bl_power')
+FB_BLANK = Path('/sys/class/graphics/fb0/blank')
+FB_BLANK_NORMAL = 1
 FB_BLANK_POWERDOWN = 4
+REBLANK_SECONDS = 2
 HOLD_SECONDS = 4
 
 
@@ -163,6 +166,16 @@ def wake_xfce_locker(context):
             return
 
 
+def panel_on():
+    """Whether the display pipeline is active, even behind a blanked VT."""
+    for path in glob.glob('/sys/class/drm/card*-DSI-*/dpms'):
+        try:
+            return Path(path).read_text().strip() == 'On'
+        except OSError:
+            continue
+    return False
+
+
 class Display:
     """Serialize VT, backlight and keyboard transitions from all input devices."""
     def __init__(self):
@@ -175,6 +188,7 @@ class Display:
         self.current_vt = None
         self.keyboard_running = None
         self.idle_backlight_off = False
+        self.next_reblank = 0
 
     def set_keyboard(self, running, redraw=False):
         if running and redraw:
@@ -264,13 +278,17 @@ class Display:
             if off and not self.was_off:
                 self.saved = read_brightness() or self.saved
             self.set_keyboard(not off)
-            # fbcon can blank the VT while the panel's WLED stays lit.
-            # Recheck after stopping BuffyBoard, which uses the service manager.
-            if (blanked == int(self.current_vt[0][3:]) and not self.idle_backlight_off
-                    and read_brightness() > 0 and int(BACKLIGHT_POWER.read_text()) == 0
+            # Stopping BuffyBoard and resuming from suspend both redraw the
+            # console, which turns the panel and its WLED on again behind the
+            # blanked VT. Blank the framebuffer once more.
+            if (blanked == int(self.current_vt[0][3:]) and time.monotonic() >= self.next_reblank
+                    and (panel_on() or int(BACKLIGHT_POWER.read_text()) == 0)
                     and foreground_vt() == self.current_vt and self.vt(15) == blanked):
-                BACKLIGHT_POWER.write_text(str(FB_BLANK_POWERDOWN))
-                self.idle_backlight_off = True
+                self.next_reblank = time.monotonic() + REBLANK_SECONDS
+                FB_BLANK.write_text(str(FB_BLANK_NORMAL))
+                if int(BACKLIGHT_POWER.read_text()) == 0:
+                    BACKLIGHT_POWER.write_text(str(FB_BLANK_POWERDOWN))
+                    self.idle_backlight_off = True
             self.was_off = off
 
     def wake(self, activity=False):

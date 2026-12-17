@@ -3,7 +3,7 @@ maintainer="eyesblue <kinofeyesblue@gmail.com>"
 _flavor="asus-z01r"
 pkgname="linux-$_flavor"
 pkgver=7.4_rc1_git20261102_p61
-pkgrel=33
+pkgrel=37
 pkgdesc="SDM845 7.4 kernel with ASUS ZenFone 5Z support"
 arch="aarch64"
 _carch="arm64"
@@ -12,7 +12,7 @@ license="GPL-2.0-only"
 options="!check !strip !tracedeps pmb:cross-native"
 makedepends="bison clang elfutils-dev findutils flex linux-headers lld llvm openssl-dev pahole perl postmarketos-installkernel python3 zstd"
 _sourcecommit="50a83d6b0525f8bffc1bb34edb25199fc02d03db"
-_build_version="61-usb-wifi-audit-r33-venus-enc"
+_build_version="61-usb-wifi-audit-r37-otg-hub"
 _localversion="-audit-btf+"
 source="
 	linux-z01r-$_sourcecommit.tar.gz::https://codeload.github.com/kingofeyesblue/z01r-linux/tar.gz/$_sourcecommit
@@ -73,6 +73,12 @@ source="
 	0053-power-supply-qcom_smbx-set-the-input-limit-when-USB-.patch
 	0054-power-supply-qcom_smbx-add-charge-control-for-therma.patch
 	0055-media-venus-fix-encoding-with-the-SDM845-v4-firmware.patch
+	0056-usb-typec-qcom-gen1-unlock-TM_IO_DTEST4_SEL-before-w.patch
+	0057-usb-typec-qcom-gen1-let-sourced-VBUS-discharge-befor.patch
+	0058-usb-typec-qcom-gen1-shorten-the-CC-debounce-during-r.patch
+	0059-regulator-qcom-usb-vbus-set-up-the-PMI8998-OTG-boost.patch
+	0060-usb-typec-qcom-gen1-hold-the-CC-pin-in-software-whil.patch
+	0061-usb-dwc3-qcom-legacy-drop-the-VBUS-override-when-the.patch
 	"
 builddir="$srcdir/z01r-linux-$_sourcecommit"
 
@@ -164,4 +170,10 @@ d44d9cd91f3cbe0ce55f488675b13d22a956d9893c24138fc4ab12f297046a79a752f6557196970d
 87ea15cebb817624804aa4bdb4fa14a249721c88f7a203cb9a47fa89e9589ba6c06b08f8b4357f9eb1ed9f94320385bdcbca55b084b0a7a8118f2164361b22ed  0053-power-supply-qcom_smbx-set-the-input-limit-when-USB-.patch
 312a5a41094eaea5b4cdb80480642bc83f53b75e421096a75df814419c218df5af3b773bcf98d82ed76c3661542c682ea2604b27853ab5a59726789b6626eaaa  0054-power-supply-qcom_smbx-add-charge-control-for-therma.patch
 ab950df716d7af6e7ec8405c41616b72b24bb6378dade033d6f10d2f0de4fb70f49fb396808231fb290525ba1e4ec14685226dc7f01c179c2c90db6b12f47244  0055-media-venus-fix-encoding-with-the-SDM845-v4-firmware.patch
+a08ba4269630865aaf06f3c8dff346f9797a58a0c3f95f0ffd29ad1a4cf02124b30f33b2ed4c4c829205d672c772297ad24cdfa07a63466c86924dd453f3d074  0056-usb-typec-qcom-gen1-unlock-TM_IO_DTEST4_SEL-before-w.patch
+74ebfa1552d2356b2fa3def49d63fb9d906d240317f8dffdad602dd7790dc63f3fb12ff38e1471ad2252fe88706eb03efcc11ee732d62e8db455e49ad4d76d76  0057-usb-typec-qcom-gen1-let-sourced-VBUS-discharge-befor.patch
+2615418e764603eaa528bb1be231e011d8d95895f04053538f61c2e6786dfee3a1d7268e36434b85291ddcfb7e2e945f43a0cae325743089e6b2d29607f09ff2  0058-usb-typec-qcom-gen1-shorten-the-CC-debounce-during-r.patch
+341da84d9dae609226138857218729cedec3722c34443c823ee29066fd9c17a74ae932a07e4314a251b402f791f8fa6b0f6160935ffb139913f0c7dfb2ee9a18  0059-regulator-qcom-usb-vbus-set-up-the-PMI8998-OTG-boost.patch
+8ae9451333395c719b6d2393908319e362998f17e0fe5d7ebfcfcd6433958211eb25df9584ffa8948afd01de6e7442f48ec1923aabb5c97fdc187e6e71bde9b2  0060-usb-typec-qcom-gen1-hold-the-CC-pin-in-software-whil.patch
+23e4ea70c4fc9a76a0dc5690188e4cd16b7dbb4ace49b075ca5a6fda8da4c829cda9cf6c30a8ad12fd1df40dd625c2ef591c43ef6f0f2d6b64fdf315612172f2  0061-usb-dwc3-qcom-legacy-drop-the-VBUS-override-when-the.patch
 "

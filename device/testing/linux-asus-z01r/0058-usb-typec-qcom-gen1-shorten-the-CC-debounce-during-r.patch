@@ -1,0 +1,120 @@
+From 3afdbd1e8c3ab017b482280cf51f241b1aaa15c1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 04:02:03 +0000
+Subject: [PATCH 58/61] usb: typec: qcom: gen1: shorten the CC debounce during
+ role swaps
+
+The downstream driver sets TCC_DEBOUNCE_20MS while a power role swap or
+Try.SNK is running and clears it afterwards. Without it, GEN1 needs about
+120 ms to report the partner's new CC state after the role changed.
+
+Set the bit when the commanded role goes straight from source to sink or
+back, and restore the default once CC has settled in the new role, or when
+the port is disabled or starts toggling.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../tcpm/qcom/qcom_pmic_typec_port_gen1.c     | 47 +++++++++++++++++++
+ 1 file changed, 47 insertions(+)
+
+diff --git a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c
+index 7c92be0ea1f1..a27796d2f752 100644
+--- a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c
++++ b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c
+@@ -77,6 +77,8 @@
+ 
+ /* GEN1 TYPEC_PBS_WA_BIT workaround used by the downstream SMB2 driver. */
+ #define MISC_BASE_OFFSET				0x300
++#define MISC_CFG_REG					0x52
++#define  TCC_DEBOUNCE_20MS				BIT(5)
+ #define TM_IO_DTEST4_SEL				0xe9
+ #define PBS_CRUDE_SENSOR_ENABLE				0xa5
+ /* MISC registers from 0xa0 up take one write after each unlock. */
+@@ -110,6 +112,8 @@ struct gen1_typec_port {
+ 	bool			vbus_enabled;
+ 	bool			vbus_present;
+ 	bool			vbus_valid;
++	bool			fast_debounce;
++	unsigned int		role;	/* last commanded power role */
+ 	struct mutex		lock; /* serializes register RMW and VBUS state */
+ };
+ 
+@@ -146,11 +150,41 @@ static void gen1_typec_pbs_wa(struct gen1_typec_port *port, bool sink)
+ 		 ret);
+ }
+ 
++/* Failure is not fatal: the port then keeps the previous debounce time. */
++static void gen1_typec_set_fast_debounce(struct gen1_typec_port *port, bool on)
++{
++	int ret;
++
++	if (port->fast_debounce == on)
++		return;
++
++	ret = regmap_update_bits(port->regmap, port->base +
++				 MISC_BASE_OFFSET + MISC_CFG_REG,
++				 TCC_DEBOUNCE_20MS,
++				 on ? TCC_DEBOUNCE_20MS : 0);
++	if (ret)
++		dev_warn(port->dev, "failed to set GEN1 tCC debounce: %d\n",
++			 ret);
++	else
++		port->fast_debounce = on;
++}
++
+ static int gen1_typec_set_power_role(struct gen1_typec_port *port,
+ 				     unsigned int role)
+ {
+ 	int ret;
+ 
++	/*
++	 * Like downstream, debounce CC for 20 ms instead of about 120 ms while
++	 * the port goes straight from source to sink or back, which happens in
++	 * a power role swap and in Try.SNK. The IRQ handler restores the
++	 * default when CC has settled in the new role.
++	 */
++	gen1_typec_set_fast_debounce(port,
++				     (port->role == DFP_EN_CMD && role == UFP_EN_CMD) ||
++				     (port->role == UFP_EN_CMD && role == DFP_EN_CMD) ||
++				     (port->role == role && port->fast_debounce));
++
+ 	gen1_typec_pbs_wa(port, role == UFP_EN_CMD);
+ 
+ 	ret = regmap_update_bits(port->regmap,
+@@ -158,6 +192,8 @@ static int gen1_typec_set_power_role(struct gen1_typec_port *port,
+ 				 POWER_ROLE_CMD_MASK, role);
+ 	if (ret)
+ 		dev_err(port->dev, "failed to set Type-C power role: %d\n", ret);
++	else
++		port->role = role;
+ 
+ 	return ret;
+ }
+@@ -528,6 +564,10 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
+ 					    "GEN1 VBUS detection status: %#x\n",
+ 					    status4);
+ 
++		if ((status4 & CC_ATTACHED) && (status4 & TYPEC_DEBOUNCE_DONE) &&
++		    !!(status4 & UFP_DFP_MODE_STATUS) == (port->role == DFP_EN_CMD))
++			gen1_typec_set_fast_debounce(port, false);
++
+ 		vbus = !!(status4 & TYPEC_VBUS_STATUS);
+ 
+ 		if (!port->vbus_valid || vbus != port->vbus_present) {
+@@ -593,6 +633,13 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
+ 	if (ret)
+ 		return ret;
+ 
++	/* A previous boot stage or driver instance may have left this set. */
++	ret = regmap_update_bits(port->regmap, port->base +
++				 MISC_BASE_OFFSET + MISC_CFG_REG,
++				 TCC_DEBOUNCE_20MS, 0);
++	if (ret)
++		return ret;
++
+ 	/* Select software control for VCONN, initially disabled. */
+ 	ret = regmap_update_bits(port->regmap,
+ 				 port->base + TYPEC_SW_CTRL_REG,
+-- 
+2.43.0
+

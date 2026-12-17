@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=69
+pkgrel=73
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -82,6 +82,7 @@ source="
 	z01r-wifi-factory-mac
 	85-z01r-factory-mac.rules
 	20-factory-wifi-mac.conf
+	21-factory-ethernet-mac.conf
 	z01r-power-key.initd
 	z01r-power-key.service
 	z01r-power-key.py
@@ -96,6 +97,7 @@ source="
 	reboot-bootloader
 	90-z01r-volatile-journal.conf
 	z01r-persistent-log
+	60-z01r-s16.conf
 	"
 options="!archcheck !check"
 install="$pkgname-openrc.post-install $pkgname-openrc.post-upgrade"
@@ -131,6 +133,9 @@ package() {
 	install -Dm755 "$srcdir/z01r-wifi-factory-mac" "$pkgdir/usr/libexec/z01r-wifi-factory-mac"
 	install -Dm644 "$srcdir/85-z01r-factory-mac.rules" "$pkgdir/etc/udev/rules.d/85-z01r-factory-mac.rules"
 	install -Dm644 "$srcdir/20-factory-wifi-mac.conf" "$pkgdir/etc/NetworkManager/conf.d/20-factory-wifi-mac.conf"
+	install -Dm644 "$srcdir/21-factory-ethernet-mac.conf" -t "$pkgdir/etc/NetworkManager/conf.d"
+	# The QDSP6 PCM path plays S24_LE about 48 dB too quiet.
+	install -Dm644 "$srcdir/60-z01r-s16.conf" -t "$pkgdir/usr/share/wireplumber/wireplumber.conf.d"
 	install -Dm644 "$srcdir/z01r-wifi-wait.initd" "$pkgdir/usr/share/z01r-wifi-wait/z01r-wifi-wait.initd"
 	install -Dm644 "$srcdir/85-z01r-factory-mac.rules" "$pkgdir/usr/share/z01r-wifi-wait/85-z01r-factory-mac.rules"
 	install -Dm755 "$srcdir/z01r-power-key.py" "$pkgdir/usr/libexec/z01r-power-key.py"
@@ -204,7 +209,7 @@ systemd() {
 		device-asus-z01r-sensors-systemd=1-r6
 		firmware-asus-z01r=5-r4
 		firmware-asus-z01r-systemd=5-r4
-		linux-asus-z01r=7.4_rc1_git20261102_p61-r33
+		linux-asus-z01r=7.4_rc1_git20261102_p61-r37
 		msm-firmware-loader>=1.10.0-r1
 		msm-firmware-loader-systemd>=1.10.0-r1
 		postmarketos-initramfs-z01r=3.12.5.1-r5
@@ -263,7 +268,7 @@ f4fe51a00c56c30ad2b2a3234f26b4d8ca43e2283967d287e4666956cc945795f3269f6865d2c9e2
 42ed84b7c1026e91883005905c308ed882c0cfe516fb10823215d234786801262662d1f78c52b591ded9e53c24605ca42775fb132d9e17264e83b516d2aeb7f1  z01r-persistent-time
 2b0500c775c41fc55476cb3dd1879d11cc471b7e73ebfb1360145ce020a43ed3605d2b02a30ab1070cda4eafea97adeb69de1c031337e685c416da1cca2ea41e  z01r-usb-gadget.initd
 a9eb0537f7f15c22b61e660785564d1355b77f684f2beff1095b80dd0de694d66e64d857da481e4fc2971b4f84951340a1ded65a6767fdb5aa314f3d0b12213e  z01r-usb-gadget
-533d55c99c662fd394e0b263a75fce23cec2611ebac22f94bc6d3ff06902ee93c2d1ef3ccf74e0c61b334340bbb77e4ea64be897001483cf0ba4ce2adc3cf246  z01r-usb-gadget.service
+e9d8933a727263b4cc041cc780a7c56f9b6f646f6856df038c505c83fe74876a059234ed6176b7cf4c2243300f484c16ea07f3dd7245373c1835e355387faef5  z01r-usb-gadget.service
 775bb60b6c199d1c7f32ee30833d70ce41b5868eb25ed0db3ee06337d015824f68be49cf9eac253fb9a3999372a2f13a5a168390d476bd6790d08da296d6ad9d  20-z01r-getty.conf
 d7700b9683671860c7140cccd32eadde8cd382b17b1f81ca408053f1c45fc598a9f7d0574fa4b5ed3565bc262b6cbd24d4f281d88fdcd36a2642e629934b81c6  20-z01r-acm.conf
 aaffdb203a5280738aff85010424ff43a99a97eb97fae5a044459a78f0594efabceb9f840187dc1d2f7112c331eacdd2ba2091ed1cca908e791ee83dca6aa10c  90-z01r-installed-boot.conf
@@ -282,9 +287,10 @@ bd81e0f973f3ea5bd3c029fdb4d77207e7f41412e5d71e1da30b5cb9232b6ef90d9cce53abb8d125
 ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d761581a9aed3b28d086988790479a49685b971383f1ac919c5d0f  z01r-wifi-factory-mac
 537a7fcd413ee9fd98bca1d03cdbf0c8ea8b19bb48666f76c11e131ca34b21fc4606f9a0206bfe3bf6c080491c502be160d049df6728af7f58f2f24c75bb435b  85-z01r-factory-mac.rules
 4bdae6b526fd2522cd8cc6ba4645d445de244f3c9dd14cd577feaa03ec8e3958612fa4b56a2b43b0a9be7224431f01b5a9e511cf1b2ecac458be371d688640de  20-factory-wifi-mac.conf
+7fa4de25916d2dcd510ba7964c758609606ec5e5414dbb5966794951281edd77c1983d3088ea502519497beee6902b64af368e91d275e89a515010784893c332  21-factory-ethernet-mac.conf
 1ad2c2ac6643e2bde0783094689ee44abe384557ace047a4356aa25ddc7d79bdc25702bec1629ce16f6f65143d505f0da2a6ad67cb7e5655a082dd1c809fb930  z01r-power-key.initd
 4ce4260523c0e83ae663b5c86bfd71c7cdfca2192e74fe6875935708f3c776792036957f61fd9e7bae4c8230f35203710b49dc8f812741ea5c8ba280803b6bf8  z01r-power-key.service
-5973d24238497c901bfe279e4ab5d8c00ce3187f9e433b41676200117b7af5f0484e49aa7148e0b127b1514da1f159894a76eb7ec9979a0650d45477df529058  z01r-power-key.py
+0e9b6dd3a85902edb464f5271aa26b415cb0635ff20a5b8562d413965f9ff81a38da02e0a2e75dc7380153c99433b68353849970275bcafe825c8c1935d82be4  z01r-power-key.py
 50a84d36fe44af305adecd7b585e66e84bb28c5487de1d67be59b56db3131b95a42ef5bdd7b3c7520780d0a85ab99dabf939cd5183dc73cb105989a8399f3199  90-z01r-power-key.conf
 0158e159ea7fb196b2e2b1ff0bd690f549f69080164038ce318cb7b4e520779e1cd81517545e4695532b8d103804a42eaad92dcd8c58c9d39823c0044ffa40a0  90-z01r-rmtfs.conf
 44de65e3293d4a21bd60e70374ba7278c28ee2943c9138b810eef5be52c7dfdcffc3317409e7d0f5043e78bf82b89c032e38e3d45dc2a02e70c08ced8278e890  50-z01r-clock.sh
@@ -296,4 +302,5 @@ f799f334bc1e3916748dfd8dfa498d7df4cf6490538119e6e20929089657586a3e03f3b164211e00
 3a045e4d8fed987731a17c7e69cf392404c2488c7ce4eba261a550d711580b4351a5c81fe52e799867b539b41f795fc9b3d7e33e42f97b99048ee711d952bad3  reboot-bootloader
 de3a727505f2c249e4ce38a1c69d819abdd012cbca651edd176240e345ca51e42c4174a114b9a53049a399e3323fe4da23f5b9a5b75c389421a671fba53b7cdf  90-z01r-volatile-journal.conf
 1db3a09d99c03f90406aa0d4ae52c9903a7963b52b3b54218ab03b5ff5702fdfd71286965c63768413f7217815413b13af6914b4a8e2056d609b88eb57ddb13e  z01r-persistent-log
+7b9393916ef6c9ee4ce1b744395a4a698a726332794efdedabcd6b9fa7d7d1300090b40f8d6106949319bf4bbe9143209d6fa014b55258eb56e914821fcc1ccc  60-z01r-s16.conf
 "
