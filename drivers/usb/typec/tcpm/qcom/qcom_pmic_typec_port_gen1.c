@@ -8,6 +8,7 @@
  */
 
 #include <linux/interrupt.h>
+#include <linux/jiffies.h>
 #include <linux/kernel.h>
 #include <linux/mutex.h>
 #include <linux/notifier.h>
@@ -17,7 +18,9 @@
 #include <linux/regmap.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
+#include <linux/usb/pd.h>
 #include <linux/usb/tcpm.h>
+#include <linux/workqueue.h>
 
 #include "qcom_pmic_typec.h"
 #include "qcom_pmic_typec_port.h"
@@ -80,6 +83,16 @@
 #define MISC_SEC_ACCESS					0xd0
 #define  MISC_SEC_UNLOCK				0xa5
 
+/*
+ * GEN1 has no vSafe0V detection for sourced VBUS. The downstream policy
+ * engine waits 500 ms between switching the source off and sending PS_RDY in
+ * a power role swap. TCPM itself waits PD_T_CC_DEBOUNCE after VBUS is gone,
+ * so report VBUS for the rest of that time. The sum stays below
+ * tSrcSwapStdby (650 ms).
+ */
+#define SRC_OFF_TO_PS_RDY_MS				500
+#define SRC_DISCHARGE_MS	(SRC_OFF_TO_PS_RDY_MS - PD_T_CC_DEBOUNCE)
+
 /* Interrupt numbers */
 #define PMIC_TYPEC_CHANGE_IRQ				0x0
 
@@ -92,6 +105,8 @@ struct gen1_typec_port {
 
 	struct regulator	*vbus;
 	struct notifier_block	vbus_nb;
+	struct delayed_work	discharge_work;
+	unsigned long		discharge_end;	/* jiffies */
 	bool			vbus_enabled;
 	bool			vbus_present;
 	bool			vbus_valid;
@@ -147,6 +162,26 @@ static int gen1_typec_set_power_role(struct gen1_typec_port *port,
 	return ret;
 }
 
+/* Sourced VBUS is still present while enabled or discharging. */
+static bool gen1_typec_source_vbus(struct gen1_typec_port *port)
+{
+	return port->vbus_enabled ||
+	       time_before(jiffies, port->discharge_end);
+}
+
+static void gen1_typec_discharge_work(struct work_struct *work)
+{
+	struct gen1_typec_port *port =
+		container_of(to_delayed_work(work), struct gen1_typec_port,
+			     discharge_work);
+
+	/* TCPM reads get_vbus() again, so a new source enable is harmless. */
+	mutex_lock(&port->lock);
+	if (port->tcpm_port)
+		tcpm_vbus_change(port->tcpm_port);
+	mutex_unlock(&port->lock);
+}
+
 static int gen1_typec_get_vbus(struct tcpc_dev *tcpc)
 {
 	struct pmic_typec *tcpm = tcpc_to_tcpm(tcpc);
@@ -158,9 +193,10 @@ static int gen1_typec_get_vbus(struct tcpc_dev *tcpc)
 	ret = regmap_read(port->regmap, port->base +
 			  TYPEC_STATUS_4_REG, &status);
 	if (ret)
-		ret = port->vbus_enabled;
+		ret = gen1_typec_source_vbus(port);
 	else
-		ret = port->vbus_enabled || !!(status & TYPEC_VBUS_STATUS);
+		ret = gen1_typec_source_vbus(port) ||
+		      !!(status & TYPEC_VBUS_STATUS);
 	mutex_unlock(&port->lock);
 
 	return ret;
@@ -189,20 +225,30 @@ static int gen1_typec_set_vbus(struct tcpc_dev *tcpc, bool on, bool sink)
 	if (!ret) {
 		port->vbus_enabled = on;
 		changed = true;
+		if (!on)
+			port->discharge_end = jiffies +
+				msecs_to_jiffies(SRC_DISCHARGE_MS);
 	}
 
 out:
-	mutex_unlock(&port->lock);
-
 	/*
 	 * set_vbus() may run during tcpm_register_port() before port_start()
 	 * provides tcpm_port. Once registered, notify TCPM whenever the
 	 * source regulator actually changes state. get_vbus() also accounts
 	 * for vbus_enabled when GEN1 does not reflect sourced VBUS in
-	 * TYPEC_VBUS_STATUS.
+	 * TYPEC_VBUS_STATUS. After a disable, notify once VBUS has had time
+	 * to discharge. tcpm_vbus_change() only queues work, so it is safe
+	 * under the lock that port_stop() uses to clear tcpm_port.
 	 */
-	if (changed && port->tcpm_port)
-		tcpm_vbus_change(port->tcpm_port);
+	if (changed && port->tcpm_port) {
+		if (on)
+			tcpm_vbus_change(port->tcpm_port);
+		else
+			mod_delayed_work(system_percpu_wq,
+					 &port->discharge_work,
+					 msecs_to_jiffies(SRC_DISCHARGE_MS));
+	}
+	mutex_unlock(&port->lock);
 
 	return ret;
 }
@@ -576,7 +622,11 @@ static void gen1_typec_port_stop(struct pmic_typec *tcpm)
 	disable_irq(port->irq);
 	if (port->vbus)
 		regulator_unregister_notifier(port->vbus, &port->vbus_nb);
+	/* Later set_vbus() calls must not queue the work again. */
+	mutex_lock(&port->lock);
 	port->tcpm_port = NULL;
+	mutex_unlock(&port->lock);
+	cancel_delayed_work_sync(&port->discharge_work);
 }
 
 int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
@@ -619,7 +669,9 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 	port->dev = dev;
 	port->regmap = regmap;
 	port->base = base;
+	port->discharge_end = jiffies;
 	mutex_init(&port->lock);
+	INIT_DELAYED_WORK(&port->discharge_work, gen1_typec_discharge_work);
 
 	ret = devm_request_threaded_irq(dev, port->irq, NULL,
 					gen1_typec_irq,
