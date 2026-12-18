@@ -1,0 +1,10 @@
+#!/usr/sbin/nft -f
+
+# avahi announces the hostname and SSH over mDNS, but the default
+# postmarketOS ruleset drops UDP 5353 on Wi-Fi, so the phone is not found
+# by name on the LAN (USB is already fully open). Allow mDNS on wlan* only.
+table inet filter {
+	chain input {
+		iifname "wlan*" udp dport 5353 accept comment "mDNS (avahi) on wlan*"
+	}
+}
