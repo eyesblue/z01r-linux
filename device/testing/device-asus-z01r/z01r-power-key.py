@@ -347,6 +347,13 @@ class Display:
                 except OSError:
                     self.set_keyboard(self.update_vt())
                     raise
+                # Brightness 0 alone leaves the DSI panel powered. Blank the
+                # VT too, so observe() powers the panel down as on idle blank.
+                try:
+                    self.vt(14)  # TIOCL_BLANKSCREEN
+                except OSError as exc:
+                    print('power-key VT blank: ' + str(exc), file=sys.stderr, flush=True)
+                print('display: off', flush=True)
 
 
 def watch_activity(display):
