@@ -59,6 +59,15 @@ def set_brightness(value):
         f.write(str(value))
 
 
+def shutting_down():
+    try:
+        state = subprocess.run(['/usr/bin/systemctl', 'is-system-running'],
+                               capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return state == 'stopping'
+
+
 def keyboard(action):
     # Display handoff already ran at boot. Only operate on the keyboard service.
     if Path('/run/systemd/system').is_dir():
@@ -241,6 +250,14 @@ class Display:
                     self.restore_x11_policy(self.restore_dpms)
                 except (OSError, subprocess.SubprocessError) as exc:
                     print('display policy cleanup: ' + str(exc), file=sys.stderr, flush=True)
+            # systemd-backlight saves the brightness after this service stops.
+            # A power-key off (brightness 0) would be saved and come back as
+            # 1 % on the next boot, so restore the user's brightness first.
+            try:
+                if shutting_down() and read_brightness() == 0:
+                    set_brightness(self.saved or 1024)
+            except OSError as exc:
+                print('shutdown brightness restore: ' + str(exc), file=sys.stderr, flush=True)
 
     def vt(self, operation):
         with open('/dev/tty0', 'rb', buffering=0, opener=open_vt) as tty:
