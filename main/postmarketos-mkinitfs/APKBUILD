@@ -1,8 +1,8 @@
-# Nura 2.12.2 with the Z01R merged-initramfs index fix.
+# Nura 2.12.2 with the Z01R merged-initramfs index fix; triggers follow upstream d05264c4d (/usr/lib/firmware).
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=postmarketos-mkinitfs
 pkgver=2.12.2
-pkgrel=1
+pkgrel=2
 pkgdesc="Tool to generate initramfs images for postmarketOS"
 url="https://gitlab.nura.eco/nura/postmarketos-mkinitfs"
 depends="boot-deploy>=0.23.0 kmod"
@@ -15,7 +15,7 @@ arch="all"
 license="GPL-2.0-or-later"
 subpackages="$pkgname-doc"
 install="$pkgname.post-upgrade"
-triggers="$pkgname.trigger=/lib/firmware/*:/usr/lib/systemd/boot:/usr/lib/udev:/usr/libexec/pmos-tests-initramfs:/usr/share/deviceinfo:/usr/share/kernel/*:/usr/share/mkinitfs-triggers:/usr/share/mkinitfs/*:/usr/share/plymouth"
+triggers="$pkgname.trigger=/usr/libexec/pmos-tests-initramfs:/usr/lib/firmware/*:/usr/lib/systemd/boot:/usr/lib/udev:/usr/share/deviceinfo:/usr/share/kernel/*:/usr/share/mkinitfs/*:/usr/share/mkinitfs-triggers:/usr/share/plymouth"
 # Preserve the fixed upstream release archive and vendored Go dependencies.
 source="
 	postmarketos-mkinitfs-$pkgver.tar.gz

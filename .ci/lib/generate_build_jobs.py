@@ -75,11 +75,8 @@ class Device:
 
     @cached_property
     def package_dependencies(self) -> set[str]:
-        # HACK: Work around a bug in depends_recurse which prevents listing all the dependencies
-        # Bug: https://gitlab.nura.eco/nura/pmbootstrap/-/issues/2623
-        return {"postmarketos-initramfs"}
-        # return pmb.helpers.package.depends_recurse(pkgname=self.pkgname,
-        #                                            arch=self.arch)
+        return pmb.helpers.package.depends_recurse(pkgname=self.pkgname,
+                                                   arch=self.arch)
 
     @cached_property
     def dependencies(self) -> set[str]:
@@ -116,7 +113,7 @@ class Device:
 
     @classmethod
     def supported_devices(cls) -> dict[Path, Self]:
-        # NOTE: Not sure I like relying on pmboostrap just to avoid listing
+        # NOTE: Not sure I like relying on pmbootstrap just to avoid listing
         # devices ourselves, but since we need it to parse the APKBUILD, then
         # let's avoid duplicating the logic?
         supported_devices = {}
@@ -134,17 +131,6 @@ class Device:
                 except FileNotFoundError:
                     traceback.print_exc()
         return supported_devices
-
-
-class ArchTagSet(set):
-    def update(self, iterable):
-        supported_arches = Arch.supported_binary()
-        # This ignores things like !armv7, that could be a follow-up optimization
-        if "noarch" in iterable or "all" in iterable:
-            iterable = [arch for arch in supported_arches]
-        super().update(
-            [Arch(arch) for arch in iterable if Arch(arch) in supported_arches]
-        )
 
 
 if __name__ == "__main__":
@@ -173,7 +159,7 @@ if __name__ == "__main__":
     supported_devices = Device.supported_devices()
     print(f"Supported devices: {[d for d in supported_devices.values()]}")
 
-    archs = ArchTagSet()
+    archs = set()
     devices_under_test = set()
     packages_modified = set()
     # Get and print modified packages
@@ -188,21 +174,26 @@ if __name__ == "__main__":
             continue
         apkbuild = pmb.parse.apkbuild(path)
         packages_modified.add(apkbuild["pkgname"])
-        archs.update(apkbuild["arch"])
+        pkg_arches = Arch.from_arch_field(apkbuild["arch"]).intersection(Arch.supported_binary())
+        archs.update(pkg_arches)
 
         # Add all the devices found in CI that depend on the package that got
         # modified
         for device in supported_devices.values():
-            if apkbuild["pkgname"] in device.dependencies:
+            if device.arch in pkg_arches and apkbuild["pkgname"] in device.dependencies:
                 devices_under_test.add(device)
+
+        # Test all devices when the test package itself is modified
+        if apkbuild["pkgname"] == "postmarketos-test":
+            devices_under_test.update(supported_devices.values())
 
     if common.commit_message_has_string("[ci:skip-build]"):
         print("User requested skipping build, skipping build")
-        archs = ArchTagSet()
+        archs = set()
         devices_under_test = set()
     if common.all_committed_by_merge_bot():
         print("All commits in branch committed by merge bot, skipping build")
-        archs = ArchTagSet()
+        archs = set()
         devices_under_test = set()
     if common.commit_message_has_string("[ci:skip-hw-ci]"):
         print("User requested skipping HW-CI jobs, skipping them")

@@ -2,10 +2,10 @@
 # Co-Maintainer: Oliver Smith <ollieparanoid@postmarketos.org>
 maintainer="Clayton Craft <craftyguy@postmarketos.org>"
 pkgname=systemd-stage0
-pkgver=262
+pkgver=263
 _pkgver="${pkgver/_/-}"
 # pkgrel must match systemd!
-pkgrel=7
+pkgrel=0
 pkgdesc="Minimal systemd bootstrap package"
 url="https://github.com/systemd/systemd"
 # armhf: pmb#2618
@@ -58,7 +58,6 @@ build() {
 		-Dzshcompletiondir=no \
 		\
 		-Dmode=release \
-		-Dsplit-bin=true \
 		-Dlibc=musl \
 		\
 		-Dkmod-path=/bin/kmod \
@@ -156,5 +155,5 @@ package() {
 }
 
 sha512sums="
-4765e29d37c716dbe629d88bf1ed07b857d373333e64966832039c0031aa46ed7e76efd7b112eb199508adffc8afbf185b3360c9a66d100da052c407bd3f02d5  systemd-262.tar.gz
+0ae47a48b6a468049a9c457a4aaf2de0790b736bd26aa5cfb49d321d92f21d1cca93669a3a609bc6c9fa99e0f9f7bd8e498955b6552a88f85bc779b497381bd0  systemd-263.tar.gz
 "

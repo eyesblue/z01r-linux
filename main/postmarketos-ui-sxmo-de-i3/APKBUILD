@@ -4,7 +4,7 @@
 # Co-Maintainer: Aren Moynihan <aren@peacerevolution.org>
 maintainer="Willow Barraco <contact@willowbarraco.fr>"
 pkgname=postmarketos-ui-sxmo-de-i3
-pkgver=1.18.0 # Bump this so the file names in bpo are correct
+pkgver=1.19.0 # Bump this so the file names in bpo are correct
 pkgrel=1
 pkgdesc="Simple Mobile: Mobile environment based on SXMO and running on i3"
 url="http://sr.ht/~mil/Sxmo"
@@ -37,7 +37,7 @@ _pmb_recommends="
 
 	adwaita-icon-theme
 	clickclack
-	postmarketos-artwork-wallpapers
+	nura-artwork-wallpapers
 	ttyescape
 	xcalc
 	"

@@ -1,15 +1,15 @@
-# Reference: <https://postmarketos.org/vendorkernel>
+# Reference: <https://nura.eco/vendorkernel>
 # Kernel config based on: arch/arm64/configs/defconfig
-# Co-Maintainer: bluebunny <bluebunny@postmarketos.org>
+# Co-Maintainer: bluebunny <bluebunny@nura.eco>
 maintainer="Jianhua Lu <lujianhua000@gmail.com>"
 _flavor="postmarketos-qcom-sm8250"
 pkgname=linux-$_flavor
-pkgver=7.2.0_git20261010
+pkgver=7.3.0
 pkgrel=0
 pkgdesc="Mainline kernel fork for SM8250"
 arch="aarch64"
 _carch="arm64"
-url="https://gitlab.postmarketos.org/soc/qualcomm-sm8250/linux"
+url="https://gitlab.nura.eco/soc/qualcomm-sm8250/linux"
 license="GPL-2.0-only"
 options="!strip !check !tracedeps
 	pmb:cross-native
@@ -32,13 +32,17 @@ makedepends="
 	perl
 	postmarketos-installkernel
 	python3
+	rust
+	rust-bindgen
+	rust-src
+	rustfmt
 "
 
 # Source
 _tag="sm8250-$pkgver"
 _config="config-$_flavor.$arch"
 source="
-	$pkgname-$_tag.tar.gz::https://gitlab.postmarketos.org/soc/qualcomm-sm8250/linux/-/archive/$_tag/linux-$_tag.tar.gz
+	$pkgname-$_tag.tar.gz::https://gitlab.nura.eco/soc/qualcomm-sm8250/linux/-/archive/$_tag/linux-$_tag.tar.gz
 	$_config
 "
 builddir="$srcdir/linux-$_tag"
@@ -85,6 +89,6 @@ package() {
 }
 
 sha512sums="
-05df1589411d2817fecc403402f1dea2c405c5de102bf92e23089e430fc2c623702bd778fbea5b87f70ea02e9eff7f02a7de292f895d47ff40ae88dafdfbab58  linux-postmarketos-qcom-sm8250-sm8250-7.2.0_git20261010.tar.gz
-9d5edf4691c27791bfb5a632c8ebbaa10727f8adb22a89147b28b3e213f6ffb8ff1d4f0f1e5987b340a5097324c9d8d7f3c20a1e944238adfac83c8cf8b709de  config-postmarketos-qcom-sm8250.aarch64
+a8f05618a6e3dca7972c2367901771279ef323b1c4b87f74fc2f9faef5934fe68d8e86c149296cefc340cbdc9af15e34a8283d92da71e1887efb6bac4bb6010c  linux-postmarketos-qcom-sm8250-sm8250-7.3.0.tar.gz
+6d502df5605c2a670d7765f4c49b1dbddcd2b765c8eb079265d0ec977e224b94aa2647d80a85d1b9ffb57803dbea3164b7ebc7baafdfbc669bd6be6380e37f32  config-postmarketos-qcom-sm8250.aarch64
 "

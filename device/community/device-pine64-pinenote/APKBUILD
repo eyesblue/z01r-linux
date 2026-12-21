@@ -1,7 +1,7 @@
 maintainer="Antoine Martin (ayakael) <dev@ayakael.net>"
 pkgname=device-pine64-pinenote
 pkgdesc="Pine64 PineNote"
-pkgver=18
+pkgver=19
 pkgrel=0
 _commit="42cf0c3dc26d6e0b2a32ef5a00e7ca4ae77034c7"
 _swayconfver="v1.1.0"
@@ -34,6 +34,7 @@ source="
 	sway-sane-scale.patch
 	sway-nwg-menu-fix-css-path.patch
 	sway-launch-lisgd-use-lib.patch
+	sway-udev-rules-tag-uaccess-touchscreen-input.patch
 	cyttsp5-update-config-use-python3-directly.patch
 
 	deviceinfo
@@ -280,6 +281,7 @@ f06c59190f2981a612444c7cb2249769aa49654ca61f8df6001893cb0fcc46e575bb185bc5a75d51
 405b2456ba16e34799b16fd632066d7813d393e263fbea7e64457ed3c6249cda69d8ebf9e6dae7f151eb1bf6036982a50c327410fceafbc8414182d2305c5a07  sway-sane-scale.patch
 5db7f2b47a46d415ac28a6822f4033f7878bf0a05b1e1b83a944a035be9fff51aeeed2fe2c36c9e74e57283734fee860ee38ef13f9ba06984cf49eb01c85adcc  sway-nwg-menu-fix-css-path.patch
 640f51a9bef6c13a226d1c6eb8e59e714b7003f8b1967279909ab50cca7f954d51bbe47efc38503019a90e37d3fa1f9800463153da280ca736deba98e8da4ece  sway-launch-lisgd-use-lib.patch
+209b75037888c09311e996ae25b176baa9d8e5484ca1e37cb1c9bd40c89e802907d4b37ca12137733473d49c5e2e039a2121f2555bb937baa2e25f877db09422  sway-udev-rules-tag-uaccess-touchscreen-input.patch
 563c51d59b31fb36ae823ab3321727e6fa4d17d25c184a753e7b4af0407824bac3523997313de093a7a38379cbcdfb662c3371a9da398e9461905a9fe3909e90  cyttsp5-update-config-use-python3-directly.patch
 cd6d7bfa3881e299c911d17db676f974f00e4e63e37101da5e0bfae90458305d0638637444f2f4df42121316efd883e4a062d1e12f4c549d9d86200fd39ac85d  deviceinfo
 ffac62b7e8ff4004f523564b37f64238493655cc5d5f5560aec8b4c0e166e154bfeff303c7fec97062d5cea7b7b7874ad95235688dc6de7ed2c0c4ae153fd59a  kernel-cmdline.conf

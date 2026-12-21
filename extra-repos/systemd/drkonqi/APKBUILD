@@ -1,6 +1,6 @@
 maintainer="team/kde <bribbers@disroot.org>"
 pkgname=drkonqi
-pkgver=6.8.1
+pkgver=6.8.4
 pkgrel=0
 pkgdesc="The KDE crash handler"
 # armhf blocked by qt6-qtdeclarative -> ki18n
@@ -72,5 +72,5 @@ package() {
 }
 
 sha512sums="
-968c2345c1cdcc297a734f32988f498791d27a94924f6eb064289982800009d29897a97577f6c5c0cecf50530cb657376366c9ca1e9dc0a792a9138be1d052ec  drkonqi-6.8.1.tar.xz
+668bdd8f00eae29e53df4f1130ead0bcfcaf4e879b13a401c56aace58a66d5d92d17f967ef2a009a6a58ece6b2b1288ac4fbde5fe8d211d7439c063728392200  drkonqi-6.8.4.tar.xz
 "

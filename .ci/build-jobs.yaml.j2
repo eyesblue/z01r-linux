@@ -1,4 +1,5 @@
-image: alpine:3.24
+# Other registries don't have loongarch64 images!
+image: registry.alpinelinux.org/img/alpine:3.24
 stages:
   - build
   - hardware tests
@@ -19,7 +20,7 @@ workflow:
 
 .build:
   # Create jobs, but do not run them unless this is
-  # overriden in jobs that extend it
+  # overridden in jobs that extend it
   stage: build
   interruptible: true
   before_script:

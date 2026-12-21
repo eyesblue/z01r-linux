@@ -1,18 +1,20 @@
 maintainer="Antoine Martin (ayakael) <dev@ayakael.net>"
 pkgname=linux-postmarketos-rockchip
-pkgver=7.2.9
+pkgver=7.3.8
 _kernver=${pkgver%.*}
-pkgrel=0
+pkgrel=1
 pkgdesc="Mainline kernel for rockchip devices"
 arch="aarch64"
 _carch="arm64"
 _flavor="${pkgname#linux-}"
+_defconfig="defconfig"
 url="https://kernel.org"
 license="GPL-2.0-only"
 options="!strip !check !tracedeps
 	pmb:cross-native
 	pmb:kconfigcheck-community
-	pmb:kconfigcheck-nftables
+	pmb:kconfigcheck-rust
+	pmb:kconfigcheck-uefi
 "
 makedepends="
 	bash
@@ -23,6 +25,7 @@ makedepends="
 	elfutils-dev
 	findutils
 	flex
+	gzip
 	kmod
 	linux-headers
 	lld
@@ -40,8 +43,15 @@ makedepends="
 	zstd
 "
 # to allow A/B comparison testing
-replaces="linux-pine64-pinenote"
-provides="linux-pine64-pinenote=$pkgver-r$pkgrel"
+
+replaces="
+	linux-pine64-pinenote
+	linux-clockworkpi-uconsole-radxa-cm5
+	"
+provides="
+	linux-pine64-pinenote=$pkgver-r$pkgrel
+	linux-clockworkpi-uconsole-radxa-cm5=$pkgver-r$pkgrel
+	"
 
 # Source
 _config="config-$_flavor.$arch"
@@ -53,7 +63,7 @@ source="
 	$source
 	https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/linux-$_kernver.tar.xz
 	rk3566-pinenote-support.patch
-	rk3566-pinenote-ultra-suspend.patch
+	rk3588-uconsole-support.patch
 	$_config
 "
 builddir="$srcdir"/linux-$_kernver
@@ -93,16 +103,16 @@ package() {
 		INSTALL_MOD_PATH="$pkgdir"/usr \
 		INSTALL_MOD_STRIP=1 \
 		INSTALL_DTBS_PATH="$pkgdir"/boot/dtbs
-	rm -f "$pkgdir"/lib/modules/*/build "$pkgdir"/lib/modules/*/source
+	rm "$pkgdir"/usr/lib/modules/*/build
 
 	install -D "$builddir"/include/config/kernel.release \
 		"$pkgdir"/usr/share/kernel/$_flavor/kernel.release
 }
 
 sha512sums="
-7f53f7fb4d7208dabaf257a1f031d188de262897c5a136d332b8fb53903122ad2a599531a679ee365bedac7bbc06f341fa3a4410da9245e8d529ce70fb827d85  linux-postmarketos-rockchip-7.2.9.patch.xz
-47e63679363261a864d271277340a6f2d45f544e1a056be4159df081f4f6537d0efa865c4af26611ab33a3079ee65db88ec2f6bc0e5fff43e0c043cde0cd91e1  linux-7.2.tar.xz
-2f72573bdcb9ab664845487463605a2b503e9640d38878bd663c829c66cfd13c6bf73c0bd200c5530e5e87e4887e47af93a413dd8cc2eb643613bed028aeef07  rk3566-pinenote-support.patch
-bcb43e41178eceb20713720644afca63715d6a17a5c3fbd2b6cec43be173d2327e004f569deb953a2bd5a0566e1773a79ad5ad7ce5f30f3942d1e0978693cee8  rk3566-pinenote-ultra-suspend.patch
-7abd4c96ce5a0a6887fb41f2177cca2d929af0fb4f75efbce52f92cd19bc47e896d323074dab4914d940b76b51f2a0948e4da2b1018d473ad67e40e02ecae57d  config-postmarketos-rockchip.aarch64
+c0f77e62fbc83d6e68231b20d13c5a75eecb0f951107a96e0787ef7dc676843c0e8f2f3e7b580be1d5569ce0a9e3a36c5c5dcdf5435dd39bd88719222e5834a3  linux-postmarketos-rockchip-7.3.8.patch.xz
+14b99ea7cc2adc0798a183ac5f3e184587f2496c3b2d1d53b625574389891c69e8be375b5d03875fe859b09ac9314aa15da604087274ba815671135bd6a0e590  linux-7.3.tar.xz
+9c0c4794b6b0e55f170e73d83575e3f174c88b7c494b8ff083371b54bc6b0a05afc3c77c0d215ffcdf1b3e8a5acd026a93e57f0035cf026ee2b915341510a0fa  rk3566-pinenote-support.patch
+b1ad7471b5801fd315996dc406bf89ec841e3e6b13c8a067f900d9740ca107c5df76795edf8e4aae1597ee2703674ba469d53a804ba61be083c135e6af161fc7  rk3588-uconsole-support.patch
+2297f0c1a15a5ec3d6c397411776ccef47c23b8c2b4d98987b5b8908f3eb5aa343a44f649be03dbed6955fe1c0c77d60e2bc37d7e88667037d82196cfa6328c3  config-postmarketos-rockchip.aarch64
 "

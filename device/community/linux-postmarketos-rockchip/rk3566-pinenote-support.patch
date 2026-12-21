@@ -5868,7 +5868,7 @@ new file mode 100644
 index 000000000000..8ed386002399
 --- /dev/null
 +++ b/drivers/gpu/drm/rockchip/rockchip_ebc.c
-@@ -0,0 +1,2527 @@
+@@ -0,0 +1,2528 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Copyright (C) 2021-2022 Samuel Holland <samuel@sholland.org>
@@ -8396,6 +8396,7 @@ index 000000000000..8ed386002399
 +MODULE_AUTHOR("Samuel Holland <samuel@sholland.org>, Maximilian Weigand, hrdl <git@hrdl.eu>");
 +MODULE_DESCRIPTION("Rockchip EBC driver");
 +MODULE_LICENSE("GPL v2");
++MODULE_IMPORT_NS("IIO_CONSUMER");
 diff --git a/drivers/gpu/drm/rockchip/rockchip_ebc.h b/drivers/gpu/drm/rockchip/rockchip_ebc.h
 new file mode 100644
 index 000000000000..9d3ba1363197
@@ -14399,4 +14400,36 @@ index a417a7f8bbc1..5159f60e6f87 100755
  endef
 -- 
 2.56.0
+
+diff --git a/drivers/gpu/drm/rockchip/rockchip_ebc.h.orig b/drivers/gpu/drm/rockchip/rockchip_ebc.h
+index 785c7eb..3551fce 100644
+--- a/drivers/gpu/drm/rockchip/rockchip_ebc.h.orig
++++ b/drivers/gpu/drm/rockchip/rockchip_ebc.h
+@@ -30,6 +30,26 @@
+ 
+ #define EBC_NUM_SUPPLIES		3
+ 
++ /*
++  * In the kernel, u64/s64 are [un]signed long long, not [un]signed long.
++  * So by redefining these macros to the former, we can force gcc-stdint.h
++  * to define uint64_t / in64_t in a compatible manner.
++  */
++
++#ifdef __INT64_TYPE__
++#undef __INT64_TYPE__
++#define __INT64_TYPE__		long long
++#endif
++
++#ifdef __UINT64_TYPE__
++#undef __UINT64_TYPE__
++#define __UINT64_TYPE__		unsigned long long
++#endif
++
++#ifdef CONFIG_CC_IS_CLANG
++#pragma clang diagnostic ignored "-Wincompatible-pointer-types"
++#endif
++
+ /*
+  * @lower_temp: Lower temperature limit for this waveform
+  * @upper_temp: Upper temperature limit for this waveform
 
