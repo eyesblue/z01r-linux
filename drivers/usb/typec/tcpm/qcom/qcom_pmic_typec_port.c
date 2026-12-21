@@ -159,6 +159,31 @@
 #define PMIC_TYPEC_LEGACY_CABLE_IRQ			0x6
 #define PMIC_TYPEC_TRY_SNK_SRC_IRQ			0x7
 
+struct pmic_typec_port_irq_data {
+	int				virq;
+	int				irq;
+	struct pmic_typec_port		*pmic_typec_port;
+};
+
+struct pmic_typec_port {
+	struct device			*dev;
+	struct tcpm_port		*tcpm_port;
+	struct regmap			*regmap;
+	u32				base;
+	unsigned int			nr_irqs;
+	struct pmic_typec_port_irq_data	*irq_data;
+
+	struct regulator		*vdd_vbus;
+	bool				vbus_enabled;
+	struct mutex			vbus_lock;		/* VBUS state serialization */
+
+	int				cc;
+	bool				debouncing_cc;
+	struct delayed_work		cc_debounce_dwork;
+
+	spinlock_t			lock;	/* Register atomicity */
+};
+
 static const char * const typec_cc_status_name[] = {
 	[TYPEC_CC_OPEN]		= "Open",
 	[TYPEC_CC_RA]		= "Ra",
@@ -615,6 +640,7 @@ static int qcom_pmic_typec_port_start(struct pmic_typec *tcpm,
 				      struct tcpm_port *tcpm_port)
 {
 	struct pmic_typec_port *pmic_typec_port = tcpm->pmic_typec_port;
+	int i;
 	int mask;
 	int ret;
 
@@ -654,7 +680,7 @@ static int qcom_pmic_typec_port_start(struct pmic_typec *tcpm,
 
 	pmic_typec_port->tcpm_port = tcpm_port;
 
-	for (int i = 0; i < pmic_typec_port->nr_irqs; i++)
+	for (i = 0; i < pmic_typec_port->nr_irqs; i++)
 		enable_irq(pmic_typec_port->irq_data[i].irq);
 
 done:
@@ -667,8 +693,9 @@ done:
 static void qcom_pmic_typec_port_stop(struct pmic_typec *tcpm)
 {
 	struct pmic_typec_port *pmic_typec_port = tcpm->pmic_typec_port;
+	int i;
 
-	for (int i = 0; i < pmic_typec_port->nr_irqs; i++)
+	for (i = 0; i < pmic_typec_port->nr_irqs; i++)
 		disable_irq(pmic_typec_port->irq_data[i].irq);
 
 	disable_delayed_work_sync(&pmic_typec_port->cc_debounce_dwork);
@@ -684,16 +711,17 @@ int qcom_pmic_typec_port_probe(struct platform_device *pdev,
 	struct pmic_typec_port_irq_data *irq_data;
 	struct pmic_typec_port *pmic_typec_port;
 	struct fwnode_handle *connector;
-	int ret, irq;
+	int i, ret, irq;
 
-	pmic_typec_port = devm_kzalloc_obj(dev, *pmic_typec_port);
+	pmic_typec_port = devm_kzalloc(dev, sizeof(*pmic_typec_port), GFP_KERNEL);
 	if (!pmic_typec_port)
 		return -ENOMEM;
 
 	if (!res->nr_irqs || res->nr_irqs > PMIC_TYPEC_MAX_IRQS)
 		return -EINVAL;
 
-	irq_data = devm_kzalloc_objs(dev, *irq_data, res->nr_irqs);
+	irq_data = devm_kcalloc(dev, res->nr_irqs, sizeof(*irq_data),
+				GFP_KERNEL);
 	if (!irq_data)
 		return -ENOMEM;
 
@@ -725,7 +753,7 @@ int qcom_pmic_typec_port_probe(struct platform_device *pdev,
 	if (irq < 0)
 		return irq;
 
-	for (int i = 0; i < res->nr_irqs; i++, irq_data++) {
+	for (i = 0; i < res->nr_irqs; i++, irq_data++) {
 		irq = platform_get_irq_byname(pdev,
 					      res->irq_params[i].irq_name);
 		if (irq < 0)
