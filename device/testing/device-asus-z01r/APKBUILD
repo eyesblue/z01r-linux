@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=77
+pkgrel=78
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -215,7 +215,7 @@ systemd() {
 		msm-firmware-loader>=1.10.0-r1
 		msm-firmware-loader-systemd>=1.10.0-r1
 		postmarketos-initramfs-z01r=3.12.9.1-r0
-		postmarketos-mkinitfs=2.12.2-r1
+		postmarketos-mkinitfs=2.12.2-r2
 		postmarketos-ui-buffyboard-systemd>=4-r0
 		buffyboard=3.6.0-r1
 		qbootctl>=0.2.2-r1
