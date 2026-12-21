@@ -2179,21 +2179,6 @@ static int smb_probe(struct platform_device *pdev)
 	if (rc < 0)
 		return rc;
 
-	/* Optional: not every device tree lists it */
-	irq = platform_get_irq_byname_optional(pdev, "chg-state-change");
-	if (irq > 0) {
-		rc = devm_request_threaded_irq(chip->dev, irq, NULL,
-					       smb_handle_chg_state_change,
-					       IRQF_ONESHOT, "chg-state-change",
-					       chip);
-		if (rc < 0)
-			return dev_err_probe(chip->dev, rc,
-					     "Couldn't request irq chg-state-change\n");
-	} else if (irq != -ENXIO) {
-		return dev_err_probe(chip->dev, irq,
-				     "Couldn't get irq chg-state-change\n");
-	}
-
 	/* Optional, only boards with a DCIN supply describe it */
 	if (platform_get_irq_byname_optional(pdev, "dcin-plugin") > 0) {
 		rc = smb_init_irq(chip, &irq, "dcin-plugin",

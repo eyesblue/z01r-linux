@@ -665,10 +665,6 @@ static const struct qcom_usb_vbus_reg_data pm8150b_data = {
 	.ops = &qcom_usb_vbus_reg_ops,
 };
 
-static const unsigned int pmi8998_curr_table[] = {
-	250000, 500000, 750000, 1000000, 1250000, 1500000, 1750000, 2000000,
-};
-
 static const struct qcom_usb_vbus_reg_data pmi8998_data = {
 	.cmd_otg = CMD_OTG,
 	.otg_cfg = OTG_CFG,
