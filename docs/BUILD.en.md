@@ -44,7 +44,7 @@ pmb build --lax firmware-asus-z01r z01r-server-recovery buffyboard postmarketos-
 Pin the Z01R packages, then set Console as the default target with a 12×24 font.
 
 ```sh
-extra='device-asus-z01r=14-r75,device-asus-z01r-board-profile=1-r5,linux-asus-z01r=7.4_rc1_git20261102_p61-r37,msm-firmware-loader=1.10.0-r1,postmarketos-mkinitfs=2.12.2-r1'
+extra='device-asus-z01r=14-r78,device-asus-z01r-board-profile=1-r5,linux-asus-z01r=7.4.0-r1,msm-firmware-loader=1.10.0-r1,postmarketos-mkinitfs=2.12.2-r2'
 pmb install --no-image --add "$extra"
 pmb chroot --rootfs -- systemctl --root=/ set-default multi-user.target
 pmb chroot --rootfs -- sh -c 'printf "%s\n" FONT=ter-v24n > /etc/vconsole.conf'

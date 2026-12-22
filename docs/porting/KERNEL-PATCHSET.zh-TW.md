@@ -1,6 +1,18 @@
-# p61-r5 核心補丁清單
+# 核心補丁清單
 
 [English](KERNEL-PATCHSET.md) · [顯示與 USB](KERNEL-DISPLAY-USB.zh-TW.md) · [I/O 與通訊](KERNEL-IO.zh-TW.md)
+
+## 7.4.0-r1（14-r78）起：Linux 7.4 與整合後的提交
+
+從 `linux-asus-z01r` 7.4.0-r1 起，核心由 [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) 分支的 `6640e656a651` 編譯：以 [codeberg.org/sdm845/linux](https://codeberg.org/sdm845/linux) 的 sdm845-linus 分支 `8c637b1bbebd`（Linux v7.4，2026-12-20 發布）為基底，加上 154 個 Z01R 提交。原本套在 7.4-rc1 快照上的補丁 0001–0061 都已改成這些提交，所以[配方](https://github.com/eyesblue/z01r-linux/tree/beca5893726a4d65f4d2458ebe92edef99749e24/device/testing/linux-asus-z01r)只下載一個 GitHub codeload 封存檔，不再套補丁檔。與 p61-r37 的樹做 `git range-diff`，141 個提交完全相同，其餘的差異只在上游已經包含的部分。
+
+- **捨棄**：0047（tas255x 的 `DEBUG` 範圍；sdm845-linus 沒有 tas255x 驅動，Z01R 也不使用）、SlimBus DMA 洩漏修正（上游 `177918ccb90a` 已修）、glink v2（上游已是 v3）。
+- **保留舊驅動而不用上游新版**：sdm845-linus 為同一個 `qcom,pmi8998-fg` compatible 新增 `qcom_fg_gen3.c`，把 GEN1 Type-C 埠驅動改名為 `qcom_pmic_typec_port_pmi8998.c`，PMI8998 haptics 也換成 DT 屬性不同的驅動。Z01R 繼續使用驗證過的 `pmi8998_fg.c`、GEN1 埠驅動（含 0046 與 0056–0060 的 PD 2.0、CC 腳位鎖定與電源角色交換修正）和 haptics 驅動（0041／0042）；`CONFIG_BATTERY_QCOM_FG_GEN3` 關閉。
+- **設定**：以 p61-r37 的設定跑 olddefconfig，另開啟 `CONFIG_NFT_REDIR=m`（pmaports kconfigcheck 的 nftables 類別要求）。
+
+下表是先前的補丁系列；除了上面列為捨棄的項目，每一項都已包含在 7.4 分支中。
+
+## p61-r5 到 p61-r37：套在 7.4-rc1 快照上的補丁
 
 公開 14-r27 的 `linux-asus-z01r` 配方固定 GitHub 來源快照 `50a83d6b0525f8bffc1bb34edb25199fc02d03db`，由 `kingofeyesblue/z01r-linux` 的 codeload 下載並依 APKBUILD SHA-512 核對，再按順序套下列 26 份補丁。`SOURCE.json` 也保留早期本地歸檔的 `8061504e4e0e` 與當時的 patch 後提交 `a2aa00a384b9`。另有供直接編譯的已整合標籤 `z01r-v0.1.0-test2`，使用該樹時不應再重套。份數包含整批差異（0011）及撤回（0008）；因此不是 26 個互不相干的功能。[APKBUILD](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/APKBUILD) · [來源清單](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/SOURCE.json) · [已整合核心](https://github.com/eyesblue/z01r-linux/tree/z01r-v0.1.0-test2)
 

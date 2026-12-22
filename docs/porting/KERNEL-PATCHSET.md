@@ -1,6 +1,18 @@
-# p61-r5 kernel patch inventory
+# Kernel patch inventory
 
 [繁體中文](KERNEL-PATCHSET.zh-TW.md) · [Display and USB](KERNEL-DISPLAY-USB.md) · [I/O and communications](KERNEL-IO.md)
+
+## Since 7.4.0-r1 (14-r78): Linux 7.4 with integrated commits
+
+From `linux-asus-z01r` 7.4.0-r1 the kernel is built from branch [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) at `6640e656a651`: the sdm845-linus branch of [codeberg.org/sdm845/linux](https://codeberg.org/sdm845/linux) at `8c637b1bbebd` (Linux v7.4, released 2026-12-20) plus 154 Z01R commits. The changes that were patches 0001-0061 on top of the 7.4-rc1 snapshot are now those commits, so the [recipe](https://github.com/eyesblue/z01r-linux/tree/beca5893726a4d65f4d2458ebe92edef99749e24/device/testing/linux-asus-z01r) fetches one GitHub codeload archive and applies no patch files. `git range-diff` against the p61-r37 tree shows 141 commits identical; the rest differ only where upstream already has the change.
+
+- **Dropped**: 0047 (tas255x `DEBUG` scope; sdm845-linus does not carry the tas255x driver and the Z01R does not use it), the SlimBus DMA leak fix (upstream `177918ccb90a` fixes it) and glink v2 (upstream carries v3).
+- **Kept instead of the new upstream drivers**: sdm845-linus adds `qcom_fg_gen3.c` for the same `qcom,pmi8998-fg` compatible, renames the GEN1 Type-C port driver to `qcom_pmic_typec_port_pmi8998.c`, and has a different PMI8998 haptics driver with other DT properties. The Z01R keeps its validated `pmi8998_fg.c`, GEN1 port driver (with the PD 2.0, CC pin lock and power role swap fixes from 0046 and 0056-0060) and haptics driver (0041/0042); `CONFIG_BATTERY_QCOM_FG_GEN3` is off.
+- **Config**: olddefconfig from p61-r37, plus `CONFIG_NFT_REDIR=m` for the pmaports kconfigcheck nftables category.
+
+The table below documents the earlier patch series; each entry is still present in the 7.4 branch unless listed as dropped above.
+
+## p61-r5 to p61-r37: patches on the 7.4-rc1 snapshot
 
 The public 14-r27 `linux-asus-z01r` recipe fetches GitHub source snapshot `50a83d6b0525f8bffc1bb34edb25199fc02d03db` through `kingofeyesblue/z01r-linux` codeload, checks the APKBUILD SHA-512 and applies the 26 files below in order. `SOURCE.json` also records the historical local archive base `8061504e4e0e` and its patched commit `a2aa00a384b9`. The integrated `z01r-v0.1.0-test2` tag is a separate direct-build entry point and already contains the integrated code. The count includes a combined patch (0011) and a revert (0008). [APKBUILD](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/APKBUILD) · [Source manifest](https://github.com/eyesblue/z01r-linux/blob/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r/SOURCE.json) · [Integrated kernel](https://github.com/eyesblue/z01r-linux/tree/z01r-v0.1.0-test2)
 

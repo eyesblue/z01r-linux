@@ -16,7 +16,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 | [`buffybox` 3.6.0-r1][buffy] | udev monitor 建立後未啟用接收。補 `udev_monitor_enable_receiving()`，讓 BuffyBoard 子套件可於重插後打開新輸入節點。 |
 | [`msm-firmware-loader` 1.9.0-r2][loader]（到 14-r49 為止） | 嘗試掛載 tmpfs 時掛載點尚未建立。沿用 Barnabás Czémán 先建立目錄的修正。14-r50 起改用已包含此修正的官方 1.10.0-r1。 |
 | [`postmarketos-mkinitfs` 2.12.2-r1][mkinitfs] | 合併 Z01R initramfs 時，整個 rootfs 的模組索引會指向未封裝的模組。檢查依賴，透過 `depmod` 為實際封裝集合產生索引；保留 Nura generator、APK triggers 與 boot-deploy。 |
-| [`linux-asus-z01r` 7.4_rc1_git20261102_p61-r5][kernel] | 提供核心、DTB、模組和 BTF。26 份補丁各自列於[核心補丁清單](KERNEL-PATCHSET.zh-TW.md)。 |
+| [`linux-asus-z01r` 7.4.0-r1][kernel] | 提供核心、DTB、模組和 BTF。由 [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) 分支編譯（Linux 7.4 加上以提交形式整合的所有 Z01R 修改），不再附帶補丁檔。[核心補丁清單](KERNEL-PATCHSET.zh-TW.md) |
 | [`firefox-v4l2-z01r` 9.1-r0](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports/device/testing/firefox-v4l2-z01r)（選用） | Firefox 在 Venus 上會退回軟體解碼。加入私有的 FFmpeg 補丁版、替換用函式庫和啟動器。[說明](#firefox-硬體解碼) |
 
 ## Firefox 硬體解碼
@@ -80,6 +80,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 - `device-asus-z01r` 14-r69（2026-12-16，`@z01r` 與預製映像 14-r69，核心同為 p61-r33）：USB 網路預設改用 NCM。`deviceinfo_usb_network_function` 為 `ncm.usb0`，`z01r-usb-gadget` 預設 `ncm`，裝置的 initramfs 模組清單由 `usb_f_ecm` 改為 `usb_f_ncm`。修正 Mac 睡過之後 USB 網路不會恢復的問題。Windows 10 沒有 NCM 驅動，需設定 `z01r_usb_network=ecm`。[說明](../HARDWARE.md#14-r69-起-usb-網路預設用-ncm)
 - `linux-asus-z01r` p61-r37 與 `device-asus-z01r` 14-r73（2026-12-18，`@z01r` 與預製映像 14-r73）：補丁 0056–0061 修正外接電源 USB-C hub 的供電互換循環，以及偵測不到 USB 拔線。`device-asus-z01r` 新增 `21-factory-ethernet-mac.conf`（有線網卡用原廠 MAC）與 `60-z01r-s16.conf`（內建音效固定 16 位元），`z01r-usb-gadget.service` 會帶起 `unudhcpd@usb0.service`，`z01r-power-key.py` 在主控台重繪後再次關閉面板。[說明](../HARDWARE.md#14-r73-修正的問題usb-c-hub拔線偵測有線網路喇叭與螢幕)
 - `device-asus-z01r` 14-r75 與 `postmarketos-initramfs-z01r` 3.12.9.1-r0（2026-12-18，`@z01r` 與預製映像 14-r75，核心同為 p61-r37）：tty1 改用 `agetty --issue-file /etc/issue` 取代 `--noissue`，再次顯示「Welcome to Nura!」，網路變動也不會重印登入提示（util-linux #4306；Redmi Note 8 Pro 移植用同樣的修法）。開機程式套件併入上游 3.12.9（預設模組清單多 `libcomposite`、`mmc_block`、`uas`，修正兩個錯字）。
+- `linux-asus-z01r` 7.4.0-r1、`device-asus-z01r` 14-r77／14-r78 與 `postmarketos-mkinitfs` 2.12.2-r2（2026-12-22，`@z01r`；預製映像 14-r78）：配方併入官方 pmaports main（`e54224c09`）；mkinitfs 保留 Z01R 的模組索引修正，並在 `/usr/lib/firmware` 變動時觸發；`msm-firmware-loader` 改用上游配方。核心改用 Linux 7.4 正式版（sdm845-linus），所有 Z01R 修改以提交形式放在 `z01r/linux-7.4`，並開啟 `CONFIG_NFT_REDIR=m`。裝置套件讓 Wi-Fi 防火牆放行 mDNS（`/etc/nftables.d/50-z01r-mdns.nft`）、按電源鍵關螢幕時面板斷電並在關機前還原亮度、USB ACM getty 設定 `TERM=vt220`，並鎖定新核心。14-r75 以前的映像把 `msm-firmware-loader` 標成 `@z01r`，會擋住這次升級，解法見[從 14-r75 或更早版本升級](../INSTALL.md#從-14-r75-或更早版本升級)。
 [ports]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b
 [device]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r
 [profile]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r-board-profile
@@ -91,7 +92,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 [buffy]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/buffybox
 [loader]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/msm-firmware-loader
 [mkinitfs]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/postmarketos-mkinitfs
-[kernel]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/linux-asus-z01r
+[kernel]: https://github.com/eyesblue/z01r-linux/tree/beca5893726a4d65f4d2458ebe92edef99749e24/device/testing/linux-asus-z01r
 [qcom]: https://gitlab.nura.eco/nura/pmaports/-/raw/de1349cd985fbf47d7fc293ea0f2017a5ec78494/device/community/soc-qcom/APKBUILD
 [ucm]: https://gitlab.com/sdm845-mainline/alsa-ucm-conf/-/tree/1b8d290e5aa2ca16b7f2fa8d74910ad19ef88b3a
 [qbootctl]: https://github.com/linux-msm/qbootctl/tree/0.2.2
