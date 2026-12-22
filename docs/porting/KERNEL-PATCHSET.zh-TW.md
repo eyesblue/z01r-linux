@@ -4,11 +4,12 @@
 
 ## 7.4.0-r1（14-r78）起：Linux 7.4 與整合後的提交
 
-從 `linux-asus-z01r` 7.4.0-r1 起，核心由 [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) 分支的 `6640e656a651` 編譯：以 [codeberg.org/sdm845/linux](https://codeberg.org/sdm845/linux) 的 sdm845-linus 分支 `8c637b1bbebd`（Linux v7.4，2026-12-20 發布）為基底，加上 154 個 Z01R 提交。原本套在 7.4-rc1 快照上的補丁 0001–0061 都已改成這些提交，所以[配方](https://github.com/eyesblue/z01r-linux/tree/beca5893726a4d65f4d2458ebe92edef99749e24/device/testing/linux-asus-z01r)只下載一個 GitHub codeload 封存檔，不再套補丁檔。與 p61-r37 的樹做 `git range-diff`，141 個提交完全相同，其餘的差異只在上游已經包含的部分。
+從 `linux-asus-z01r` 7.4.0-r1 起，核心由 [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) 分支的 `6640e656a651` 編譯：以 [codeberg.org/sdm845/linux](https://codeberg.org/sdm845/linux) 的 sdm845-linus 分支 `8c637b1bbebd`（Linux v7.4，2026-12-20 發布）為基底，加上 154 個 Z01R 提交。原本套在 7.4-rc1 快照上的補丁 0001–0061 都已改成這些提交，所以[配方](https://github.com/eyesblue/z01r-linux/tree/994570c5b4551c41cdcb080405438c27f0d14c05/device/testing/linux-asus-z01r)只下載一個 GitHub codeload 封存檔，不再套補丁檔。與 p61-r37 的樹做 `git range-diff`，141 個提交完全相同，其餘的差異只在上游已經包含的部分。
 
 - **捨棄**：0047（tas255x 的 `DEBUG` 範圍；sdm845-linus 沒有 tas255x 驅動，Z01R 也不使用）、SlimBus DMA 洩漏修正（上游 `177918ccb90a` 已修）、glink v2（上游已是 v3）。
 - **保留舊驅動而不用上游新版**：sdm845-linus 為同一個 `qcom,pmi8998-fg` compatible 新增 `qcom_fg_gen3.c`，把 GEN1 Type-C 埠驅動改名為 `qcom_pmic_typec_port_pmi8998.c`，PMI8998 haptics 也換成 DT 屬性不同的驅動。Z01R 繼續使用驗證過的 `pmi8998_fg.c`、GEN1 埠驅動（含 0046 與 0056–0060 的 PD 2.0、CC 腳位鎖定與電源角色交換修正）和 haptics 驅動（0041／0042）；`CONFIG_BATTERY_QCOM_FG_GEN3` 關閉。
 - **設定**：以 p61-r37 的設定跑 olddefconfig，另開啟 `CONFIG_NFT_REDIR=m`（pmaports kconfigcheck 的 nftables 類別要求）。
+- **7.4.0-r2（14-r81）**：再加一個提交 `ad55c8756791`（media: venus: venc: keep the core powered while streaming），現為分支最新。venc 在 `start_streaming` 後就放掉 runtime PM 參考，2000 ms 自動休眠後，工作階段還開著，編碼核心卻已斷電；此時停止或關閉會 SMMU fault、中斷風暴，直到重開機。現在一直持有參考到 `stop_streaming`。
 
 下表是先前的補丁系列；除了上面列為捨棄的項目，每一項都已包含在 7.4 分支中。
 

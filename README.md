@@ -9,24 +9,26 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 
 ## Table of contents
 
-- **Download and install** · [Download 14-r78](#download-14-r78) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) ([how to install](#how-to-install)) · [Step-by-step installation guide](docs/INSTALL.en.md)
+- **Download and install** · [Download 14-r81](#download-14-r81) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) ([how to install](#how-to-install)) · [Step-by-step installation guide](docs/INSTALL.en.md)
 - **Hardware and testing** · [Verified hardware](#verified-hardware) · [Hardware support by version](docs/HARDWARE.en.md) · [USB OTG, charging and thermal protection](docs/porting/USB-POWER.md)
 - **Porting history** · [Complete chronology](docs/porting/HISTORY.md) · [Technical chapters by subsystem](docs/porting/README.md) · [Userspace packages and dependencies](docs/porting/PACKAGES.md)
 - **Build and source code** · [Build with pmbootstrap](docs/BUILD.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) · [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) · [Kernel patch inventory](docs/porting/KERNEL-PATCHSET.md)
 - **Technical references** · [Kernel build and provenance (Chinese)](docs/RELEASE.md) · [Patch sources (Chinese)](docs/PATCHES.md) · [AI handoff](docs/porting/AI-HANDOFF.md)
 
-## Download 14-r78
+## Download 14-r81
 
 | File | Size | Purpose |
 | --- | ---: | --- |
-| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r78/boot.img) | 33.9 MB | Kernel and boot image |
-| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r78/asus-z01r.img) | 996.0 MB | Nura Console system image |
-| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r78/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
+| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r81/boot.img) | 33.9 MB | Kernel and boot image |
+| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r81/asus-z01r.img) | 995.6 MB | Nura Console system image |
+| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r81/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
 
-[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r78) · [Installation instructions](docs/INSTALL.en.md)
+[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r81) · [Installation instructions](docs/INSTALL.en.md)
 
 > [!IMPORTANT]
-> **14-r78: Linux 7.4 final.** The kernel moves from the 7.4-rc1 snapshot to the released Linux 7.4 (sdm845-linus), with every Z01R fix carried over, and enables nftables `redirect`. The device package also lets mDNS (`.local` names) through the Wi-Fi firewall, turns the panel off with the power key and restores the brightness afterwards, and sets `TERM` on the USB serial console. The recipes now include upstream pmaports up to 2026-12-21, and `postmarketos-mkinitfs` 2.12.2-r2 also rebuilds the initramfs when firmware in `/usr/lib/firmware` changes. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot.
+> **14-r81: Venus encoder and hotspot DNS fixes.** Stopping or closing the hardware video encoder after it sat idle for more than 2 seconds no longer crashes Venus until reboot (for example when a remote desktop disconnects on a still screen). A Wi-Fi hotspot shared from the phone now answers DNS through systemd-resolved, so Linux clients with systemd-resolved can resolve names when the upstream DNS refuses DNSSEC queries. Installed phones: `sudo apk update && sudo apk upgrade`, then reboot.
+>
+> **Since 14-r78: Linux 7.4 final.** The kernel moves from the 7.4-rc1 snapshot to the released Linux 7.4 (sdm845-linus), with every Z01R fix carried over, and enables nftables `redirect`. The device package also lets mDNS (`.local` names) through the Wi-Fi firewall, turns the panel off with the power key and restores the brightness afterwards, and sets `TERM` on the USB serial console. The recipes now include upstream pmaports up to 2026-12-21, and `postmarketos-mkinitfs` 2.12.2-r2 also rebuilds the initramfs when firmware in `/usr/lib/firmware` changes. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot.
 >
 > **Since 14-r75: the console shows "Welcome to Nura!" again** without reprinting the login prompt on network changes, and the initramfs package is merged with upstream 3.12.9.
 >
@@ -61,7 +63,7 @@ Run these in a terminal on the phone (Nura Console, SSH or the Xfce terminal):
    ```sh
    sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
    ```
-3. **Add the `@z01r` repository.** You only do this once. The 14-r78 image already has it in `/etc/apk/repositories.d/z01r.list`. If `grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` prints nothing, run:
+3. **Add the `@z01r` repository.** You only do this once. The 14-r81 image already has it in `/etc/apk/repositories.d/z01r.list`. If `grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` prints nothing, run:
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
    echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee /etc/apk/repositories.d/z01r.list
@@ -80,7 +82,7 @@ To update everything later, connect to the network and run `sudo apk update && s
 | `device-asus-z01r-board-profile-xfce4` (`@z01r`, 1-r5) | Keeps the touchscreen aligned with the Xfce display. `z01r-xfce-touch-rotation.py` listens for RandR events and re-maps the touchscreen with `xinput map-to-output` whenever the display is rotated, for example from Xfce Display settings. Automatic rotation from the accelerometer is optional and off by default: run `z01r-autorotate on` in an Xfce terminal on the phone screen to turn it on (it is remembered for later logins), `z01r-autorotate off` to keep the current rotation, `z01r-autorotate status` to check. Over SSH `on` only saves the setting, because iio-sensor-proxy lets only the session shown on the phone read the accelerometer. Up to 1-r4 automatic rotation was always on. | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
 | `firefox-v4l2-z01r` (`@z01r`, 9.1-r0) | Firefox with hardware decoding of H.264 and VP9 (YouTube up to 4K60) by the Venus decoder. Needs a desktop. Start **Firefox (hardware video)** from the menu or run `firefox-v4l2`; the regular Firefox stays unchanged and shares the same profile. Close Firefox before switching between the two. Decoding takes about 0.1 CPU core instead of about 2; the page and compositing still use CPU, and some frames are dropped at 60 fps. 1440p is recommended, because 4K60 is at the decoder's limit. AV1 is turned off, as the SoC cannot decode it. [How it works](docs/porting/PACKAGES.md#firefox-hardware-decoding) | `sudo apk add firefox-v4l2-z01r@z01r` |
 | `swclock-offset`, `swclock-offset-systemd`, `swclock-offset-z01r` (`@z01r`, 0.3.0-r2) | Keeps the system time across reboots. The Z01R RTC cannot be written, so the time is stored as an offset from it and restored early in boot, then corrected by NTP. Preinstalled in the 14-r58 image. From `device-asus-z01r-systemd` 14-r42 the three packages come with the device package and are enabled automatically, and the old `z01r-persistent-time` service is removed; no separate install is needed. | Comes with 14-r42: `sudo apk upgrade` |
-| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently 7.4.0-r1 and 14-r78. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
+| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently 7.4.0-r2 and 14-r81. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
 
 ## Verified hardware
 

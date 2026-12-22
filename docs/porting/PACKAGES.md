@@ -16,7 +16,7 @@ Nura Console combines the Z01R kernel, early userspace, device packages, and sig
 | [`buffybox` 3.6.0-r1][buffy] | The udev input monitor was constructed but never enabled. Adds `udev_monitor_enable_receiving()` so the BuffyBoard subpackage can reopen input devices after hotplug. |
 | [`msm-firmware-loader` 1.9.0-r2][loader] (until 14-r49) | A tmpfs mount was attempted before its target directory existed. Carried Barnabás Czémán’s fix to create the directory first. From 14-r50 the upstream 1.10.0-r1 package is used, which contains this fix. |
 | [`postmarketos-mkinitfs` 2.12.2-r1][mkinitfs] | Module indexes copied from the full system could reference files omitted from a combined Z01R initramfs. Checks prerequisites and regenerates indexes with `depmod` against the selected modules. Retains the Nura generator, APK triggers and boot-deploy. |
-| [`linux-asus-z01r` 7.4.0-r1][kernel] | Provides the kernel, DTB, modules and BTF. Built from the [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) branch (Linux 7.4 plus all Z01R changes as commits); no patch files. [Kernel patch inventory](KERNEL-PATCHSET.md) |
+| [`linux-asus-z01r` 7.4.0-r2][kernel] | Provides the kernel, DTB, modules and BTF. Built from the [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) branch (Linux 7.4 plus all Z01R changes as commits); no patch files. [Kernel patch inventory](KERNEL-PATCHSET.md) |
 | [`firefox-v4l2-z01r` 9.1-r0](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports/device/testing/firefox-v4l2-z01r) (optional) | Firefox fell back to software decoding on Venus. Adds a private patched FFmpeg, a library shim and a launcher. [Details](#firefox-hardware-decoding) |
 
 ## Firefox hardware decoding
@@ -93,7 +93,7 @@ These comparisons included transitive dependencies, virtual providers, `replaces
 [buffy]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/buffybox
 [loader]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/msm-firmware-loader
 [mkinitfs]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/postmarketos-mkinitfs
-[kernel]: https://github.com/eyesblue/z01r-linux/tree/beca5893726a4d65f4d2458ebe92edef99749e24/device/testing/linux-asus-z01r
+[kernel]: https://github.com/eyesblue/z01r-linux/tree/994570c5b4551c41cdcb080405438c27f0d14c05/device/testing/linux-asus-z01r
 [qcom]: https://gitlab.nura.eco/nura/pmaports/-/raw/de1349cd985fbf47d7fc293ea0f2017a5ec78494/device/community/soc-qcom/APKBUILD
 [ucm]: https://gitlab.com/sdm845-mainline/alsa-ucm-conf/-/tree/1b8d290e5aa2ca16b7f2fa8d74910ad19ef88b3a
 [qbootctl]: https://github.com/linux-msm/qbootctl/tree/0.2.2

@@ -16,7 +16,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 | [`buffybox` 3.6.0-r1][buffy] | udev monitor 建立後未啟用接收。補 `udev_monitor_enable_receiving()`，讓 BuffyBoard 子套件可於重插後打開新輸入節點。 |
 | [`msm-firmware-loader` 1.9.0-r2][loader]（到 14-r49 為止） | 嘗試掛載 tmpfs 時掛載點尚未建立。沿用 Barnabás Czémán 先建立目錄的修正。14-r50 起改用已包含此修正的官方 1.10.0-r1。 |
 | [`postmarketos-mkinitfs` 2.12.2-r1][mkinitfs] | 合併 Z01R initramfs 時，整個 rootfs 的模組索引會指向未封裝的模組。檢查依賴，透過 `depmod` 為實際封裝集合產生索引；保留 Nura generator、APK triggers 與 boot-deploy。 |
-| [`linux-asus-z01r` 7.4.0-r1][kernel] | 提供核心、DTB、模組和 BTF。由 [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) 分支編譯（Linux 7.4 加上以提交形式整合的所有 Z01R 修改），不再附帶補丁檔。[核心補丁清單](KERNEL-PATCHSET.zh-TW.md) |
+| [`linux-asus-z01r` 7.4.0-r2][kernel] | 提供核心、DTB、模組和 BTF。由 [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) 分支編譯（Linux 7.4 加上以提交形式整合的所有 Z01R 修改），不再附帶補丁檔。[核心補丁清單](KERNEL-PATCHSET.zh-TW.md) |
 | [`firefox-v4l2-z01r` 9.1-r0](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports/device/testing/firefox-v4l2-z01r)（選用） | Firefox 在 Venus 上會退回軟體解碼。加入私有的 FFmpeg 補丁版、替換用函式庫和啟動器。[說明](#firefox-硬體解碼) |
 
 ## Firefox 硬體解碼
@@ -92,7 +92,7 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 [buffy]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/buffybox
 [loader]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/msm-firmware-loader
 [mkinitfs]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/main/postmarketos-mkinitfs
-[kernel]: https://github.com/eyesblue/z01r-linux/tree/beca5893726a4d65f4d2458ebe92edef99749e24/device/testing/linux-asus-z01r
+[kernel]: https://github.com/eyesblue/z01r-linux/tree/994570c5b4551c41cdcb080405438c27f0d14c05/device/testing/linux-asus-z01r
 [qcom]: https://gitlab.nura.eco/nura/pmaports/-/raw/de1349cd985fbf47d7fc293ea0f2017a5ec78494/device/community/soc-qcom/APKBUILD
 [ucm]: https://gitlab.com/sdm845-mainline/alsa-ucm-conf/-/tree/1b8d290e5aa2ca16b7f2fa8d74910ad19ef88b3a
 [qbootctl]: https://github.com/linux-msm/qbootctl/tree/0.2.2
