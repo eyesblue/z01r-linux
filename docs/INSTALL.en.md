@@ -64,15 +64,9 @@ After confirming that A is marked successful, power the handset off and start it
 
 ## Known problems and fixes
 
-### Upgrading from 14-r75 or older
+### msm-firmware-loader conflict when installing local apk files
 
-Message: `sudo apk upgrade` fails with `ERROR: unable to select packages` and lists `msm-firmware-loader-1.9.0-r2: breaks: device-asus-z01r-systemd-14-r78[msm-firmware-loader>=1.10.0-r1]`. Cause: images up to 14-r75 tag `msm-firmware-loader` with `@z01r` in `/etc/apk/world`. The `@z01r` repository only has the retired 1.9.0-r2 fork, while the device package needs upstream 1.10.0-r1 or newer since 14-r50, so apk finds no valid combination. The phone already runs upstream 1.10.0-r1; only the tag blocks the upgrade. The 14-r78 image no longer tags it. Fix: connect to the network, run the commands below and reboot. The second command only removes the tag and replaces no files.
-
-```sh
-sudo apk update
-sudo apk add msm-firmware-loader
-sudo apk upgrade
-```
+Message: installing local package files with `sudo apk add ./xxx.apk` fails with `ERROR: unable to select packages` and lists `msm-firmware-loader-1.9.0-r2: breaks: device-asus-z01r-systemd-…[msm-firmware-loader>=1.10.0-r1]`. Cause: images up to 14-r75 tag `msm-firmware-loader` with `@z01r` in `/etc/apk/world`, and the `@z01r` repository only has the retired 1.9.0-r2 fork. A normal `sudo apk update && sudo apk upgrade` is not affected (checked on 2026-12-22 on a clean 14-r75 image with apk-tools 3.0.12, which upgrades straight to 14-r78); it was only seen on the development phone when installing local files. The 14-r78 image no longer tags it. Fix: run `sudo apk add msm-firmware-loader` to drop the tag (no files are replaced), then install again.
 
 **`fastboot` on the phone says "not found".** Message: `ash: line 0: fastboot: not found` (seen on 14-r48). Cause: 14-r27.1 put a phone-side `fastboot` shortcut directly into the image instead of a package. From 14-r42 images are built from packages, so it disappeared while the docs still mentioned it. The name also clashes with the computer-side `fastboot` from android-tools, which would conflict if android-tools were installed on the phone. Fix: 14-r49 ships `/usr/bin/reboot-bootloader` in `device-asus-z01r-systemd`. It runs `systemctl --reboot-argument=bootloader reboot`, through sudo for a regular user. On older images use `sudo systemctl reboot --reboot-argument=bootloader`.
 

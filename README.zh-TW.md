@@ -26,7 +26,7 @@
 [GitHub 發布頁](https://github.com/eyesblue/z01r-linux/releases/tag/14-r78) · [安裝指南](docs/INSTALL.md)
 
 > [!IMPORTANT]
-> **14-r78：Linux 7.4 正式版。** 核心從 7.4-rc1 快照換成正式發布的 Linux 7.4（sdm845-linus），Z01R 的所有修正都已帶過來，並開啟 nftables 的 `redirect`。裝置套件另外讓 Wi-Fi 防火牆放行 mDNS（`.local` 名稱），按電源鍵會關閉面板、之後還原亮度，USB 串列主控台也會設定 `TERM`。配方併入到 2026-12-21 為止的官方 pmaports，`postmarketos-mkinitfs` 2.12.2-r2 在 `/usr/lib/firmware` 的韌體變動時也會重建 initramfs。**從 14-r75 或更早版本安裝的手機，升級前要多下一個指令：**`sudo apk update && sudo apk add msm-firmware-loader && sudo apk upgrade`，完成後重開機。[原因](docs/INSTALL.md#從-14-r75-或更早版本升級)
+> **14-r78：Linux 7.4 正式版。** 核心從 7.4-rc1 快照換成正式發布的 Linux 7.4（sdm845-linus），Z01R 的所有修正都已帶過來，並開啟 nftables 的 `redirect`。裝置套件另外讓 Wi-Fi 防火牆放行 mDNS（`.local` 名稱），按電源鍵會關閉面板、之後還原亮度，USB 串列主控台也會設定 `TERM`。配方併入到 2026-12-21 為止的官方 pmaports，`postmarketos-mkinitfs` 2.12.2-r2 在 `/usr/lib/firmware` 的韌體變動時也會重建 initramfs。已安裝的手機執行 `sudo apk update && sudo apk upgrade` 後重開機即可。
 >
 > **14-r75 起：登入畫面再次顯示「Welcome to Nura!」**，網路變動時也不會重複出現登入提示；開機程式套件併入上游 3.12.9。
 >

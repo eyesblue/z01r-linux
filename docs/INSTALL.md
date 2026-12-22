@@ -175,17 +175,11 @@ sudo mount -t cifs //192.168.1.10/share /mnt/nas \
 
 ## 已知問題與解法
 
-### 從 14-r75 或更早版本升級
+### 用本地 apk 檔安裝時 msm-firmware-loader 衝突
 
-- **訊息**：`sudo apk upgrade` 出現 `ERROR: unable to select packages`，並列出 `msm-firmware-loader-1.9.0-r2: breaks: device-asus-z01r-systemd-14-r78[msm-firmware-loader>=1.10.0-r1]`。
-- **原因**：14-r75 以前的映像在 `/etc/apk/world` 把 `msm-firmware-loader` 標成 `@z01r`。`@z01r` 套件庫只有已停用的 1.9.0-r2 分支版，而裝置套件從 14-r50 起需要官方的 1.10.0-r1 以上，apk 因此無法選出可用的組合。手機上實際裝的已經是官方 1.10.0-r1，只是 world 的標籤擋住了升級。14-r78 映像不再替它加標籤。
-- **解法**：連上網路後執行下列指令，完成後重開機。第二個指令只拿掉標籤，不會更換檔案。
-
-  ```sh
-  sudo apk update
-  sudo apk add msm-firmware-loader
-  sudo apk upgrade
-  ```
+- **訊息**：用 `sudo apk add ./xxx.apk` 安裝本地套件檔時出現 `ERROR: unable to select packages`，並列出 `msm-firmware-loader-1.9.0-r2: breaks: device-asus-z01r-systemd-…[msm-firmware-loader>=1.10.0-r1]`。
+- **原因**：14-r75 以前的映像在 `/etc/apk/world` 把 `msm-firmware-loader` 標成 `@z01r`，而 `@z01r` 套件庫只有已停用的 1.9.0-r2 分支版。一般的 `sudo apk update && sudo apk upgrade` 不受影響（2026-12-22 在乾淨的 14-r75 映像上以 apk-tools 3.0.12 實測可直接升到 14-r78）；只在開發手機用本地檔案安裝時遇過。14-r78 映像不再替它加標籤。
+- **解法**：執行 `sudo apk add msm-firmware-loader` 拿掉標籤（不會更換檔案），再重新安裝。
 
 ### 手機上輸入 `fastboot` 顯示「not found」
 
