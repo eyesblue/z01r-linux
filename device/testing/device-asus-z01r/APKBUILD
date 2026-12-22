@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=78
+pkgrel=81
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -99,6 +99,8 @@ source="
 	90-z01r-volatile-journal.conf
 	z01r-persistent-log
 	60-z01r-s16.conf
+	50-z01r-hotspot-dns
+	50-z01r-hotspot-dns-dnsmasq.conf
 	"
 options="!archcheck !check"
 install="$pkgname-openrc.post-install $pkgname-openrc.post-upgrade"
@@ -211,7 +213,7 @@ systemd() {
 		device-asus-z01r-sensors-systemd=1-r6
 		firmware-asus-z01r=5-r4
 		firmware-asus-z01r-systemd=5-r4
-		linux-asus-z01r=7.4.0-r1
+		linux-asus-z01r=7.4.0-r2
 		msm-firmware-loader>=1.10.0-r1
 		msm-firmware-loader-systemd>=1.10.0-r1
 		postmarketos-initramfs-z01r=3.12.9.1-r0
@@ -245,6 +247,14 @@ systemd() {
 		"$srcdir/90-z01r-usb-gadget.rules" -t "$subpkgdir/usr/lib/udev/rules.d"
 	install -Dm644 "$srcdir/90-z01r-usb-dhcp.conf" \
 		"$subpkgdir/usr/lib/systemd/system/unudhcpd@usb0.service.d/90-z01r.conf"
+	# Hotspot DNS: NM's dnsmasq drops upstream REFUSED over UDP, so resolved
+	# clients (DNSSEC=allow-downgrade) time out; resolved answers on the hotspot
+	# address instead, only while a shared connection is up (dispatcher script).
+	# systemd only: OpenRC has no resolved, so dnsmasq must keep serving DNS there.
+	install -Dm755 "$srcdir/50-z01r-hotspot-dns" \
+		-t "$subpkgdir/usr/lib/NetworkManager/dispatcher.d"
+	install -Dm644 "$srcdir/50-z01r-hotspot-dns-dnsmasq.conf" \
+		"$subpkgdir/etc/NetworkManager/dnsmasq-shared.d/50-z01r-hotspot-dns.conf"
 }
 
 sha512sums="
@@ -306,4 +316,6 @@ f799f334bc1e3916748dfd8dfa498d7df4cf6490538119e6e20929089657586a3e03f3b164211e00
 de3a727505f2c249e4ce38a1c69d819abdd012cbca651edd176240e345ca51e42c4174a114b9a53049a399e3323fe4da23f5b9a5b75c389421a671fba53b7cdf  90-z01r-volatile-journal.conf
 1db3a09d99c03f90406aa0d4ae52c9903a7963b52b3b54218ab03b5ff5702fdfd71286965c63768413f7217815413b13af6914b4a8e2056d609b88eb57ddb13e  z01r-persistent-log
 7b9393916ef6c9ee4ce1b744395a4a698a726332794efdedabcd6b9fa7d7d1300090b40f8d6106949319bf4bbe9143209d6fa014b55258eb56e914821fcc1ccc  60-z01r-s16.conf
+d889931851a506641657ceaeacd7af70a89909765049457091ab068d6d24c74a14999fb7e39742d4901fa109706d18ca58213f10e9e5e2ab4ee91a846a1dcc38  50-z01r-hotspot-dns
+cfaa966d04c6e88281ec7c1d84eebbd8c9c0db6d5e60c4b5291dfc20bb76f6de514c2267f0f86f39483d3004f06403b9fc5093028ca8039553230d07f5507f4a  50-z01r-hotspot-dns-dnsmasq.conf
 "
