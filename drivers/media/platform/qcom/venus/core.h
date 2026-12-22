@@ -537,6 +537,7 @@ struct venus_inst {
 	bool drain_active;
 	enum venus_inst_modes flags;
 	struct ida dpb_ids;
+	bool enc_power_held;
 	void *eos_va;
 	dma_addr_t eos_da;
 };

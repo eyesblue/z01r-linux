@@ -1316,26 +1316,32 @@ static int venc_start_streaming(struct vb2_queue *q, unsigned int count)
 	if (ret)
 		goto put_power;
 
-	ret = venc_pm_put(inst, true);
-	if (ret)
-		goto error;
+	/*
+	 * Keep the encoder core powered until streaming stops. With the
+	 * SDM845 v4 firmware, letting runtime PM power-collapse the core
+	 * while a session is open (2 s autosuspend after the last buffer)
+	 * makes the firmware write to unmapped memory when the session is
+	 * stopped or closed later: SMMU fault, "no valid instance", an
+	 * interrupt storm and a dead codec until reboot.
+	 */
+	inst->enc_power_held = true;
 
 	ret = venc_set_properties(inst);
 	if (ret)
-		goto error;
+		goto release_power;
 
 	ret = venc_verify_conf(inst);
 	if (ret)
-		goto error;
+		goto release_power;
 
 	ret = venus_helper_set_num_bufs(inst, inst->num_input_bufs,
 					inst->num_output_bufs, 0);
 	if (ret)
-		goto error;
+		goto release_power;
 
 	ret = venus_helper_vb2_start_streaming(inst);
 	if (ret)
-		goto error;
+		goto release_power;
 
 	inst->enc_state = VENUS_ENC_STATE_ENCODING;
 
@@ -1345,6 +1351,10 @@ static int venc_start_streaming(struct vb2_queue *q, unsigned int count)
 
 put_power:
 	venc_pm_put(inst, false);
+	goto error;
+release_power:
+	inst->enc_power_held = false;
+	venc_pm_put(inst, true);
 error:
 	venus_helper_buffers_done(inst, q->type, VB2_BUF_STATE_QUEUED);
 	if (q->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE)
@@ -1377,13 +1387,25 @@ static void venc_vb2_buf_queue(struct vb2_buffer *vb)
 	mutex_unlock(&inst->lock);
 }
 
+static void venc_vb2_stop_streaming(struct vb2_queue *q)
+{
+	struct venus_inst *inst = vb2_get_drv_priv(q);
+
+	venus_helper_vb2_stop_streaming(q);
+
+	if (inst->enc_power_held) {
+		inst->enc_power_held = false;
+		venc_pm_put(inst, true);
+	}
+}
+
 static const struct vb2_ops venc_vb2_ops = {
 	.queue_setup = venc_queue_setup,
 	.buf_init = venc_buf_init,
 	.buf_cleanup = venc_buf_cleanup,
 	.buf_prepare = venus_helper_vb2_buf_prepare,
 	.start_streaming = venc_start_streaming,
-	.stop_streaming = venus_helper_vb2_stop_streaming,
+	.stop_streaming = venc_vb2_stop_streaming,
 	.buf_queue = venc_vb2_buf_queue,
 };
 
