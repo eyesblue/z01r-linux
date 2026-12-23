@@ -183,8 +183,10 @@ static void __dwc3_set_mode(struct work_struct *work)
 
 	pm_runtime_get_sync(dwc->dev);
 
-	if (notify_glue)
+	if (notify_glue) {
+		dwc->role_reported = true;
 		dwc3_pre_set_role(dwc, requested_role);
+	}
 
 	if (dwc->current_dr_role == DWC3_GCTL_PRTCAP_OTG)
 		dwc3_otg_update(dwc, 0);

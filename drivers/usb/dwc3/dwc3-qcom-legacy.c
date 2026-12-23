@@ -240,6 +240,9 @@ static int dwc3_qcom_core_notifier(struct notifier_block *nb,
 	if (dwc) {
 		mutex_lock(&dwc->mutex);
 		dwc->glue_ops = &dwc3_qcom_glue_ops;
+		/* Replay a role that arrived before the ops were set. */
+		if (dwc->role_reported)
+			dwc3_qcom_pre_set_role(dwc, dwc->requested_role);
 		mutex_unlock(&dwc->mutex);
 	}
 
@@ -775,6 +778,7 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	struct device_node	*np = pdev->dev.of_node;
 	struct device		*dev = &pdev->dev;
 	struct dwc3_qcom	*qcom;
+	struct dwc3		*dwc;
 	int			ret, i;
 	bool			ignore_pipe_clk;
 	bool			wakeup_source;
@@ -850,9 +854,17 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 
 	qcom->mode = usb_get_dr_mode(&qcom->dwc3->dev);
 
-	/* enable vbus override for device mode */
-	if (qcom->mode != USB_DR_MODE_HOST)
+	/*
+	 * Enable vbus override for device mode, unless a role switch request
+	 * has already set it.
+	 */
+	dwc = platform_get_drvdata(qcom->dwc3);
+	if (dwc)
+		mutex_lock(&dwc->mutex);
+	if (qcom->mode != USB_DR_MODE_HOST && !(dwc && dwc->role_reported))
 		dwc3_qcom_vbus_override_enable(qcom, true);
+	if (dwc)
+		mutex_unlock(&dwc->mutex);
 
 	/* register extcon to override sw_vbus on Vbus change later */
 	ret = dwc3_qcom_register_extcon(qcom);

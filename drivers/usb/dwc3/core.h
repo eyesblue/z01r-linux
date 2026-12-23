@@ -1267,6 +1267,8 @@ struct dwc3 {
 	u32			desired_dr_role;
 	enum usb_role		requested_role;
 	bool			requested_role_pending;
+	/* A role has been requested at least once; protected by mutex. */
+	bool			role_reported;
 	struct extcon_dev	*edev;
 	struct notifier_block	edev_nb;
 	enum usb_phy_interface	hsphy_mode;
