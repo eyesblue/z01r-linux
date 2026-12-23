@@ -53,5 +53,8 @@ else
 	rm -f "$conf"
 fi
 logger -t z01r-hotspot-dns "hotspot DNS listeners:${addrs:- none}; restarting systemd-resolved"
+# Several hotspot changes within 10 s would hit the unit's start limit and leave
+# resolved failed, with no DNS until someone resets it.
+systemctl reset-failed systemd-resolved.service 2>/dev/null
 systemctl try-restart systemd-resolved.service
 exit 0
