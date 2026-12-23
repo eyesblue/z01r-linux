@@ -332,15 +332,17 @@ static int adc5_do_conversion(struct adc5_chip *adc,
 			goto unlock;
 		}
 	} else {
-		ret = wait_for_completion_timeout(&adc->complete,
-							ADC5_CONV_TIMEOUT);
-		if (!ret) {
+		if (!wait_for_completion_timeout(&adc->complete,
+						 ADC5_CONV_TIMEOUT))
 			dev_dbg(adc->dev, "Did not get completion timeout.\n");
-			ret = adc5_poll_wait_eoc(adc);
-			if (ret) {
-				dev_err(adc->dev, "EOC bit not set\n");
-				goto unlock;
-			}
+		/*
+		 * A late interrupt of an earlier conversion can complete this
+		 * wait, so always confirm that this one has finished.
+		 */
+		ret = adc5_poll_wait_eoc(adc);
+		if (ret) {
+			dev_err(adc->dev, "EOC bit not set\n");
+			goto unlock;
 		}
 	}
 
