@@ -9,7 +9,6 @@
  */
 
 #include <linux/bits.h>
-#include <linux/devm-helpers.h>
 #include <linux/iio/consumer.h>
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
@@ -940,6 +939,12 @@ static void z01r_stop_charging(void *data)
 
 	regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
 			   CHARGING_ENABLE_CMD_BIT, 0);
+}
+
+static void smb_disable_work(void *data)
+{
+	/* Unlike cancel, this also refuses later requeues from sysfs writes. */
+	disable_delayed_work_sync(data);
 }
 
 static void z01r_jeita_work(struct work_struct *work)
@@ -2122,18 +2127,35 @@ static int smb_probe(struct platform_device *pdev)
 	if (!desc->name)
 		return -ENOMEM;
 
+	/* sysfs writers can queue these as soon as the supply is registered. */
+	INIT_DELAYED_WORK(&chip->status_change_work, smb_status_change_work);
+	INIT_DELAYED_WORK(&chip->jeita_work, z01r_jeita_work);
+	chip->jeita_state = -1;
+
 	chip->chg_psy =
 		devm_power_supply_register(chip->dev, desc, &supply_config);
 	if (IS_ERR(chip->chg_psy))
 		return dev_err_probe(chip->dev, PTR_ERR(chip->chg_psy),
 				     "failed to register power supply\n");
 
-	rc = devm_delayed_work_autocancel(chip->dev,
-					  &chip->status_change_work,
-					  smb_status_change_work);
+	/*
+	 * Added after the supply so that devres disables the works before it
+	 * unregisters it: JEITA first, then stop charging.
+	 */
+	if (chip->gen == SMB2 &&
+	    device_property_read_bool(chip->dev, "asus,soft-jeita")) {
+		rc = devm_add_action_or_reset(chip->dev, z01r_stop_charging, chip);
+		if (rc)
+			return rc;
+		rc = devm_add_action_or_reset(chip->dev, smb_disable_work,
+					      &chip->jeita_work);
+		if (rc)
+			return rc;
+	}
+	rc = devm_add_action_or_reset(chip->dev, smb_disable_work,
+				      &chip->status_change_work);
 	if (rc)
-		return dev_err_probe(chip->dev, rc,
-				     "Failed to init status change work\n");
+		return rc;
 
 	/*
 	 * PMI8998 drops USBIN when VBUS is outside the allowed adapter range.
@@ -2221,16 +2243,7 @@ static int smb_probe(struct platform_device *pdev)
 
 	if (chip->gen == SMB2 &&
 	    device_property_read_bool(chip->dev, "asus,soft-jeita")) {
-		chip->jeita_state = -1;
 		chip->jeita_active = true;
-		/* Registered before work: devres cancels work, then stops charging. */
-		rc = devm_add_action_or_reset(chip->dev, z01r_stop_charging, chip);
-		if (rc)
-			return rc;
-		rc = devm_delayed_work_autocancel(chip->dev, &chip->jeita_work,
-						z01r_jeita_work);
-		if (rc)
-			return rc;
 		rc = regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
 					CHARGING_ENABLE_CMD_BIT, 0);
 		if (rc)
