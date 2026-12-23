@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=81
+pkgrel=83
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -213,7 +213,7 @@ systemd() {
 		device-asus-z01r-sensors-systemd=1-r6
 		firmware-asus-z01r=5-r4
 		firmware-asus-z01r-systemd=5-r4
-		linux-asus-z01r=7.4.0-r2
+		linux-asus-z01r=7.4.0-r4
 		msm-firmware-loader>=1.10.0-r1
 		msm-firmware-loader-systemd>=1.10.0-r1
 		postmarketos-initramfs-z01r=3.12.9.1-r0
