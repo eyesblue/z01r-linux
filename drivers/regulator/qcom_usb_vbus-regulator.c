@@ -945,9 +945,14 @@ static int qcom_usb_vbus_prepare(struct device *dev)
 	}
 	s->suspended = true; /* also gates concurrent TCPM source enables */
 	s->pm_prepared = true;
-	s->charger_resume_pending = true;
 	mutex_unlock(&s->lock);
 	cancel_delayed_work_sync(&s->thermal_poll);
+	/*
+	 * Only now: a poll that was already running would otherwise take this
+	 * as a failed resume, resume the charger early and leave nothing to
+	 * resume it after the real wakeup.
+	 */
+	WRITE_ONCE(s->charger_resume_pending, true);
 	ret = z01r_charger_sleep(s, true);
 	if (ret) {
 		dev_err(dev, "cannot confirm safe suspend power state: %d\n", ret);
