@@ -1310,7 +1310,13 @@ int qcom_smbx_z01r_sleep(struct device_node *node, bool sleep)
 		/* A prior resume attempt may have rearmed the periodic job. */
 		cancel_delayed_work_sync(&chip->jeita_work);
 		WRITE_ONCE(chip->pm_sleeping, false);
-		z01r_jeita_work(&chip->jeita_work.work);
+		/*
+		 * Run it through the workqueue: a direct call could run beside
+		 * one queued by a sysfs write and leave charging enabled while
+		 * the cached state says it is off.
+		 */
+		mod_delayed_work(system_percpu_wq, &chip->jeita_work, 0);
+		flush_delayed_work(&chip->jeita_work);
 		mod_delayed_work(system_percpu_wq, &chip->status_change_work,
 				 msecs_to_jiffies(1000));
 		mutex_lock(&chip->input_lock);
