@@ -6205,6 +6205,9 @@ static void run_state_machine(struct tcpm_port *port)
 		port->vdm_sm_running = false;
 		port->explicit_contract = false;
 		tcpm_ams_finish(port);
+		/* A reset requested while the lock was dropped wins. */
+		if (port->enter_state != port->state)
+			break;
 		if (port->pwr_role == TYPEC_SOURCE) {
 			port->upcoming_state = SRC_SEND_CAPABILITIES;
 			tcpm_ams_start(port, POWER_NEGOTIATION);
@@ -6305,7 +6308,7 @@ static void run_state_machine(struct tcpm_port *port)
 	/* PR_Swap states */
 	case PR_SWAP_ACCEPT:
 		tcpm_pd_send_control(port, PD_CTRL_ACCEPT, TCPC_TX_SOP);
-		tcpm_set_state(port, PR_SWAP_START, 0);
+		tcpm_set_state_cond(port, PR_SWAP_START, 0);
 		break;
 	case PR_SWAP_SEND:
 		tcpm_pd_send_control(port, PD_CTRL_PR_SWAP, TCPC_TX_SOP);
@@ -6402,7 +6405,7 @@ static void run_state_machine(struct tcpm_port *port)
 	case VCONN_SWAP_ACCEPT:
 		tcpm_pd_send_control(port, PD_CTRL_ACCEPT, TCPC_TX_SOP);
 		tcpm_ams_finish(port);
-		tcpm_set_state(port, VCONN_SWAP_START, 0);
+		tcpm_set_state_cond(port, VCONN_SWAP_START, 0);
 		break;
 	case VCONN_SWAP_SEND:
 		tcpm_pd_send_control(port, PD_CTRL_VCONN_SWAP, TCPC_TX_SOP);
