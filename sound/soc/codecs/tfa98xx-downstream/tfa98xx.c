@@ -42,6 +42,11 @@
 static struct kmem_cache *tfa98xx_cache; /* Memory pool used for DSP messages */
 /* Mutex protected data */
 static DEFINE_MUTEX(tfa98xx_mutex);
+/*
+ * Protects tfa98xx_sync_count. Separate from tfa98xx_mutex, which the Stop
+ * control holds while it waits for init_work to finish.
+ */
+static DEFINE_MUTEX(tfa98xx_sync_lock);
 static LIST_HEAD(tfa98xx_device_list);
 static int tfa98xx_device_count;
 static int tfa98xx_sync_count;
@@ -1430,13 +1435,13 @@ static void tfa98xx_dsp_init(struct tfa98xx *tfa98xx)
 		/* check if all devices have started */
 		bool do_sync;
 
-		mutex_lock(&tfa98xx_mutex);
+		mutex_lock(&tfa98xx_sync_lock);
 
 		if (tfa98xx_sync_count < tfa98xx_device_count)
 			tfa98xx_sync_count++;
 
 		do_sync = (tfa98xx_sync_count >= tfa98xx_device_count);
-		mutex_unlock(&tfa98xx_mutex);
+		mutex_unlock(&tfa98xx_sync_lock);
 
 		/* when all devices have started then unmute */
 		if (do_sync) {
@@ -1669,9 +1674,9 @@ static int tfa98xx_mute(struct snd_soc_dai *dai, int mute, int stream)
 		if (tfa98xx->pstream != 0 || tfa98xx->cstream != 0)
 			return 0;
 
-		mutex_lock(&tfa98xx_mutex);
+		mutex_lock(&tfa98xx_sync_lock);
 		tfa98xx_sync_count = 0;
-		mutex_unlock(&tfa98xx_mutex);
+		mutex_unlock(&tfa98xx_sync_lock);
 
 		/* monitor_work and init_work queue each other */
 		disable_delayed_work_sync(&tfa98xx->monitor_work);
