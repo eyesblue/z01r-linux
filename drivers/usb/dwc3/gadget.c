@@ -2882,16 +2882,14 @@ static int dwc3_gadget_pullup(struct usb_gadget *g, int is_on)
 		return ret;
 	}
 
-	if (dwc->pullups_connected == is_on) {
-		pm_runtime_put(dwc->dev);
-		return 0;
-	}
-
 	synchronize_irq(dwc->irq_gadget);
 
 	/* Serialize against dwc3_err_recovery_work() */
 	mutex_lock(&dwc->connect_mutex);
-	if (!is_on)
+	/* The recovery may have connected the pullups meanwhile. */
+	if (dwc->pullups_connected == is_on)
+		ret = 0;
+	else if (!is_on)
 		ret = dwc3_gadget_soft_disconnect(dwc);
 	else
 		ret = dwc3_gadget_soft_connect(dwc);
@@ -4726,7 +4724,8 @@ static irqreturn_t dwc3_thread_interrupt(int irq, void *_evt)
 static void dwc3_schedule_err_recovery(struct dwc3 *dwc)
 {
 	dwc->err_state = DWC3_ERR_RECOVERY;
-	schedule_work(&dwc->err_recovery_work);
+	/* Freezable: it must not restart the controller during suspend. */
+	queue_work(system_freezable_wq, &dwc->err_recovery_work);
 }
 
 static irqreturn_t dwc3_check_event_buf(struct dwc3_event_buffer *evt)
@@ -5027,7 +5026,8 @@ void dwc3_gadget_exit(struct dwc3 *dwc)
 	if (!dwc->gadget)
 		return;
 
-	cancel_work_sync(&dwc->err_recovery_work);
+	/* usb_del_gadget() can schedule it again, keep it off until re-init. */
+	disable_work_sync(&dwc->err_recovery_work);
 	dwc3_enable_susphy(dwc, true);
 	usb_del_gadget(dwc->gadget);
 	dwc3_gadget_free_endpoints(dwc);
