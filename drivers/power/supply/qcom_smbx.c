@@ -947,7 +947,7 @@ static void z01r_jeita_work(struct work_struct *work)
 	struct smb_chip *chip = container_of(work, struct smb_chip, jeita_work.work);
 	struct power_supply *batt;
 	union power_supply_propval temp, volt;
-	int state = 0, old = chip->jeita_state, rc, fcc, fv;
+	int state = 0, old = chip->jeita_state, rc, fcc, fv, limit;
 	static const int boundary[] = { 0, 100, 200, 500, 600 };
 	bool enable = false;
 	bool waiting_for_battery = false;
@@ -987,8 +987,9 @@ static void z01r_jeita_work(struct work_struct *work)
 		enable = volt.intval < 4100000;
 	}
 	fcc = min(fcc, READ_ONCE(chip->jeita_max_fcc_ua));
-	if (READ_ONCE(chip->charge_limit) > 0)
-		fcc = min(fcc, smb_charge_limit_ua[READ_ONCE(chip->charge_limit)]);
+	limit = READ_ONCE(chip->charge_limit);
+	if (limit > 0)
+		fcc = min(fcc, smb_charge_limit_ua[limit]);
 	if (READ_ONCE(chip->charge_inhibit))
 		enable = false;
 	if (fv < 3487500 || fcc < 25000)
