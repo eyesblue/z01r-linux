@@ -3,7 +3,7 @@ maintainer="eyesblue <kinofeyesblue@gmail.com>"
 _flavor="asus-z01r"
 pkgname="linux-$_flavor"
 pkgver=7.4.0
-pkgrel=2
+pkgrel=4
 pkgdesc="SDM845 7.4 kernel with ASUS ZenFone 5Z support"
 arch="aarch64"
 _carch="arm64"
@@ -11,7 +11,7 @@ url="https://codeberg.org/sdm845/linux"
 license="GPL-2.0-only"
 options="!check !strip !tracedeps pmb:cross-native"
 makedepends="bison clang elfutils-dev findutils flex linux-headers lld llvm openssl-dev pahole perl postmarketos-installkernel python3 zstd"
-_sourcecommit="ad55c8756791fff61cfb1cafa76fc383af212fa3"
+_sourcecommit="fdc28ca8ae25c6ff0a2dd88eec430ca841580bf3"
 _build_version="62-7.4-final"
 _localversion="-audit-btf+"
 source="
@@ -51,7 +51,7 @@ package() {
 }
 
 sha512sums="
-e2165ea7024d2de359cd0edfb7a92bc433f257f6a4a44c6dff52aad57a1f3a535c8ae2ced71b801a91151652fe17a40dd1f0c0712d7622199683ac60daafcbda  linux-z01r-ad55c8756791fff61cfb1cafa76fc383af212fa3.tar.gz
+1e4701a14ac3715578b5834b5d5c61db5bd7940e409d2ed2d3660c0a5678b791df27b1908c3bb94764160ff6b4da4984f981918568a3af657462e99b5e0fa133  linux-z01r-fdc28ca8ae25c6ff0a2dd88eec430ca841580bf3.tar.gz
 0e3093ca1feca13e134329b4dbe0a57a116a52918b763df98af6f61e9ab94ef0e60ff1579ef54f94e85330cc4383dd9e16c9996b0813821b0806cc6fa7539967  config-asus-z01r.aarch64
-5bebfb3a29d332ae0c1a0b24559cdaef16f1aaeb3efb623a47edbcf5573365c0790fe22a2ece75e9c0176bc4d61864c340150cd926b563fa9084adcb3f1e6e75  SOURCE.json
+47cfa77a4ce24e92391ffca8646fdbc83073e423452c391a1ed8f0c5c1e194dbb53198d7b3fb4e60c64909ce5670bd64e50073f4255644b333bdf48feece105c  SOURCE.json
 "

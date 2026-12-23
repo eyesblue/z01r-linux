@@ -1,6 +1,6 @@
 {
-  "commit": "ad55c8756791fff61cfb1cafa76fc383af212fa3",
-  "tree": "62cfafb2ad3bc72b47e0af22cd01c0a8520c8bb6",
+  "commit": "fdc28ca8ae25c6ff0a2dd88eec430ca841580bf3",
+  "tree": "c3caaf778b2284ffc851627c65ad6b7d719cbed5",
   "branch": "https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4",
   "base": {
     "repository": "https://codeberg.org/sdm845/linux",
@@ -8,7 +8,7 @@
     "commit": "8c637b1bbebd20a3e49d72bebc9ad1d49f33ab31",
     "mainline": "v7.4 (2026-12-20)"
   },
-  "z01r_commits": 155,
+  "z01r_commits": 157,
   "previous_base": "sdm845-next-20261102 (7.4-rc1); previous public archive kingofeyesblue/z01r-linux 50a83d6b0525 plus patches 0001-0061 (p61-r37)",
   "rebase": "All 0001-0061 changes are commits on top of the base, so the recipe carries no patch files. The old tree (p61-r37) and the rebased tree were compared with git range-diff; 141 commits are identical, the rest differ only where upstream already has the change.",
   "dropped": {
@@ -25,9 +25,10 @@
   "build_version": "62-7.4-final",
   "release": "7.4.0-z01r-codeberg-port2-audit-btf+",
   "archive": {
-    "url": "https://codeload.github.com/eyesblue/z01r-linux/tar.gz/ad55c8756791fff61cfb1cafa76fc383af212fa3",
-    "sha512": "e2165ea7024d2de359cd0edfb7a92bc433f257f6a4a44c6dff52aad57a1f3a535c8ae2ced71b801a91151652fe17a40dd1f0c0712d7622199683ac60daafcbda"
+    "url": "https://codeload.github.com/eyesblue/z01r-linux/tar.gz/fdc28ca8ae25c6ff0a2dd88eec430ca841580bf3",
+    "sha512": "1e4701a14ac3715578b5834b5d5c61db5bd7940e409d2ed2d3660c0a5678b791df27b1908c3bb94764160ff6b4da4984f981918568a3af657462e99b5e0fa133"
   },
-  "verification": "7.4.0-r2 on a ZenFone 5Z (2026-12-22): encoder idle 3/10/30 s then drain or close, encode-idle-encode, two sessions: 6/6 OK (7.4.0-r1 crashed on every idle > 2 s); PM references balanced; tailremote 1440p session with Firefox hardware decode, disconnect and service stop without errors; 10 minute decode and Wi-Fi soak 0 failures, taint 0",
-  "venus_fix": "ad55c8756791 media: venus: venc: keep the core powered while streaming. venc dropped its runtime PM reference right after start_streaming; after the 2000 ms autosuspend the encoder core was power-collapsed while the session stayed open, and stopping or closing it then caused an SMMU fault, an interrupt storm and a dead codec until reboot. The reference is now held until stop_streaming."
+  "verification": "7.4.0-r4 with device 14-r83 on a ZenFone 5Z (2026-12-23/24): whole image flashed to slot A, no failed units, both TFA9874 detected; 20 Stop toggles during playback without hang, D state or warning; both speakers audible; 8 hotspot on/off cycles with systemd-resolved staying active",
+  "venus_fix": "ad55c8756791 media: venus: venc: keep the core powered while streaming. venc dropped its runtime PM reference right after start_streaming; after the 2000 ms autosuspend the encoder core was power-collapsed while the session stayed open, and stopping or closing it then caused an SMMU fault, an interrupt storm and a dead codec until reboot. The reference is now held until stop_streaming.",
+  "tfa_fix": "92cf21b6e49e + fdc28ca8ae25: tfa98xx stops monitor_work and init_work without leaving one queued, and the Stop mixer control no longer holds the mutex that init_work needs while waiting for it (deadlock found by code reading, never reproduced)."
 }
