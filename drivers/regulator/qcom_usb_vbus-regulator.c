@@ -489,18 +489,16 @@ static int pmi8998_safe_enable(struct regulator_dev *rdev)
 	ret = pmi8998_moisture_check(s);
 	if (ret) {
 		mutex_lock(&s->lock);
-		if (!s->faulted) {
-			s->faulted = true;
-			s->connector_recovery = true;
-			s->sink_suspend_pending = true;
-			pmi8998_stop_otg(s);
-		}
+		/*
+		 * Mark connector recovery even if another fault latched Source
+		 * meanwhile, or nothing would ever lift the input suspend. Hold
+		 * the lock so that the dry recovery cannot run in between.
+		 */
+		s->faulted = true;
+		s->connector_recovery = true;
+		pmi8998_stop_otg(s);
+		s->sink_suspend_pending = !!pmi8998_suspend_sink_input(s);
 		mutex_unlock(&s->lock);
-		if (!pmi8998_suspend_sink_input(s)) {
-			mutex_lock(&s->lock);
-			s->sink_suspend_pending = false;
-			mutex_unlock(&s->lock);
-		}
 		mod_delayed_work(system_percpu_wq, &s->thermal_poll,
 				 msecs_to_jiffies(1000));
 		dev_err(s->dev, "connector ADC blocked OTG enable: %d\n", ret);
