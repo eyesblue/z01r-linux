@@ -575,16 +575,19 @@ static int tfa98xx_set_stop_ctl(struct snd_kcontrol *kcontrol,
 		tfa98xx_dsp_system_stable(tfa98xx->tfa, &ready);
 
 		if ((ucontrol->value.integer.value[i] != 0) && ready) {
-			cancel_delayed_work_sync(&tfa98xx->monitor_work);
-
+			/* monitor_work and init_work queue each other */
+			disable_delayed_work_sync(&tfa98xx->monitor_work);
 			cancel_delayed_work_sync(&tfa98xx->init_work);
-			if (tfa98xx->dsp_fw_state != TFA98XX_DSP_FW_OK)
+			if (tfa98xx->dsp_fw_state != TFA98XX_DSP_FW_OK) {
+				enable_delayed_work(&tfa98xx->monitor_work);
 				continue;
+			}
 
 			mutex_lock(&tfa98xx->dsp_lock);
 			tfa_dev_stop(tfa98xx->tfa);
 			tfa98xx->dsp_init = TFA98XX_DSP_INIT_STOPPED;
 			mutex_unlock(&tfa98xx->dsp_lock);
+			enable_delayed_work(&tfa98xx->monitor_work);
 		}
 
 		ucontrol->value.integer.value[i] = 0;
@@ -1449,7 +1452,8 @@ static void tfa98xx_dsp_init(struct tfa98xx *tfa98xx)
 				 * periodically, and re-init IC to recover if
 				 * needed.
 				 */
-				if (tfa98xx->tfa->dev_ops.tfa_status != NULL)
+				if (tfa98xx->dsp_init == TFA98XX_DSP_INIT_DONE &&
+				    tfa98xx->tfa->dev_ops.tfa_status != NULL)
 					queue_delayed_work(
 						tfa98xx->tfa98xx_wq,
 						&tfa98xx->monitor_work, 1 * HZ);
@@ -1669,15 +1673,18 @@ static int tfa98xx_mute(struct snd_soc_dai *dai, int mute, int stream)
 		tfa98xx_sync_count = 0;
 		mutex_unlock(&tfa98xx_mutex);
 
-		cancel_delayed_work_sync(&tfa98xx->monitor_work);
-
+		/* monitor_work and init_work queue each other */
+		disable_delayed_work_sync(&tfa98xx->monitor_work);
 		cancel_delayed_work_sync(&tfa98xx->init_work);
-		if (tfa98xx->dsp_fw_state != TFA98XX_DSP_FW_OK)
+		if (tfa98xx->dsp_fw_state != TFA98XX_DSP_FW_OK) {
+			enable_delayed_work(&tfa98xx->monitor_work);
 			return 0;
+		}
 		mutex_lock(&tfa98xx->dsp_lock);
 		tfa_dev_stop(tfa98xx->tfa);
 		tfa98xx->dsp_init = TFA98XX_DSP_INIT_STOPPED;
 		mutex_unlock(&tfa98xx->dsp_lock);
+		enable_delayed_work(&tfa98xx->monitor_work);
 		if (tfa98xx->flags & TFA98XX_FLAG_ADAPT_NOISE_MODE)
 			cancel_delayed_work_sync(&tfa98xx->nmodeupdate_work);
 	} else {
@@ -1778,7 +1785,7 @@ static void tfa98xx_remove(struct snd_soc_component *codec)
 	if (tfa98xx->irq > 0)
 		disable_irq(tfa98xx->irq);
 	cancel_delayed_work_sync(&tfa98xx->interrupt_work);
-	cancel_delayed_work_sync(&tfa98xx->monitor_work);
+	disable_delayed_work_sync(&tfa98xx->monitor_work);
 	cancel_delayed_work_sync(&tfa98xx->init_work);
 	cancel_delayed_work_sync(&tfa98xx->nmodeupdate_work);
 	tfa98xx_interrupt_enable(tfa98xx, false);
