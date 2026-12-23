@@ -101,6 +101,7 @@ struct pmic_typec_pdphy {
 	struct work_struct		receive_work;
 	struct regulator		*vdd_pdphy;
 	spinlock_t			lock;		/* Register atomicity */
+	bool				rx_on;		/* protected by lock */
 };
 
 static void qcom_pmic_typec_pdphy_reset_on(struct pmic_typec_pdphy *pmic_typec_pdphy)
@@ -333,6 +334,12 @@ static void qcom_pmic_typec_pdphy_pd_receive(struct pmic_typec_pdphy *pmic_typec
 
 	spin_lock_irqsave(&pmic_typec_pdphy->lock, flags);
 
+	/* TCPM may have turned reception off since the interrupt fired. */
+	if (!pmic_typec_pdphy->rx_on) {
+		ret = -EAGAIN;
+		goto done;
+	}
+
 	ret = regmap_read(pmic_typec_pdphy->regmap,
 			  pmic_typec_pdphy->base + USB_PDPHY_RX_SIZE_REG, &size);
 	if (ret)
@@ -415,6 +422,8 @@ static int qcom_pmic_typec_pdphy_set_pd_rx(struct tcpc_dev *tcpc, bool on)
 
 	ret = regmap_write(pmic_typec_pdphy->regmap,
 			   pmic_typec_pdphy->base + USB_PDPHY_RX_ACKNOWLEDGE_REG, !on);
+	if (!ret)
+		pmic_typec_pdphy->rx_on = on;
 
 	spin_unlock_irqrestore(&pmic_typec_pdphy->lock, flags);
 
@@ -476,6 +485,7 @@ static int qcom_pmic_typec_pdphy_enable(struct pmic_typec_pdphy *pmic_typec_pdph
 	qcom_pmic_typec_pdphy_reset_off(pmic_typec_pdphy);
 
 	/* Initialize RX buffer ownership to PDPHY HW */
+	pmic_typec_pdphy->rx_on = true;
 	ret = regmap_write(pmic_typec_pdphy->regmap,
 			   pmic_typec_pdphy->base + USB_PDPHY_RX_ACKNOWLEDGE_REG, 0);
 	if (ret)
