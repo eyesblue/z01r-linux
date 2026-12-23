@@ -7467,6 +7467,11 @@ static int tcpm_dr_set(struct typec_port *p, enum typec_data_role data)
 
 	mutex_lock(&port->swap_lock);
 	mutex_lock(&port->lock);
+	if (!port->registered) {
+		mutex_unlock(&port->lock);
+		mutex_unlock(&port->swap_lock);
+		return -ENODEV;
+	}
 
 	if (port->typec_caps.data != TYPEC_PORT_DRD) {
 		ret = -EINVAL;
@@ -7539,6 +7544,11 @@ static int tcpm_pr_set(struct typec_port *p, enum typec_role role)
 
 	mutex_lock(&port->swap_lock);
 	mutex_lock(&port->lock);
+	if (!port->registered) {
+		mutex_unlock(&port->lock);
+		mutex_unlock(&port->swap_lock);
+		return -ENODEV;
+	}
 
 	if (port->port_type != TYPEC_PORT_DRP) {
 		ret = -EINVAL;
@@ -7588,6 +7598,11 @@ static int tcpm_vconn_set(struct typec_port *p, enum typec_role role)
 
 	mutex_lock(&port->swap_lock);
 	mutex_lock(&port->lock);
+	if (!port->registered) {
+		mutex_unlock(&port->lock);
+		mutex_unlock(&port->swap_lock);
+		return -ENODEV;
+	}
 
 	if (port->state != SRC_READY && port->state != SNK_READY) {
 		ret = -EAGAIN;
@@ -7651,6 +7666,11 @@ static int tcpm_aug_set_op_curr(struct tcpm_port *port, u16 req_op_curr_ma)
 
 	mutex_lock(&port->swap_lock);
 	mutex_lock(&port->lock);
+	if (!port->registered) {
+		mutex_unlock(&port->lock);
+		mutex_unlock(&port->swap_lock);
+		return -ENODEV;
+	}
 
 	if (port->pps_data.active) {
 		req_op_curr_ma = req_op_curr_ma -
@@ -7717,6 +7737,11 @@ static int tcpm_aug_set_out_volt(struct tcpm_port *port, u16 req_out_volt_mv)
 
 	mutex_lock(&port->swap_lock);
 	mutex_lock(&port->lock);
+	if (!port->registered) {
+		mutex_unlock(&port->lock);
+		mutex_unlock(&port->swap_lock);
+		return -ENODEV;
+	}
 
 	if (port->pps_data.active) {
 		req_out_volt_mv = req_out_volt_mv - (req_out_volt_mv %
@@ -7779,6 +7804,11 @@ static int tcpm_pps_activate(struct tcpm_port *port, bool activate)
 
 	mutex_lock(&port->swap_lock);
 	mutex_lock(&port->lock);
+	if (!port->registered) {
+		mutex_unlock(&port->lock);
+		mutex_unlock(&port->swap_lock);
+		return -ENODEV;
+	}
 
 	if (!port->pps_data.supported) {
 		ret = -EOPNOTSUPP;
@@ -7947,6 +7977,11 @@ static int tcpm_port_type_set(struct typec_port *p, enum typec_port_type type)
 	struct tcpm_port *port = typec_get_drvdata(p);
 
 	mutex_lock(&port->lock);
+	if (!port->registered) {
+		mutex_unlock(&port->lock);
+		return -ENODEV;
+	}
+
 	if (type == port->port_type)
 		goto port_unlock;
 
@@ -7995,6 +8030,10 @@ static int tcpm_pd_set(struct typec_port *p, struct usb_power_delivery *pd)
 	int i, ret = 0;
 
 	mutex_lock(&port->lock);
+	if (!port->registered) {
+		mutex_unlock(&port->lock);
+		return -ENODEV;
+	}
 
 	if (port->selected_pd == pd)
 		goto unlock;
@@ -9016,7 +9055,10 @@ void tcpm_unregister_port(struct tcpm_port *port)
 {
 	int i;
 
+	/* Class and power supply operations check this under port->lock. */
+	mutex_lock(&port->lock);
 	port->registered = false;
+	mutex_unlock(&port->lock);
 	/* Drain running timer callbacks before releasing their worker. */
 	tcpm_cancel_timers(port);
 	kthread_destroy_worker(port->wq);
