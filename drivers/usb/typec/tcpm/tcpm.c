@@ -7209,7 +7209,11 @@ EXPORT_SYMBOL_GPL(tcpm_vbus_change);
 void tcpm_pd_hard_reset(struct tcpm_port *port)
 {
 	spin_lock(&port->pd_event_lock);
-	port->pd_events = TCPM_RESET_EVENT;
+	/*
+	 * Keep pending events: a port error or a VBUS change queued just
+	 * before the Hard Reset would otherwise be lost for good.
+	 */
+	port->pd_events |= TCPM_RESET_EVENT;
 	spin_unlock(&port->pd_event_lock);
 	kthread_queue_work(port->wq, &port->event_work);
 }
