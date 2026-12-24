@@ -1898,6 +1898,11 @@ static int ath10k_snoc_free_resources(struct ath10k *ar)
 
 	set_bit(ATH10K_SNOC_FLAG_UNREGISTERING, &ar_snoc->flags);
 
+	/* An event that did not see the flag yet can still queue register_work
+	 * after ath10k_core_unregister() cancelled it. Later events see it.
+	 */
+	cancel_work_sync(&ar_snoc->qmi->event_work);
+
 	ath10k_core_unregister(ar);
 	ath10k_fw_deinit(ar);
 	ath10k_snoc_free_irq(ar);
