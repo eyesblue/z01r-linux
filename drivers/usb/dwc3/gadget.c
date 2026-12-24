@@ -4929,6 +4929,9 @@ int dwc3_gadget_init(struct dwc3 *dwc)
 	}
 
 	init_completion(&dwc->ep0_in_setup);
+	/* A recovery dropped by the last gadget exit must not stay pending. */
+	dwc->err_state = DWC3_ERR_NONE;
+	dwc->err_recovery_count = 0;
 	INIT_WORK(&dwc->err_recovery_work, dwc3_err_recovery_work);
 	dwc->gadget = kzalloc_obj(struct usb_gadget);
 	if (!dwc->gadget) {
