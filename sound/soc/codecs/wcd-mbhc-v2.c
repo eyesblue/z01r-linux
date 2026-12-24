@@ -588,8 +588,18 @@ exit:
 static irqreturn_t wcd_mbhc_mech_plug_detect_irq(int irq, void *data)
 {
 	struct wcd_mbhc *mbhc = data;
+	/* Pairs with the release in wcd_mbhc_start(). */
+	struct wcd_mbhc_config *cfg = smp_load_acquire(&mbhc->cfg);
 
-	if (!mbhc->cfg->typec_analog_mux)
+	/*
+	 * The IRQ is requested before the jack is attached, and the detection
+	 * hardware may still be enabled from an earlier bind. Ignore events
+	 * until then; wcd_mbhc_initialise() enables detection again.
+	 */
+	if (!cfg)
+		return IRQ_HANDLED;
+
+	if (!cfg->typec_analog_mux)
 		schedule_work(&mbhc->mbhc_plug_detect_work);
 
 	return IRQ_HANDLED;
@@ -1442,8 +1452,9 @@ int wcd_mbhc_start(struct wcd_mbhc *mbhc, struct wcd_mbhc_config *cfg,
 	if (!mbhc || !cfg || !jack)
 		return -EINVAL;
 
-	mbhc->cfg = cfg;
 	mbhc->jack = jack;
+	/* The plug IRQ is already live and starts using the state from here. */
+	smp_store_release(&mbhc->cfg, cfg);
 
 	return wcd_mbhc_initialise(mbhc);
 }
@@ -1457,6 +1468,18 @@ void wcd_mbhc_stop(struct wcd_mbhc *mbhc)
 	disable_irq_nosync(mbhc->intr_ids->hph_right_ocp);
 }
 EXPORT_SYMBOL(wcd_mbhc_stop);
+
+/*
+ * Stop the plug works for good. mbhc_plug_detect_work queues correct_plug_swch
+ * and clears hs_detect_work_stop, so it has to go first. It also takes
+ * mbhc->lock: do not hold the lock here.
+ */
+static void wcd_mbhc_disable_plug_works(struct wcd_mbhc *mbhc)
+{
+	disable_work_sync(&mbhc->mbhc_plug_detect_work);
+	mbhc->hs_detect_work_stop = true;
+	disable_work_sync(&mbhc->correct_plug_swch);
+}
 
 int wcd_dt_parse_mbhc_data(struct device *dev, struct wcd_mbhc_config *cfg)
 {
@@ -1611,6 +1634,8 @@ err_free_btn_press_intr:
 err_free_sw_intr:
 	free_irq(mbhc->intr_ids->mbhc_sw_intr, mbhc);
 err_free_mbhc:
+	wcd_mbhc_disable_plug_works(mbhc);
+	disable_delayed_work_sync(&mbhc->mbhc_btn_dwork);
 	kfree(mbhc);
 
 	dev_err(dev, "Failed to request mbhc interrupts %d\n", ret);
@@ -1621,6 +1646,9 @@ EXPORT_SYMBOL(wcd_mbhc_init);
 
 void wcd_mbhc_deinit(struct wcd_mbhc *mbhc)
 {
+	/* The works enable and disable these IRQs, so stop them first. */
+	wcd_mbhc_disable_plug_works(mbhc);
+
 	free_irq(mbhc->intr_ids->hph_right_ocp, mbhc);
 	free_irq(mbhc->intr_ids->hph_left_ocp, mbhc);
 	free_irq(mbhc->intr_ids->mbhc_hs_rem_intr, mbhc);
@@ -1629,10 +1657,8 @@ void wcd_mbhc_deinit(struct wcd_mbhc *mbhc)
 	free_irq(mbhc->intr_ids->mbhc_btn_press_intr, mbhc);
 	free_irq(mbhc->intr_ids->mbhc_sw_intr, mbhc);
 
-	mutex_lock(&mbhc->lock);
-	wcd_cancel_hs_detect_plug(mbhc,	&mbhc->correct_plug_swch);
-	cancel_work_sync(&mbhc->mbhc_plug_detect_work);
-	mutex_unlock(&mbhc->lock);
+	/* Only the button press IRQ queues this one, and it is gone now. */
+	disable_delayed_work_sync(&mbhc->mbhc_btn_dwork);
 
 	kfree(mbhc);
 }
