@@ -305,6 +305,19 @@ static int qcom_pas_map_carveout(struct rproc *rproc, phys_addr_t mem_phys, size
 	return ret;
 }
 
+static void qcom_pas_handover(struct qcom_q6v5 *q6v5)
+{
+	struct qcom_pas *pas = container_of(q6v5, struct qcom_pas, q6v5);
+
+	if (pas->px_supply)
+		regulator_disable(pas->px_supply);
+	if (pas->cx_supply)
+		regulator_disable(pas->cx_supply);
+	clk_disable_unprepare(pas->aggre2_clk);
+	clk_disable_unprepare(pas->xo);
+	qcom_pas_pds_disable(pas, pas->proxy_pds, pas->proxy_pd_count);
+}
+
 static int qcom_pas_start(struct rproc *rproc)
 {
 	struct qcom_pas *pas = rproc->priv;
@@ -373,7 +386,23 @@ static int qcom_pas_start(struct rproc *rproc)
 	if (ret == -ETIMEDOUT) {
 		dev_err(pas->dev, "start timed out\n");
 		qcom_pas_shutdown(pas->pas_id);
-		goto unmap_carveout;
+		qcom_pas_unmap_carveout(rproc, pas->mem_phys, pas->mem_size);
+		qcom_pas_metadata_release(pas->pas_ctx);
+		if (pas->dtb_pas_id) {
+			qcom_pas_metadata_release(pas->dtb_pas_ctx);
+			qcom_pas_unmap_carveout(rproc, pas->dtb_mem_phys, pas->dtb_mem_size);
+		}
+
+		/*
+		 * The firmware ran, so it may have signalled the handover
+		 * before it got stuck. The proxy resources are released then,
+		 * and releasing them again would drop votes of other users.
+		 */
+		if (qcom_q6v5_unprepare(&pas->q6v5))
+			qcom_pas_handover(&pas->q6v5);
+
+		pas->firmware = NULL;
+		return ret;
 	}
 
 	qcom_pas_metadata_release(pas->pas_ctx);
@@ -414,19 +443,6 @@ disable_irqs:
 	pas->firmware = NULL;
 
 	return ret;
-}
-
-static void qcom_pas_handover(struct qcom_q6v5 *q6v5)
-{
-	struct qcom_pas *pas = container_of(q6v5, struct qcom_pas, q6v5);
-
-	if (pas->px_supply)
-		regulator_disable(pas->px_supply);
-	if (pas->cx_supply)
-		regulator_disable(pas->cx_supply);
-	clk_disable_unprepare(pas->aggre2_clk);
-	clk_disable_unprepare(pas->xo);
-	qcom_pas_pds_disable(pas, pas->proxy_pds, pas->proxy_pd_count);
 }
 
 static int qcom_pas_stop(struct rproc *rproc)
