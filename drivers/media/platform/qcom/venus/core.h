@@ -195,6 +195,10 @@ struct venus_format {
  * @hwmode_dev:	a flag indicating that HW_CTRL_TRIGGER is used in clock driver
  * @iova_state: a pointer to an array of dma_iova_state entries reserved for restricted IOVA region
  */
+/* venus_core::irq_flags */
+#define VENUS_IRQ_DISABLED	0
+#define VENUS_IRQ_STORM		1
+
 struct venus_core {
 	void __iomem *base;
 	void __iomem *vbif_base;
@@ -236,6 +240,7 @@ struct venus_core {
 	struct completion done;
 	unsigned int error;
 	unsigned long sys_error;
+	unsigned long irq_flags;
 	wait_queue_head_t sys_err_done;
 	const struct hfi_core_ops *core_ops;
 	const struct venus_pm_ops *pm_ops;

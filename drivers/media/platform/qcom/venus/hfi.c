@@ -557,7 +557,9 @@ irqreturn_t hfi_isr(int irq, void *dev)
 		count = 0;
 	}
 	if (++count > 20000) {
-		disable_irq_nosync(irq);
+		set_bit(VENUS_IRQ_STORM, &core->irq_flags);
+		if (!test_and_set_bit(VENUS_IRQ_DISABLED, &core->irq_flags))
+			disable_irq_nosync(irq);
 		dev_err(core->dev,
 			"interrupt storm (>20000/s), disabling IRQ %d until reboot\n",
 			irq);

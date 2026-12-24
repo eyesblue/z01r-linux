@@ -56,6 +56,20 @@ static void venus_coredump(struct venus_core *core)
 	dev_coredumpv(dev, data, mem_size, GFP_KERNEL);
 }
 
+static void venus_irq_disable(struct venus_core *core)
+{
+	if (!test_and_set_bit(VENUS_IRQ_DISABLED, &core->irq_flags))
+		disable_irq_nosync(core->irq);
+}
+
+/* After an interrupt storm the IRQ stays off until reboot. */
+static void venus_irq_enable(struct venus_core *core)
+{
+	if (!test_bit(VENUS_IRQ_STORM, &core->irq_flags) &&
+	    test_and_clear_bit(VENUS_IRQ_DISABLED, &core->irq_flags))
+		enable_irq(core->irq);
+}
+
 static void venus_event_notify(struct venus_core *core, u32 event)
 {
 	struct venus_inst *inst;
@@ -75,8 +89,10 @@ static void venus_event_notify(struct venus_core *core, u32 event)
 		inst->ops->event_notify(inst, EVT_SESSION_ERROR, NULL);
 	mutex_unlock(&core->lock);
 
-	disable_irq_nosync(core->irq);
-	schedule_delayed_work(&core->work, msecs_to_jiffies(10));
+	venus_irq_disable(core);
+	/* Freezable: recovery must not touch the hardware during suspend. */
+	queue_delayed_work(system_freezable_wq, &core->work,
+			   msecs_to_jiffies(10));
 }
 
 static const struct hfi_core_ops venus_core_ops = {
@@ -147,7 +163,7 @@ static void venus_sys_error_handler(struct work_struct *work)
 		failed = true;
 	}
 
-	enable_irq(core->irq);
+	venus_irq_enable(core);
 
 	mutex_unlock(&core->lock);
 
@@ -160,11 +176,13 @@ static void venus_sys_error_handler(struct work_struct *work)
 	pm_runtime_put_sync(core->dev);
 
 	if (failed) {
-		disable_irq_nosync(core->irq);
+		venus_irq_disable(core);
 		dev_warn_ratelimited(core->dev,
 				     "System error has occurred, recovery failed to %s\n",
 				     err_msg);
-		schedule_delayed_work(&core->work, msecs_to_jiffies(10));
+		if (!test_bit(VENUS_IRQ_STORM, &core->irq_flags))
+			queue_delayed_work(system_freezable_wq, &core->work,
+					   msecs_to_jiffies(10));
 		return;
 	}
 
