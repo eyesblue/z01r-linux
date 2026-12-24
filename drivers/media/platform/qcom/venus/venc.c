@@ -530,6 +530,7 @@ venc_encoder_cmd(struct file *file, void *fh, struct v4l2_encoder_cmd *cmd)
 {
 	struct venus_inst *inst = to_inst(file);
 	struct hfi_frame_data fdata = {0};
+	enum venus_enc_state state;
 	int ret = 0;
 
 	ret = v4l2_m2m_ioctl_try_encoder_cmd(file, fh, cmd);
@@ -574,9 +575,13 @@ venc_encoder_cmd(struct file *file, void *fh, struct v4l2_encoder_cmd *cmd)
 		fdata.device_addr = inst->eos_da;
 		fdata.alloc_len = inst->eos_size;
 
-		ret = hfi_session_process_buf(inst, &fdata);
-
+		/* The last buffer can return before process_buf() does. */
+		state = inst->enc_state;
 		inst->enc_state = VENUS_ENC_STATE_DRAIN;
+
+		ret = hfi_session_process_buf(inst, &fdata);
+		if (ret)
+			inst->enc_state = state;
 	} else if (cmd->cmd == V4L2_ENC_CMD_START) {
 		if (inst->enc_state == VENUS_ENC_STATE_DRAIN) {
 			ret = -EBUSY;
