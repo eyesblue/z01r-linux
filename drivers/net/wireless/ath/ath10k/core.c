@@ -2638,6 +2638,14 @@ static void ath10k_core_restart(struct work_struct *work)
 
 	switch (ar->state) {
 	case ATH10K_STATE_ON:
+		/* An ath10k_start() that held conf_mutex until now cleared the
+		 * flag set above in ath10k_core_start(). Without it, every
+		 * command sent until mac80211 reconfigures the device waits
+		 * for tx credits until it times out. When the caller is the
+		 * interface being brought up, it also holds the locks that
+		 * the reconfiguration needs.
+		 */
+		set_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags);
 		ar->state = ATH10K_STATE_RESTARTING;
 		ath10k_halt(ar);
 		ath10k_scan_finish(ar);
