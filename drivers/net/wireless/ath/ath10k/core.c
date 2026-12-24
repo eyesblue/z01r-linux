@@ -2537,7 +2537,11 @@ static void ath10k_core_recovery_check_work(struct work_struct *work)
 	if (atomic_read(&ar->fail_cont_count) >= ATH10K_RECOVERY_MAX_FAIL_COUNT) {
 		ath10k_err(ar, "consecutive fail %d times, will shutdown driver!",
 			   atomic_read(&ar->fail_cont_count));
-		ar->state = ATH10K_STATE_WEDGED;
+		/* Changing the state needs conf_mutex. Do not wait for it here:
+		 * its holder may be waiting for svc_rdy_work, which runs on the
+		 * same single threaded workqueue.
+		 */
+		queue_work(ar->workqueue, &ar->restart_work);
 		return;
 	}
 
@@ -2635,6 +2639,14 @@ static void ath10k_core_restart(struct work_struct *work)
 	cancel_work_sync(&ar->set_coverage_class_work);
 
 	mutex_lock(&ar->conf_mutex);
+
+	/* Give up only on a running device. In the other states it is already
+	 * halted, and WEDGED would make ath10k_start() or ath10k_stop() halt it
+	 * a second time.
+	 */
+	if (atomic_read(&ar->fail_cont_count) >= ATH10K_RECOVERY_MAX_FAIL_COUNT &&
+	    (ar->state == ATH10K_STATE_ON || ar->state == ATH10K_STATE_RESTARTED))
+		ar->state = ATH10K_STATE_WEDGED;
 
 	switch (ar->state) {
 	case ATH10K_STATE_ON:

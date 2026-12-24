@@ -5214,16 +5214,27 @@ static int ath10k_start(struct ieee80211_hw *hw)
 		ar->state = ATH10K_STATE_ON;
 		/* Only a completed recovery clears this. One that found the
 		 * device off, or was cut short by a stop, never completes and
-		 * would block every later recovery.
+		 * would block every later recovery. The same goes for the
+		 * failures counted before the device was turned off.
 		 */
 		atomic_set(&ar->pending_recovery, 0);
+		atomic_set(&ar->fail_cont_count, 0);
 		break;
 	case ATH10K_STATE_RESTARTING:
 		ar->state = ATH10K_STATE_RESTARTED;
 		break;
+	case ATH10K_STATE_WEDGED:
+		/* mac80211 does not call stop() after a failed start(), so the
+		 * device has to be turned off here. Otherwise it stays wedged
+		 * and no later start() can succeed.
+		 */
+		if (!ar->hw_rfkill_on)
+			ath10k_halt(ar);
+		ar->state = ATH10K_STATE_OFF;
+		ret = -EINVAL;
+		goto err;
 	case ATH10K_STATE_ON:
 	case ATH10K_STATE_RESTARTED:
-	case ATH10K_STATE_WEDGED:
 		WARN_ON(1);
 		ret = -EINVAL;
 		goto err;
