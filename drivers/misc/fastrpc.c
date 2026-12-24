@@ -17,6 +17,7 @@
 #include <linux/sort.h>
 #include <linux/of_platform.h>
 #include <linux/rpmsg.h>
+#include <linux/rwsem.h>
 #include <linux/scatterlist.h>
 #include <linux/slab.h>
 #include <linux/firmware/qcom/qcom_scm.h>
@@ -221,7 +222,8 @@ struct fastrpc_buf_overlap {
 };
 
 struct fastrpc_buf {
-	struct fastrpc_user *fl;
+	/* Referenced: an exported dma-buf can outlive the user */
+	struct fastrpc_channel_ctx *cctx;
 	struct dma_buf *dmabuf;
 	struct device *dev;
 	void *virt;
@@ -276,6 +278,8 @@ struct fastrpc_invoke_ctx {
 	bool is_work_done;
 	/* process updates poll memory instead of glink response */
 	bool is_polled;
+	/* the DSP owns a reference; stable once rpdev is cleared */
+	bool sent;
 	/* set once put_work is queued; atomic as it's set from IRQ context */
 	atomic_t put_work_scheduled;
 	struct kref refcount;
@@ -311,7 +315,15 @@ struct fastrpc_channel_ctx {
 	int sesscount;
 	int vmcount;
 	struct qcom_scm_vmperm vmperms[FASTRPC_MAX_VMIDS];
+	/* Taken for reading while sending, for writing to clear rpdev */
+	struct rw_semaphore rpdev_lock;
 	struct rpmsg_device *rpdev;
+	/*
+	 * The rpmsg device, referenced for as long as this context lives.
+	 * Buffers of sessions without a SID are allocated from it and are
+	 * freed after the DSP and its rpmsg device are gone.
+	 */
+	struct device *rdev;
 	struct fastrpc_session_ctx session[FASTRPC_MAX_SESSIONS];
 	spinlock_t lock;
 	struct idr ctx_idr;
@@ -382,6 +394,36 @@ static inline u64 fastrpc_sid_offset(struct fastrpc_channel_ctx *cctx,
 				     struct fastrpc_session_ctx *sctx)
 {
 	return (u64)sctx->sid << cctx->soc_data->sid_pos;
+}
+
+static void fastrpc_channel_ctx_free(struct kref *ref)
+{
+	struct fastrpc_channel_ctx *cctx;
+	int i;
+
+	cctx = container_of(ref, struct fastrpc_channel_ctx, refcount);
+
+	for (i = 0; i < FASTRPC_MAX_SESSIONS; i++)
+		put_device(cctx->session[i].dev);
+
+	/* All buffers are freed, nothing needs the memory region any more */
+	of_reserved_mem_device_release(cctx->rdev);
+	if (cctx->rdev->dma_mask == &cctx->dma_mask)
+		cctx->rdev->dma_mask = NULL;
+	put_device(cctx->rdev);
+
+	idr_destroy(&cctx->ctx_idr);
+	kfree(cctx);
+}
+
+static void fastrpc_channel_ctx_get(struct fastrpc_channel_ctx *cctx)
+{
+	kref_get(&cctx->refcount);
+}
+
+static void fastrpc_channel_ctx_put(struct fastrpc_channel_ctx *cctx)
+{
+	kref_put(&cctx->refcount, fastrpc_channel_ctx_free);
 }
 
 static void fastrpc_free_map(struct kref *ref)
@@ -478,7 +520,8 @@ static void fastrpc_buf_free(struct fastrpc_buf *buf)
 		return;
 
 	dma_free_coherent(buf->dev, buf->size, buf->virt,
-			  fastrpc_ipa_to_dma_addr(buf->fl->cctx, buf->dma_addr));
+			  fastrpc_ipa_to_dma_addr(buf->cctx, buf->dma_addr));
+	fastrpc_channel_ctx_put(buf->cctx);
 	kfree(buf);
 }
 
@@ -495,7 +538,7 @@ static int __fastrpc_buf_alloc(struct fastrpc_user *fl, struct device *dev,
 	INIT_LIST_HEAD(&buf->node);
 	mutex_init(&buf->lock);
 
-	buf->fl = fl;
+	buf->cctx = fl->cctx;
 	buf->virt = NULL;
 	buf->dma_addr = 0;
 	buf->size = size;
@@ -510,6 +553,7 @@ static int __fastrpc_buf_alloc(struct fastrpc_user *fl, struct device *dev,
 		return -ENOMEM;
 	}
 
+	fastrpc_channel_ctx_get(buf->cctx);
 	*obuf = buf;
 
 	return 0;
@@ -536,29 +580,7 @@ static int fastrpc_buf_alloc(struct fastrpc_user *fl, struct device *dev,
 static int fastrpc_remote_heap_alloc(struct fastrpc_user *fl, struct device *dev,
 				     u64 size, struct fastrpc_buf **obuf)
 {
-	struct device *rdev = &fl->cctx->rpdev->dev;
-
-	return  __fastrpc_buf_alloc(fl, rdev, size, obuf);
-}
-
-static void fastrpc_channel_ctx_free(struct kref *ref)
-{
-	struct fastrpc_channel_ctx *cctx;
-
-	cctx = container_of(ref, struct fastrpc_channel_ctx, refcount);
-
-	idr_destroy(&cctx->ctx_idr);
-	kfree(cctx);
-}
-
-static void fastrpc_channel_ctx_get(struct fastrpc_channel_ctx *cctx)
-{
-	kref_get(&cctx->refcount);
-}
-
-static void fastrpc_channel_ctx_put(struct fastrpc_channel_ctx *cctx)
-{
-	kref_put(&cctx->refcount, fastrpc_channel_ctx_free);
+	return  __fastrpc_buf_alloc(fl, fl->cctx->rdev, size, obuf);
 }
 
 static void fastrpc_context_put(struct fastrpc_invoke_ctx *ctx);
@@ -881,7 +903,7 @@ static int fastrpc_dma_buf_attach(struct dma_buf *dmabuf,
 		return -ENOMEM;
 
 	ret = dma_get_sgtable(buffer->dev, &a->sgt, buffer->virt,
-			      fastrpc_ipa_to_dma_addr(buffer->fl->cctx, buffer->dma_addr),
+			      fastrpc_ipa_to_dma_addr(buffer->cctx, buffer->dma_addr),
 			      buffer->size);
 	if (ret < 0) {
 		dev_err(buffer->dev, "failed to get scatterlist from DMA API\n");
@@ -931,7 +953,7 @@ static int fastrpc_mmap(struct dma_buf *dmabuf,
 	dma_resv_assert_held(dmabuf->resv);
 
 	return dma_mmap_coherent(buf->dev, vma, buf->virt,
-				 fastrpc_ipa_to_dma_addr(buf->fl->cctx, buf->dma_addr), size);
+				 fastrpc_ipa_to_dma_addr(buf->cctx, buf->dma_addr), size);
 }
 
 static const struct dma_buf_ops fastrpc_dma_buf_ops = {
@@ -1365,15 +1387,25 @@ static int fastrpc_invoke_send(struct fastrpc_session_ctx *sctx,
 	msg->sc = ctx->sc;
 	msg->addr = ctx->buf ? ctx->buf->dma_addr : 0;
 	msg->size = roundup(ctx->msg_sz, PAGE_SIZE);
+
+	/*
+	 * The endpoint goes away with the rpmsg device, so keep the removal
+	 * out until the message is sent.
+	 */
+	guard(rwsem_read)(&cctx->rpdev_lock);
+	if (!cctx->rpdev)
+		return -EPIPE;
+
 	fastrpc_context_get(ctx);
+	ctx->sent = true;
 
 	ret = rpmsg_send(cctx->rpdev->ept, (void *)msg, sizeof(*msg));
-
-	if (ret)
+	if (ret) {
+		ctx->sent = false;
 		fastrpc_context_put(ctx);
+	}
 
 	return ret;
-
 }
 
 static u32 fastrpc_read_poll_addr(struct fastrpc_invoke_ctx *ctx)
@@ -1548,7 +1580,7 @@ static bool is_session_rejected(struct fastrpc_user *fl, bool unsigned_pd_reques
 		 * that does not support unsigned PD offload
 		 */
 		if (!fl->cctx->unsigned_support || !unsigned_pd_request) {
-			dev_err(&fl->cctx->rpdev->dev, "Error: Untrusted application trying to offload to signed PD\n");
+			dev_err(fl->cctx->rdev, "Error: Untrusted application trying to offload to signed PD\n");
 			return true;
 		}
 	}
@@ -1892,7 +1924,7 @@ static int fastrpc_device_open(struct inode *inode, struct file *filp)
 
 	fl->sctx = fastrpc_session_alloc(fl);
 	if (!fl->sctx) {
-		dev_err_ratelimited(&cctx->rpdev->dev, "No session available\n");
+		dev_err_ratelimited(cctx->rdev, "No session available\n");
 		mutex_destroy(&fl->mutex);
 		kfree(fl);
 		fastrpc_channel_ctx_put(cctx);
@@ -2041,12 +2073,12 @@ static int fastrpc_get_info_from_kernel(struct fastrpc_ioctl_capability *cap,
 
 	err = fastrpc_get_info_from_dsp(fl, dsp_attributes, FASTRPC_MAX_DSP_ATTRIBUTES);
 	if (err == DSP_UNSUPPORTED_API) {
-		dev_info(&cctx->rpdev->dev,
+		dev_info(cctx->rdev,
 			 "Warning: DSP capabilities not supported\n");
 		kfree(dsp_attributes);
 		return -EOPNOTSUPP;
 	} else if (err) {
-		dev_dbg(&cctx->rpdev->dev, "Error: dsp information is incorrect err: %d\n", err);
+		dev_dbg(cctx->rdev, "Error: dsp information is incorrect err: %d\n", err);
 		kfree(dsp_attributes);
 		return err;
 	}
@@ -2101,7 +2133,7 @@ static int fastrpc_get_dsp_info(struct fastrpc_user *fl, char __user *argp)
 	cap.capability = 0;
 
 	if (cap.attribute_id >= FASTRPC_MAX_DSP_ATTRIBUTES) {
-		dev_err(&fl->cctx->rpdev->dev, "Error: invalid attribute: %d, err: %d\n",
+		dev_err(fl->cctx->rdev, "Error: invalid attribute: %d, err: %d\n",
 			cap.attribute_id, err);
 		return -EOVERFLOW;
 	}
@@ -2484,7 +2516,8 @@ static int fastrpc_cb_probe(struct platform_device *pdev)
 	sess = &cctx->session[cctx->sesscount++];
 	sess->used = false;
 	sess->valid = true;
-	sess->dev = dev;
+	/* Released in fastrpc_channel_ctx_free() */
+	sess->dev = get_device(dev);
 	dev_set_drvdata(dev, sess);
 	sess->sid = sid;
 
@@ -2499,6 +2532,7 @@ static int fastrpc_cb_probe(struct platform_device *pdev)
 				break;
 			dup_sess = &cctx->session[cctx->sesscount++];
 			memcpy(dup_sess, sess, sizeof(*dup_sess));
+			get_device(dup_sess->dev);
 		}
 	}
 	spin_unlock_irqrestore(&cctx->lock, flags);
@@ -2698,6 +2732,11 @@ static int fastrpc_init_reserved_mem(struct fastrpc_channel_ctx *cctx,
 				  cctx->vmperms, cctx->vmcount);
 }
 
+/*
+ * Called after rpdev was cleared, so no context is sent any more. One that was
+ * not sent has no DSP reference to drop: its invoker still uses it and gets
+ * -EPIPE from fastrpc_invoke_send().
+ */
 static void fastrpc_notify_users(struct fastrpc_user *user)
 {
 	struct fastrpc_invoke_ctx *ctx;
@@ -2706,7 +2745,8 @@ static void fastrpc_notify_users(struct fastrpc_user *user)
 	list_for_each_entry(ctx, &user->pending, node) {
 		ctx->retval = -EPIPE;
 		complete(&ctx->work);
-		fastrpc_context_schedule_put_work(ctx);
+		if (ctx->sent)
+			fastrpc_context_schedule_put_work(ctx);
 	}
 	/*
 	 * Invoker ref for a parked context is released by fastrpc_user_free()
@@ -2715,7 +2755,8 @@ static void fastrpc_notify_users(struct fastrpc_user *user)
 	list_for_each_entry(ctx, &user->interrupted, node) {
 		ctx->retval = -EPIPE;
 		complete(&ctx->work);
-		fastrpc_context_schedule_put_work(ctx);
+		if (ctx->sent)
+			fastrpc_context_schedule_put_work(ctx);
 	}
 	spin_unlock(&user->lock);
 }
@@ -2747,9 +2788,6 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
 		return -EINVAL;
 	}
 
-	if (devm_of_reserved_mem_device_init(rdev))
-		dev_dbg(rdev, "no reserved DMA memory for FASTRPC\n");
-
 	vmcount = of_property_read_variable_u32_array(rdev->of_node,
 				"qcom,vmids", &vmids[0], 0, FASTRPC_MAX_VMIDS);
 	if (vmcount < 0)
@@ -2768,6 +2806,10 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
 			data->vmperms[i].perm = QCOM_SCM_PERM_RWX;
 		}
 	}
+
+	/* Not devm: buffers from this region can outlive the driver binding */
+	if (of_reserved_mem_device_init(rdev))
+		dev_dbg(rdev, "no reserved DMA memory for FASTRPC\n");
 
 	err = fastrpc_init_reserved_mem(data, rdev, domain_id);
 	if (err)
@@ -2788,12 +2830,14 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
 	spin_lock_init(&data->lock);
 	idr_init(&data->ctx_idr);
 	data->domain_id = domain_id;
+	init_rwsem(&data->rpdev_lock);
 	data->rpdev = rpdev;
+	data->rdev = get_device(rdev);
 	dev_set_drvdata(&rpdev->dev, data);
 
 	err = of_platform_populate(rdev->of_node, NULL, NULL, rdev);
 	if (err)
-		goto err_free_data;
+		goto err_depopulate;
 
 	switch (domain_id) {
 	case ADSP_DOMAIN_ID:
@@ -2836,8 +2880,11 @@ err_depopulate:
 	 * can hold a cctx reference. Drop only our reference instead of
 	 * freeing the context directly.
 	 */
-	spin_lock_irqsave(&data->lock, flags);
+	down_write(&data->rpdev_lock);
 	data->rpdev = NULL;
+	up_write(&data->rpdev_lock);
+
+	spin_lock_irqsave(&data->lock, flags);
 	list_for_each_entry(user, &data->users, user)
 		fastrpc_notify_users(user);
 	spin_unlock_irqrestore(&data->lock, flags);
@@ -2847,6 +2894,7 @@ err_depopulate:
 	return err;
 
 err_free_data:
+	of_reserved_mem_device_release(rdev);
 	kfree(data);
 	return err;
 }
@@ -2864,8 +2912,11 @@ static void fastrpc_rpmsg_remove(struct rpmsg_device *rpdev)
 		misc_deregister(&cctx->secure_fdevice->miscdev);
 
 	/* No invocations past this point */
-	spin_lock_irqsave(&cctx->lock, flags);
+	down_write(&cctx->rpdev_lock);
 	cctx->rpdev = NULL;
+	up_write(&cctx->rpdev_lock);
+
+	spin_lock_irqsave(&cctx->lock, flags);
 	list_for_each_entry(user, &cctx->users, user)
 		fastrpc_notify_users(user);
 	spin_unlock_irqrestore(&cctx->lock, flags);
