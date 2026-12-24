@@ -2681,6 +2681,7 @@ static int dwc3_gadget_run_stop(struct dwc3 *dwc, int is_on)
 	u32			reg;
 	u32			timeout = 2000;
 	u32			saved_config = 0;
+	unsigned long		flags;
 
 	if (pm_runtime_suspended(dwc->dev))
 		return 0;
@@ -2712,6 +2713,8 @@ static int dwc3_gadget_run_stop(struct dwc3 *dwc, int is_on)
 	if (saved_config)
 		dwc3_writel(dwc, DWC3_GUSB2PHYCFG(0), reg);
 
+	/* Disconnect and reset interrupts also rewrite DCTL. */
+	spin_lock_irqsave(&dwc->lock, flags);
 	reg = dwc3_readl(dwc, DWC3_DCTL);
 	if (is_on) {
 		if (DWC3_VER_IS_WITHIN(DWC3, ANY, 187A)) {
@@ -2733,6 +2736,7 @@ static int dwc3_gadget_run_stop(struct dwc3 *dwc, int is_on)
 
 	dwc3_pre_run_stop(dwc, is_on);
 	dwc3_gadget_dctl_write_safe(dwc, reg);
+	spin_unlock_irqrestore(&dwc->lock, flags);
 
 	do {
 		usleep_range(1000, 2000);
