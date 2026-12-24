@@ -832,7 +832,7 @@ static ssize_t gs_write(struct tty_struct *tty, const u8 *buf, size_t count)
 	struct gs_port	*port = tty->driver_data;
 	unsigned long	flags;
 	int ret = 0;
-	struct gserial  *gser = port->port_usb;
+	struct gserial  *gser;
 
 	pr_vdebug("gs_write: ttyGS%d (%p) writing %zu bytes\n",
 			port->port_num, tty, count);
@@ -841,7 +841,8 @@ static ssize_t gs_write(struct tty_struct *tty, const u8 *buf, size_t count)
 	if (count)
 		count = kfifo_in(&port->port_write_buf, buf, count);
 
-	if (port->suspended) {
+	gser = port->port_usb;
+	if (port->suspended && gser) {
 		spin_unlock_irqrestore(&port->port_lock, flags);
 		ret = gserial_wakeup_host(gser);
 		if (ret) {
@@ -880,12 +881,13 @@ static void gs_flush_chars(struct tty_struct *tty)
 	struct gs_port	*port = tty->driver_data;
 	unsigned long	flags;
 	int ret = 0;
-	struct gserial  *gser = port->port_usb;
+	struct gserial  *gser;
 
 	pr_vdebug("gs_flush_chars: (%d,%p)\n", port->port_num, tty);
 
 	spin_lock_irqsave(&port->port_lock, flags);
-	if (port->suspended) {
+	gser = port->port_usb;
+	if (port->suspended && gser) {
 		spin_unlock_irqrestore(&port->port_lock, flags);
 		ret = gserial_wakeup_host(gser);
 		if (ret) {
