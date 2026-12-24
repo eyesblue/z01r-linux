@@ -610,6 +610,32 @@ static int qcom_slim_ngd_tx_msg_post(struct qcom_slim_ngd_ctrl *ctrl,
 	return 0;
 }
 
+/* Give back the buffer from the last tx_msg_get, which was never posted. */
+static void qcom_slim_ngd_tx_msg_unget(struct qcom_slim_ngd_ctrl *ctrl)
+{
+	guard(spinlock_irqsave)(&ctrl->tx_buf_lock);
+
+	ctrl->tx_tail = (ctrl->tx_tail + QCOM_SLIM_NGD_DESC_NUM - 1) %
+			QCOM_SLIM_NGD_DESC_NUM;
+	ctrl->txdesc[ctrl->tx_tail].comp = NULL;
+}
+
+/*
+ * The caller stops waiting and its completion goes away, but the DMA may still
+ * finish later. The descriptor stays in use until then.
+ */
+static void qcom_slim_ngd_tx_msg_abandon(struct qcom_slim_ngd_ctrl *ctrl,
+					 void *buf, struct completion *comp)
+{
+	struct qcom_slim_ngd_dma_desc *desc;
+
+	guard(spinlock_irqsave)(&ctrl->tx_buf_lock);
+
+	desc = &ctrl->txdesc[(buf - ctrl->tx_base) / SLIM_MSGQ_BUF_LEN];
+	if (desc->comp == comp)
+		desc->comp = NULL;
+}
+
 static void qcom_slim_ngd_rx(struct qcom_slim_ngd_ctrl *ctrl, u8 *buf)
 {
 	u8 mc, mt, len;
@@ -728,6 +754,8 @@ static int qcom_slim_ngd_init_tx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
 	int ret = 0;
 	int size;
 
+	guard(mutex)(&ctrl->tx_lock);
+
 	ctrl->dma_tx_channel = dma_request_chan(dev, "tx");
 	if (IS_ERR(ctrl->dma_tx_channel)) {
 		dev_err(dev, "Failed to request TX dma channel");
@@ -826,12 +854,6 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
 		return -EINVAL;
 	}
 
-	pbuf = qcom_slim_ngd_tx_msg_get(ctrl, txn->rl, &tx_sent);
-	if (!pbuf) {
-		dev_err(ctrl->dev, "Message buffer unavailable\n");
-		return -ENOMEM;
-	}
-
 	if (txn->mt == SLIM_MSG_MT_CORE &&
 		(txn->mc == SLIM_MSG_MC_CONNECT_SOURCE ||
 		txn->mc == SLIM_MSG_MC_CONNECT_SINK ||
@@ -874,6 +896,25 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
 		txn->rl = txn->msg->num_bytes + 4;
 	}
 
+	/*
+	 * tx_lock also keeps the DMA buffers and the channel alive: suspend and
+	 * subsystem restart take it to tear them down.
+	 */
+	mutex_lock(&ctrl->tx_lock);
+	if (!ctrl->tx_base) {
+		dev_err_ratelimited(ctrl->dev, "TX without DMA, MC:0x%x,mt:0x%x\n",
+				    txn->mc, txn->mt);
+		ret = -EREMOTEIO;
+		goto err_unlock;
+	}
+
+	pbuf = qcom_slim_ngd_tx_msg_get(ctrl, txn->rl, &tx_sent);
+	if (!pbuf) {
+		dev_err(ctrl->dev, "Message buffer unavailable\n");
+		ret = -ENOMEM;
+		goto err_unlock;
+	}
+
 	/* HW expects length field to be excluded */
 	txn->rl--;
 	puc = (u8 *)pbuf;
@@ -899,33 +940,46 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
 	if (txn->msg && txn->msg->wbuf)
 		memcpy(puc, txn->msg->wbuf, txn->msg->num_bytes);
 
-	mutex_lock(&ctrl->tx_lock);
 	ret = qcom_slim_ngd_tx_msg_post(ctrl, pbuf, txn->rl);
 	if (ret) {
-		mutex_unlock(&ctrl->tx_lock);
-		return ret;
+		qcom_slim_ngd_tx_msg_unget(ctrl);
+		goto err_unlock;
 	}
 
 	time_left = wait_for_completion_timeout(&tx_sent, HZ);
 	if (!time_left) {
 		dev_err(sctrl->dev, "TX timed out:MC:0x%x,mt:0x%x", txn->mc,
 					txn->mt);
-		mutex_unlock(&ctrl->tx_lock);
-		return -ETIMEDOUT;
+		qcom_slim_ngd_tx_msg_abandon(ctrl, pbuf, &tx_sent);
+		ret = -ETIMEDOUT;
+		goto err_unlock;
 	}
 
 	if (usr_msg) {
 		time_left = wait_for_completion_timeout(&done, HZ);
-		if (!time_left) {
+		/* Not pending any more means that the reply came just in time. */
+		if (!time_left && slim_free_txn_tid(sctrl, txn)) {
 			dev_err(sctrl->dev, "TX timed out:MC:0x%x,mt:0x%x",
 				txn->mc, txn->mt);
-			mutex_unlock(&ctrl->tx_lock);
-			return -ETIMEDOUT;
+			txn->tid = 0;
+			ret = -ETIMEDOUT;
+			goto err_unlock;
 		}
 	}
 
 	mutex_unlock(&ctrl->tx_lock);
 	return 0;
+
+err_unlock:
+	mutex_unlock(&ctrl->tx_lock);
+	/*
+	 * The response writes to rbuf and done, which end here. A cleared tid
+	 * tells the caller that the runtime PM vote is still its own.
+	 */
+	if (usr_msg && txn->tid && slim_free_txn_tid(sctrl, txn))
+		txn->tid = 0;
+
+	return ret;
 }
 
 static int qcom_slim_ngd_xfer_msg_sync(struct slim_controller *ctrl,
@@ -935,27 +989,30 @@ static int qcom_slim_ngd_xfer_msg_sync(struct slim_controller *ctrl,
 	int ret;
 	unsigned long time_left;
 
+	txn->comp = &done;
+
 	ret = pm_runtime_get_sync(ctrl->dev);
 	if (ret < 0)
-		goto pm_put;
-
-	txn->comp = &done;
+		goto err_free_tid;
 
 	ret = qcom_slim_ngd_xfer_msg(ctrl, txn);
 	if (ret)
-		goto pm_put;
+		goto err_free_tid;
 
 	time_left = wait_for_completion_timeout(&done, HZ);
-	if (!time_left) {
+	/* Not pending any more means that the reply came just in time. */
+	if (!time_left && slim_free_txn_tid(ctrl, txn)) {
 		dev_err(ctrl->dev, "TX timed out:MC:0x%x,mt:0x%x", txn->mc,
 				txn->mt);
-		ret = -ETIMEDOUT;
-		goto pm_put;
+		pm_runtime_put(ctrl->dev);
+		return -ETIMEDOUT;
 	}
 	return 0;
 
-pm_put:
-	pm_runtime_put(ctrl->dev);
+err_free_tid:
+	/* A response, if there was one, has already dropped the vote. */
+	if (slim_free_txn_tid(ctrl, txn))
+		pm_runtime_put(ctrl->dev);
 
 	return ret;
 }
@@ -1073,7 +1130,6 @@ static int qcom_slim_ngd_enable_stream(struct slim_stream_runtime *rt)
 	txn.rl = txn.msg->num_bytes + 4;
 	ret = qcom_slim_ngd_xfer_msg_sync(ctrl, &txn);
 	if (ret) {
-		slim_free_txn_tid(ctrl, &txn);
 		dev_err(&sdev->dev, "TX timed out:MC:0x%x,mt:0x%x", txn.mc,
 				txn.mt);
 		return ret;
@@ -1093,7 +1149,6 @@ static int qcom_slim_ngd_enable_stream(struct slim_stream_runtime *rt)
 	wbuf[0] = txn.tid;
 	ret = qcom_slim_ngd_xfer_msg_sync(ctrl, &txn);
 	if (ret) {
-		slim_free_txn_tid(ctrl, &txn);
 		dev_err(&sdev->dev, "TX timed out:MC:0x%x,mt:0x%x", txn.mc,
 				txn.mt);
 	}
@@ -1142,7 +1197,6 @@ static int qcom_slim_ngd_disable_stream(struct slim_stream_runtime *rt)
 	txn.rl = txn.msg->num_bytes + SLIM_MSG_HDR_LEN;
 	ret = qcom_slim_ngd_xfer_msg_sync(ctrl, &txn);
 	if (ret) {
-		slim_free_txn_tid(ctrl, &txn);
 		/* Controller restarting, the channels are gone anyway */
 		if (ret == -EREMOTEIO)
 			return 0;
@@ -1165,7 +1219,6 @@ static int qcom_slim_ngd_disable_stream(struct slim_stream_runtime *rt)
 	wbuf[0] = txn.tid;
 	ret = qcom_slim_ngd_xfer_msg_sync(ctrl, &txn);
 	if (ret) {
-		slim_free_txn_tid(ctrl, &txn);
 		dev_err(&sdev->dev, "TX timed out: MC: 0x%x, mt: 0x%x, laddr: 0x%x, ret: %d\n",
 			txn.mc, txn.mt, sdev->laddr, ret);
 	}
@@ -1203,10 +1256,8 @@ static int qcom_slim_ngd_get_laddr(struct slim_controller *ctrl,
 	memcpy(&wbuf[1], ea, sizeof(*ea));
 
 	ret = qcom_slim_ngd_xfer_msg_sync(ctrl, &txn);
-	if (ret) {
-		slim_free_txn_tid(ctrl, &txn);
+	if (ret)
 		return ret;
-	}
 
 	if (!memcmp(rbuf, failed_ea, 6))
 		return -ENXIO;
@@ -1232,6 +1283,9 @@ static void qcom_slim_ngd_exit_rx_dma(struct qcom_slim_ngd_ctrl *ctrl)
 static int qcom_slim_ngd_exit_dma(struct qcom_slim_ngd_ctrl *ctrl)
 {
 	qcom_slim_ngd_exit_rx_dma(ctrl);
+
+	/* Wait for a transfer in progress; later ones see that DMA is gone. */
+	guard(mutex)(&ctrl->tx_lock);
 
 	if (ctrl->dma_tx_channel) {
 		dmaengine_terminate_sync(ctrl->dma_tx_channel);
@@ -1567,8 +1621,11 @@ static void qcom_slim_ngd_up_worker(struct work_struct *work)
 	}
 
 	mutex_lock(&ctrl->ssr_lock);
-	/* SSR and PDR may report the same controller power-up. */
-	if (ctrl->state == QCOM_SLIM_NGD_CTRL_DOWN)
+	/*
+	 * SSR and PDR may report the same controller power-up. The state alone
+	 * does not tell: it stays DOWN after a capability exchange timeout.
+	 */
+	if (ctrl->state == QCOM_SLIM_NGD_CTRL_DOWN && !ctrl->registered)
 		qcom_slim_ngd_enable(ctrl, true);
 	mutex_unlock(&ctrl->ssr_lock);
 }
@@ -1586,7 +1643,7 @@ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
 		 * bus goes away.
 		 */
 		mutex_lock(&ctrl->ssr_lock);
-		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN) {
+		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN || ctrl->registered) {
 			pm_runtime_get_noresume(ctrl->ctrl.dev);
 			pm_runtime_barrier(ctrl->ctrl.dev);
 			ctrl->state = QCOM_SLIM_NGD_CTRL_DOWN;
@@ -1863,17 +1920,44 @@ static int __maybe_unused qcom_slim_ngd_runtime_suspend(struct device *dev)
 		return 0;
 
 	ret = qcom_slim_qmi_power_request(ctrl, false);
-	if (ret && ret != -EBUSY)
+	if (ret)
 		dev_info(ctrl->dev, "slim resource not idle:%d\n", ret);
-	if (!ret || ret == -ETIMEDOUT)
-		ctrl->state = QCOM_SLIM_NGD_CTRL_ASLEEP;
 
-	return ret;
+	/*
+	 * DMA is gone, so this side is asleep whatever the DSP answered. An error
+	 * would leave the device active without DMA, and runtime PM would refuse
+	 * every later request. Resume asks for power and sets up DMA again.
+	 */
+	ctrl->state = QCOM_SLIM_NGD_CTRL_ASLEEP;
+
+	return 0;
+}
+
+/*
+ * Forced suspend ignores the usage count that keeps runtime PM away from a
+ * subsystem restart, so serialize with the restart explicitly.
+ */
+static int __maybe_unused qcom_slim_ngd_suspend(struct device *dev)
+{
+	struct qcom_slim_ngd_ctrl *ctrl = dev_get_drvdata(dev);
+
+	guard(mutex)(&ctrl->ssr_lock);
+
+	return pm_runtime_force_suspend(dev);
+}
+
+static int __maybe_unused qcom_slim_ngd_resume(struct device *dev)
+{
+	struct qcom_slim_ngd_ctrl *ctrl = dev_get_drvdata(dev);
+
+	guard(mutex)(&ctrl->ssr_lock);
+
+	return pm_runtime_force_resume(dev);
 }
 
 static const struct dev_pm_ops qcom_slim_ngd_dev_pm_ops = {
-	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend,
-				pm_runtime_force_resume)
+	SET_SYSTEM_SLEEP_PM_OPS(qcom_slim_ngd_suspend,
+				qcom_slim_ngd_resume)
 	SET_RUNTIME_PM_OPS(
 		qcom_slim_ngd_runtime_suspend,
 		qcom_slim_ngd_runtime_resume,

@@ -85,14 +85,26 @@ EXPORT_SYMBOL_GPL(slim_alloc_txn_tid);
  *
  * @ctrl: Controller handle
  * @txn: transaction whose tid should be freed
+ *
+ * Whoever takes the transaction out of the table also drops its runtime PM
+ * vote. This must run before the completion and the buffers of @txn go away.
+ *
+ * Return: true if the tid was still pending, so that the vote is left to the
+ * caller; false if slim_msg_response() has already completed the transaction.
  */
-void slim_free_txn_tid(struct slim_controller *ctrl, struct slim_msg_txn *txn)
+bool slim_free_txn_tid(struct slim_controller *ctrl, struct slim_msg_txn *txn)
 {
 	unsigned long flags;
+	bool pending;
 
 	spin_lock_irqsave(&ctrl->txn_lock, flags);
-	idr_remove(&ctrl->tid_idr, txn->tid);
+	/* The tid may belong to another transaction after a response. */
+	pending = idr_find(&ctrl->tid_idr, txn->tid) == txn;
+	if (pending)
+		idr_remove(&ctrl->tid_idr, txn->tid);
 	spin_unlock_irqrestore(&ctrl->txn_lock, flags);
+
+	return pending;
 }
 EXPORT_SYMBOL_GPL(slim_free_txn_tid);
 
@@ -112,9 +124,12 @@ EXPORT_SYMBOL_GPL(slim_free_txn_tid);
 int slim_do_transfer(struct slim_controller *ctrl, struct slim_msg_txn *txn)
 {
 	DECLARE_COMPLETION_ONSTACK(done);
-	bool need_tid = false, clk_pause_msg = false;
+	bool need_tid = false, clk_pause_msg = false, no_reply = false;
 	int ret;
 	unsigned long time_left;
+
+	/* Initialize tid to invalid value */
+	txn->tid = 0;
 
 	/*
 	 * do not vote for runtime-PM if the transactions are part of clock
@@ -134,8 +149,6 @@ int slim_do_transfer(struct slim_controller *ctrl, struct slim_msg_txn *txn)
 			goto slim_xfer_err;
 		}
 	}
-	/* Initialize tid to invalid value */
-	txn->tid = 0;
 	need_tid = slim_tid_txn(txn->mt, txn->mc);
 
 	if (need_tid) {
@@ -148,17 +161,22 @@ int slim_do_transfer(struct slim_controller *ctrl, struct slim_msg_txn *txn)
 	}
 
 	ret = ctrl->xfer_msg(ctrl, txn);
-	if (ret == -ETIMEDOUT) {
-		slim_free_txn_tid(ctrl, txn);
-	} else if (!ret && need_tid && !txn->msg->comp) {
+	if (!ret && need_tid && !txn->msg->comp) {
 		unsigned long ms = txn->rl + HZ;
 
 		time_left = wait_for_completion_timeout(txn->comp,
 							msecs_to_jiffies(ms));
 		if (!time_left) {
 			ret = -ETIMEDOUT;
-			slim_free_txn_tid(ctrl, txn);
+			no_reply = true;
 		}
+	}
+
+	if (ret && txn->tid) {
+		if (slim_free_txn_tid(ctrl, txn))
+			txn->tid = 0;	/* no response will drop the vote */
+		else if (no_reply)
+			ret = 0;	/* the response came just in time */
 	}
 
 	if (ret)
@@ -166,7 +184,7 @@ int slim_do_transfer(struct slim_controller *ctrl, struct slim_msg_txn *txn)
 			txn->mt, txn->mc, txn->la, ret);
 
 slim_xfer_err:
-	if (!clk_pause_msg && (txn->tid == 0  || ret == -ETIMEDOUT)) {
+	if (!clk_pause_msg && txn->tid == 0) {
 		/*
 		 * remove runtime-pm vote if this was TX only, or
 		 * if there was error during this transaction
