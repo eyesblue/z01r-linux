@@ -90,6 +90,10 @@ static void sysmon_send_event(struct qcom_sysmon *sysmon,
 		return;
 
 	mutex_lock(&sysmon->lock);
+	/* The channel may have been removed since the caller looked at it */
+	if (!sysmon->ept)
+		goto out_unlock;
+
 	reinit_completion(&sysmon->comp);
 	sysmon->ssr_ack = false;
 
@@ -126,6 +130,9 @@ static bool sysmon_request_shutdown(struct qcom_sysmon *sysmon)
 	int ret;
 
 	mutex_lock(&sysmon->lock);
+	if (!sysmon->ept)
+		goto out_unlock;
+
 	reinit_completion(&sysmon->comp);
 	sysmon->ssr_ack = false;
 
@@ -803,7 +810,15 @@ static void sysmon_remove(struct rpmsg_device *rpdev)
 {
 	struct qcom_sysmon *sysmon = rpdev->ept->priv;
 
+	/*
+	 * Another remoteproc may be sending an event through this endpoint,
+	 * which is freed once this returns. No ack will come any more.
+	 */
+	complete(&sysmon->comp);
+
+	mutex_lock(&sysmon->lock);
 	sysmon->ept = NULL;
+	mutex_unlock(&sysmon->lock);
 }
 
 static const struct rpmsg_device_id sysmon_match[] = {
