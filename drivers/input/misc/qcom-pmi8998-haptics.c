@@ -709,23 +709,21 @@ out:
  */
 static int spmi_haptics_disable(struct spmi_haptics *haptics)
 {
-	int ret;
+	int ret, err;
 
 	mutex_lock(&haptics->play_lock);
 
 	ret = spmi_haptics_write_play_control(haptics, HAP_STOP);
-	if (ret < 0) {
+	if (ret < 0)
 		dev_err(haptics->dev, "Error disabling play, ret=%d\n", ret);
-		goto out;
+
+	/* Cut the module even if the stop command failed. */
+	err = spmi_haptics_module_enable(haptics, false);
+	if (err < 0) {
+		dev_err(haptics->dev, "Error disabling module, ret=%d\n", err);
+		ret = err;
 	}
 
-	ret = spmi_haptics_module_enable(haptics, false);
-	if (ret < 0) {
-		dev_err(haptics->dev, "Error disabling module, ret=%d\n", ret);
-		goto out;
-	}
-
-out:
 	mutex_unlock(&haptics->play_lock);
 	return ret;
 }
