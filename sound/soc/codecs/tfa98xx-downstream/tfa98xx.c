@@ -1461,11 +1461,12 @@ static void tfa98xx_dsp_init(struct tfa98xx *tfa98xx)
 			tfa98xx_sync_count++;
 
 		do_sync = (tfa98xx_sync_count >= tfa98xx_device_count);
+		if (do_sync)
+			tfa98xx_sync_count = 0;
 		mutex_unlock(&tfa98xx_sync_lock);
 
 		/* when all devices have started then unmute */
 		if (do_sync) {
-			tfa98xx_sync_count = 0;
 			list_for_each_entry(tfa98xx, &tfa98xx_device_list,
 					    list) {
 				mutex_lock(&tfa98xx->dsp_lock);
