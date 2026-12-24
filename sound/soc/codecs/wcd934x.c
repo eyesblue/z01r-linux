@@ -556,6 +556,12 @@ struct wcd934x_codec {
 	int comp_enabled[COMPANDER_MAX];
 	int sysclk_users;
 	struct mutex sysclk_mutex;
+	/*
+	 * Protects dai[].slim_ch_list. Mixer controls change the lists without
+	 * holding the PCM locks. Never held across a DAPM update, whose events
+	 * take it too.
+	 */
+	struct mutex slim_ch_lock;
 	/* mbhc module */
 	struct wcd_mbhc *mbhc;
 	struct wcd_mbhc_config mbhc_cfg;
@@ -1706,15 +1712,32 @@ static int wcd934x_set_decimator_rate(struct snd_soc_dai *dai, u8 rate_val)
 	return 0;
 }
 
+/* hw_params may run again without hw_free in between, so both use this. */
+static void wcd934x_slim_free_hw_params(struct wcd_slim_codec_dai_data *dai_data)
+{
+	if (dai_data->sruntime) {
+		slim_stream_free(dai_data->sruntime);
+		dai_data->sruntime = NULL;
+	}
+
+	kfree(dai_data->sconfig.chs);
+	dai_data->sconfig.chs = NULL;
+}
+
 static int wcd934x_slim_set_hw_params(struct wcd934x_codec *wcd,
 				      struct wcd_slim_codec_dai_data *dai_data,
 				      int direction)
 {
 	struct list_head *slim_ch_list = &dai_data->slim_ch_list;
 	struct slim_stream_config *cfg = &dai_data->sconfig;
+	struct slim_stream_runtime *sruntime;
 	struct wcd934x_slim_ch *ch;
 	u16 payload = 0;
 	int ret, i;
+
+	lockdep_assert_held(&wcd->slim_ch_lock);
+
+	wcd934x_slim_free_hw_params(dai_data);
 
 	cfg->ch_count = 0;
 	cfg->direction = direction;
@@ -1780,7 +1803,12 @@ static int wcd934x_slim_set_hw_params(struct wcd934x_codec *wcd,
 		}
 	}
 
-	dai_data->sruntime = slim_stream_allocate(wcd->sdev, "WCD934x-SLIM");
+	sruntime = slim_stream_allocate(wcd->sdev, "WCD934x-SLIM");
+	if (IS_ERR(sruntime)) {
+		ret = PTR_ERR(sruntime);
+		goto err;
+	}
+	dai_data->sruntime = sruntime;
 
 	return 0;
 
@@ -1800,6 +1828,9 @@ static int wcd934x_hw_params(struct snd_pcm_substream *substream,
 	int ret, tx_fs_rate = 0;
 
 	wcd = snd_soc_component_get_drvdata(dai->component);
+
+	/* The channel count and the channel array must come from one list state. */
+	guard(mutex)(&wcd->slim_ch_lock);
 
 	switch (substream->stream) {
 	case SNDRV_PCM_STREAM_PLAYBACK:
@@ -1886,7 +1917,7 @@ static int wcd934x_hw_free(struct snd_pcm_substream *substream,
 
 	dai_data = &wcd->dai[dai->id];
 
-	kfree(dai_data->sconfig.chs);
+	wcd934x_slim_free_hw_params(dai_data);
 
 	return 0;
 }
@@ -1983,6 +2014,8 @@ static int wcd934x_get_channel_map(const struct snd_soc_dai *dai,
 	int i = 0;
 
 	wcd = snd_soc_component_get_drvdata(dai->component);
+
+	guard(mutex)(&wcd->slim_ch_lock);
 
 	switch (dai->id) {
 	case AIF1_PB:
@@ -3009,6 +3042,23 @@ static void wcd934x_mbhc_deinit(struct snd_soc_component *component)
 		return;
 
 	wcd_mbhc_deinit(wcd->mbhc);
+	wcd->mbhc = NULL;
+	/*
+	 * This structure survives a card rebind. A stale flag would make the next
+	 * set_jack stop the new MBHC instance instead of starting it.
+	 */
+	wcd->mbhc_started = false;
+}
+
+/*
+ * Drop the MCLK reference held since component probe. No register access: the
+ * bus may already be down, and every transfer would then wait for a timeout.
+ */
+static void wcd934x_put_probe_mclk(struct wcd934x_codec *wcd)
+{
+	scoped_guard(mutex, &wcd->sysclk_mutex)
+		wcd->sysclk_users--;
+	clk_disable_unprepare(wcd->extclk);
 }
 
 static int wcd934x_comp_probe(struct snd_soc_component *component)
@@ -3032,16 +3082,28 @@ static int wcd934x_comp_probe(struct snd_soc_component *component)
 	 * regmap cache still records them. Keep MCLK running so the init
 	 * sequence below and later mixer/DAPM writes actually reach the codec.
 	 */
-	__wcd934x_cdc_mclk_enable(wcd, true);
+	ret = __wcd934x_cdc_mclk_enable(wcd, true);
+	if (ret) {
+		wcd_clsh_ctrl_free(wcd->clsh_ctrl);
+		return ret;
+	}
 	wcd934x_comp_init(component);
 
 	for (i = 0; i < NUM_CODEC_DAIS; i++)
 		INIT_LIST_HEAD(&wcd->dai[i].slim_ch_list);
+	/*
+	 * The lists start empty, also when only the card is bound again. The mux
+	 * and mixer controls skip writes that match these values, so clear them.
+	 */
+	memset(wcd->rx_port_value, 0, sizeof(wcd->rx_port_value));
+	memset(wcd->tx_port_value, 0, sizeof(wcd->tx_port_value));
 
 
 	ret = wcd934x_init_dmic(component);
 	if (ret) {
 		dev_err(component->dev, "Failed to Initialize micbias\n");
+		wcd934x_put_probe_mclk(wcd);
+		wcd_clsh_ctrl_free(wcd->clsh_ctrl);
 		return ret;
 	}
 
@@ -3056,6 +3118,7 @@ static void wcd934x_comp_remove(struct snd_soc_component *comp)
 	struct wcd934x_codec *wcd = dev_get_drvdata(comp->dev);
 
 	wcd934x_mbhc_deinit(comp);
+	wcd934x_put_probe_mclk(wcd);
 	wcd_clsh_ctrl_free(wcd->clsh_ctrl);
 }
 
@@ -3337,11 +3400,13 @@ static int slim_rx_mux_put(struct snd_kcontrol *kc,
 		if (aif_id < 0)
 			return 0;
 
-		list_for_each_entry_safe(ch, c, &wcd->dai[aif_id].slim_ch_list, list) {
-			if (ch->port == port_id + WCD934X_RX_START) {
-				found = true;
-				list_del_init(&ch->list);
-				break;
+		scoped_guard(mutex, &wcd->slim_ch_lock) {
+			list_for_each_entry_safe(ch, c, &wcd->dai[aif_id].slim_ch_list, list) {
+				if (ch->port == port_id + WCD934X_RX_START) {
+					found = true;
+					list_del_init(&ch->list);
+					break;
+				}
 			}
 		}
 		if (!found)
@@ -3353,12 +3418,13 @@ static int slim_rx_mux_put(struct snd_kcontrol *kc,
 		if (aif_id < 0)
 			return 0;
 
-		if (list_empty(&wcd->rx_chs[port_id].list)) {
+		scoped_guard(mutex, &wcd->slim_ch_lock) {
+			if (!list_empty(&wcd->rx_chs[port_id].list)) {
+				dev_err(wcd->dev, "SLIM_RX%d PORT is busy\n", port_id);
+				return 0;
+			}
 			list_add_tail(&wcd->rx_chs[port_id].list,
 				      &wcd->dai[aif_id].slim_ch_list);
-		} else {
-			dev_err(wcd->dev ,"SLIM_RX%d PORT is busy\n", port_id);
-			return 0;
 		}
 		break;
 
@@ -3825,16 +3891,18 @@ static int slim_tx_mixer_put(struct snd_kcontrol *kc,
 	if (enable == wcd->tx_port_value[port_id])
 		return 0;
 
-	if (enable) {
-		if (list_empty(&wcd->tx_chs[port_id].list)) {
+	scoped_guard(mutex, &wcd->slim_ch_lock) {
+		bool found = false;
+
+		if (enable) {
+			if (!list_empty(&wcd->tx_chs[port_id].list)) {
+				dev_err(wcd->dev, "SLIM_TX%d PORT is busy\n", port_id);
+				return 0;
+			}
 			list_add_tail(&wcd->tx_chs[port_id].list,
 				      &wcd->dai[dai_id].slim_ch_list);
-		} else {
-			dev_err(wcd->dev ,"SLIM_TX%d PORT is busy\n", port_id);
-			return 0;
+			break;
 		}
-	 } else {
-		bool found = false;
 
 		list_for_each_entry_safe(ch, c, &wcd->dai[dai_id].slim_ch_list, list) {
 			if (ch->port == port_id) {
@@ -3845,7 +3913,7 @@ static int slim_tx_mixer_put(struct snd_kcontrol *kc,
 		}
 		if (!found)
 			return 0;
-	 }
+	}
 
 	wcd->tx_port_value[port_id] = enable;
 	snd_soc_dapm_mixer_update_power(widget->dapm, kc, enable, update);
@@ -4116,6 +4184,8 @@ static void wcd934x_codec_set_int_port(struct wcd_slim_codec_dai_data *dai,
 	struct wcd934x_codec *wcd = dev_get_drvdata(component->dev);
 	struct wcd934x_slim_ch *ch;
 	unsigned int port_num, reg, clear_reg, mask;
+
+	guard(mutex)(&wcd->slim_ch_lock);
 
 	list_for_each_entry(ch, &dai->slim_ch_list, list) {
 		if (ch->port >= WCD934X_RX_START) {
@@ -5901,6 +5971,7 @@ static int wcd934x_codec_probe(struct platform_device *pdev)
 	wcd->extclk = data->extclk;
 	wcd->sdev = to_slim_device(data->dev);
 	mutex_init(&wcd->sysclk_mutex);
+	mutex_init(&wcd->slim_ch_lock);
 	mutex_init(&wcd->micb_lock);
 	wcd->common.dev = dev->parent;
 	wcd->common.max_bias = 4;
