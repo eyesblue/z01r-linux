@@ -167,6 +167,9 @@ struct qcom_slim_ngd_ctrl {
 	struct workqueue_struct *mwq;
 	struct completion qmi_up;
 	spinlock_t tx_buf_lock;
+	/* Keeps the RX callback from queueing buffers during teardown */
+	spinlock_t rx_lock;
+	bool rx_stopping;
 	struct mutex tx_lock;
 	struct mutex ssr_lock;
 	struct notifier_block nb;
@@ -664,6 +667,12 @@ static void qcom_slim_ngd_rx_msgq_cb(void *args)
 	struct qcom_slim_ngd_ctrl *ctrl = desc->ctrl;
 
 	qcom_slim_ngd_rx(ctrl, (u8 *)desc->base);
+
+	/* Terminating the channel only drops what was queued before it. */
+	guard(spinlock_irqsave)(&ctrl->rx_lock);
+	if (ctrl->rx_stopping)
+		return;
+
 	/* Add descriptor back to the queue */
 	desc->desc = dmaengine_prep_slave_single(ctrl->dma_rx_channel,
 					desc->phys, SLIM_MSGQ_BUF_LEN,
@@ -728,6 +737,9 @@ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
 		ret = -ENOMEM;
 		goto rel_rx;
 	}
+
+	scoped_guard(spinlock_irqsave, &ctrl->rx_lock)
+		ctrl->rx_stopping = false;
 
 	ret = qcom_slim_ngd_post_rx_msgq(ctrl);
 	if (ret) {
@@ -1270,6 +1282,9 @@ static int qcom_slim_ngd_get_laddr(struct slim_controller *ctrl,
 static void qcom_slim_ngd_exit_rx_dma(struct qcom_slim_ngd_ctrl *ctrl)
 {
 	if (ctrl->dma_rx_channel) {
+		scoped_guard(spinlock_irqsave, &ctrl->rx_lock)
+			ctrl->rx_stopping = true;
+
 		dmaengine_terminate_sync(ctrl->dma_rx_channel);
 		dma_free_coherent(ctrl->dev,
 				  QCOM_SLIM_NGD_DESC_NUM * SLIM_MSGQ_BUF_LEN,
@@ -1807,6 +1822,7 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
 	mutex_init(&ctrl->tx_lock);
 	mutex_init(&ctrl->ssr_lock);
 	spin_lock_init(&ctrl->tx_buf_lock);
+	spin_lock_init(&ctrl->rx_lock);
 	init_completion(&ctrl->reconf);
 	init_completion(&ctrl->qmi.qmi_comp);
 	init_completion(&ctrl->qmi_up);
