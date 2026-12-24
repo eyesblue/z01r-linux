@@ -195,7 +195,10 @@ struct venus_format {
  * @hwmode_dev:	a flag indicating that HW_CTRL_TRIGGER is used in clock driver
  * @iova_state: a pointer to an array of dma_iova_state entries reserved for restricted IOVA region
  */
-/* venus_core::irq_flags */
+/*
+ * venus_core::irq_flags. DISABLED keeps disable_irq()/enable_irq() balanced
+ * when errors repeat during recovery; STORM means never enable it again.
+ */
 #define VENUS_IRQ_DISABLED	0
 #define VENUS_IRQ_STORM		1
 

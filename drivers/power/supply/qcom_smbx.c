@@ -992,6 +992,10 @@ static void z01r_jeita_work(struct work_struct *work)
 		enable = volt.intval < 4100000;
 	}
 	fcc = min(fcc, READ_ONCE(chip->jeita_max_fcc_ua));
+	/*
+	 * Read once: sysfs can change it at any time, and index 0 (no limit)
+	 * holds 0 uA, which would stop charging.
+	 */
 	limit = READ_ONCE(chip->charge_limit);
 	if (limit > 0)
 		fcc = min(fcc, smb_charge_limit_ua[limit]);

@@ -6308,6 +6308,10 @@ static void run_state_machine(struct tcpm_port *port)
 	/* PR_Swap states */
 	case PR_SWAP_ACCEPT:
 		tcpm_pd_send_control(port, PD_CTRL_ACCEPT, TCPC_TX_SOP);
+		/*
+		 * Conditional: port->lock was dropped during the transmit, and
+		 * a state change requested meanwhile must not be overwritten.
+		 */
 		tcpm_set_state_cond(port, PR_SWAP_START, 0);
 		break;
 	case PR_SWAP_SEND:
@@ -6405,6 +6409,7 @@ static void run_state_machine(struct tcpm_port *port)
 	case VCONN_SWAP_ACCEPT:
 		tcpm_pd_send_control(port, PD_CTRL_ACCEPT, TCPC_TX_SOP);
 		tcpm_ams_finish(port);
+		/* Conditional for the same reason as PR_SWAP_ACCEPT. */
 		tcpm_set_state_cond(port, VCONN_SWAP_START, 0);
 		break;
 	case VCONN_SWAP_SEND:
@@ -9055,7 +9060,11 @@ void tcpm_unregister_port(struct tcpm_port *port)
 {
 	int i;
 
-	/* Class and power supply operations check this under port->lock. */
+	/*
+	 * Class and power supply operations check this under port->lock and
+	 * return -ENODEV, so none of them can queue on the worker that is
+	 * destroyed below.
+	 */
 	mutex_lock(&port->lock);
 	port->registered = false;
 	mutex_unlock(&port->lock);

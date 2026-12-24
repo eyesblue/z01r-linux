@@ -2789,6 +2789,10 @@ static int dwc3_gadget_soft_disconnect(struct dwc3 *dwc)
 	 * bit.
 	 */
 	dwc3_stop_active_transfers(dwc);
+	/*
+	 * Arm the completion before dropping the lock, or the interrupt can
+	 * finish the control transfer unnoticed and the wait times out.
+	 */
 	ep0_busy = dwc->ep0state != EP0_SETUP_PHASE;
 	if (ep0_busy)
 		reinit_completion(&dwc->ep0_in_setup);

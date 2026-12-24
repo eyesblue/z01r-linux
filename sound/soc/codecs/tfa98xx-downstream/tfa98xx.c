@@ -580,7 +580,12 @@ static int tfa98xx_set_stop_ctl(struct snd_kcontrol *kcontrol,
 		tfa98xx_dsp_system_stable(tfa98xx->tfa, &ready);
 
 		if ((ucontrol->value.integer.value[i] != 0) && ready) {
-			/* monitor_work and init_work queue each other */
+			/*
+			 * monitor_work and init_work queue each other. Disable
+			 * the monitor, not just cancel it, so that init_work
+			 * cannot re-queue it behind us. Every path out of this
+			 * block must enable it again.
+			 */
 			disable_delayed_work_sync(&tfa98xx->monitor_work);
 			cancel_delayed_work_sync(&tfa98xx->init_work);
 			if (tfa98xx->dsp_fw_state != TFA98XX_DSP_FW_OK) {
@@ -1455,7 +1460,7 @@ static void tfa98xx_dsp_init(struct tfa98xx *tfa98xx)
 				/*
 				 * start monitor thread to check IC status bit
 				 * periodically, and re-init IC to recover if
-				 * needed.
+				 * needed. Skip amplifiers stopped meanwhile.
 				 */
 				if (tfa98xx->dsp_init == TFA98XX_DSP_INIT_DONE &&
 				    tfa98xx->tfa->dev_ops.tfa_status != NULL)
@@ -1678,7 +1683,11 @@ static int tfa98xx_mute(struct snd_soc_dai *dai, int mute, int stream)
 		tfa98xx_sync_count = 0;
 		mutex_unlock(&tfa98xx_sync_lock);
 
-		/* monitor_work and init_work queue each other */
+		/*
+		 * monitor_work and init_work queue each other. Disable the
+		 * monitor, not just cancel it, so that init_work cannot
+		 * re-queue it behind us. Enable it again on every return path.
+		 */
 		disable_delayed_work_sync(&tfa98xx->monitor_work);
 		cancel_delayed_work_sync(&tfa98xx->init_work);
 		if (tfa98xx->dsp_fw_state != TFA98XX_DSP_FW_OK) {
@@ -1790,6 +1799,7 @@ static void tfa98xx_remove(struct snd_soc_component *codec)
 	if (tfa98xx->irq > 0)
 		disable_irq(tfa98xx->irq);
 	cancel_delayed_work_sync(&tfa98xx->interrupt_work);
+	/* Stays disabled: init_work must not revive it during removal. */
 	disable_delayed_work_sync(&tfa98xx->monitor_work);
 	cancel_delayed_work_sync(&tfa98xx->init_work);
 	cancel_delayed_work_sync(&tfa98xx->nmodeupdate_work);

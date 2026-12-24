@@ -561,6 +561,10 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 	if (ret)
 		return ret;
 
+	/*
+	 * ctx_q_lock as well as lock: stop_streaming drops lock while it
+	 * waits for a flush, and this command must not slip in then.
+	 */
 	mutex_lock(&inst->ctx_q_lock);
 	mutex_lock(&inst->lock);
 
@@ -1279,9 +1283,10 @@ static void vdec_cancel_dst_buffers(struct venus_inst *inst)
 }
 
 /*
- * The IRQ thread takes inst->lock for resolution changes, so it must be free
- * while waiting for a reply. The caller sets codec_state first, and holds
- * ctx_q_lock to keep other ioctls out.
+ * The IRQ thread takes inst->lock for resolution changes and delivers the
+ * flush reply, so the lock must be free while waiting. The caller holds
+ * ctx_q_lock, which keeps other ioctls out meanwhile, and must move
+ * codec_state on before calling so that the event handler sees the new state.
  */
 static int vdec_flush_unlocked(struct venus_inst *inst, u32 type)
 {
@@ -1551,6 +1556,7 @@ static void vdec_event_change(struct venus_inst *inst,
 
 	mutex_lock(&inst->lock);
 
+	/* session_release() no longer holds the lock while it stops. */
 	if (inst->codec_state == VENUS_DEC_STATE_DEINIT)
 		goto unlock;
 

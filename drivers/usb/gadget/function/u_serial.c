@@ -841,6 +841,7 @@ static ssize_t gs_write(struct tty_struct *tty, const u8 *buf, size_t count)
 	if (count)
 		count = kfifo_in(&port->port_write_buf, buf, count);
 
+	/* Read under port_lock: it is NULL after a disconnect. */
 	gser = port->port_usb;
 	if (port->suspended && gser) {
 		spin_unlock_irqrestore(&port->port_lock, flags);
@@ -886,6 +887,7 @@ static void gs_flush_chars(struct tty_struct *tty)
 	pr_vdebug("gs_flush_chars: (%d,%p)\n", port->port_num, tty);
 
 	spin_lock_irqsave(&port->port_lock, flags);
+	/* Read under port_lock: it is NULL after a disconnect. */
 	gser = port->port_usb;
 	if (port->suspended && gser) {
 		spin_unlock_irqrestore(&port->port_lock, flags);

@@ -56,6 +56,7 @@ static void venus_coredump(struct venus_core *core)
 	dev_coredumpv(dev, data, mem_size, GFP_KERNEL);
 }
 
+/* A second error can arrive before recovery has re-enabled the IRQ. */
 static void venus_irq_disable(struct venus_core *core)
 {
 	if (!test_and_set_bit(VENUS_IRQ_DISABLED, &core->irq_flags))
@@ -180,6 +181,7 @@ static void venus_sys_error_handler(struct work_struct *work)
 		dev_warn_ratelimited(core->dev,
 				     "System error has occurred, recovery failed to %s\n",
 				     err_msg);
+		/* With the IRQ off for good, retrying cannot succeed. */
 		if (!test_bit(VENUS_IRQ_STORM, &core->irq_flags))
 			queue_delayed_work(system_freezable_wq, &core->work,
 					   msecs_to_jiffies(10));

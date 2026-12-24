@@ -215,7 +215,6 @@ static int dwc3_qcom_register_extcon(struct dwc3_qcom *qcom)
 static void dwc3_qcom_pre_set_role(struct dwc3 *dwc, enum usb_role role)
 {
 	struct dwc3_qcom *qcom = dev_get_drvdata(dwc->dev->parent);
-
 	int i;
 
 	/*
@@ -874,8 +873,11 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	/*
 	 * Enable vbus override for device mode, unless a role switch request
 	 * has already set it.
+	 *
+	 * The core may still be probing on another CPU (deferred probe) with
+	 * drvdata set but dwc->mutex not yet initialised. Holding its device
+	 * lock and requiring a bound driver rules that out.
 	 */
-	/* The device lock excludes a deferred core probe running elsewhere. */
 	device_lock(&qcom->dwc3->dev);
 	dwc = qcom->dwc3->dev.driver ? platform_get_drvdata(qcom->dwc3) : NULL;
 	if (dwc)

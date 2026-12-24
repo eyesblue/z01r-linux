@@ -470,6 +470,10 @@ static netdev_tx_t eth_start_xmit(struct sk_buff *skb,
 	bool			is_fixed = false, multi_frame = false;
 	u32			fixed_in_len = 0;
 
+	/*
+	 * Copy everything needed from port_usb here: gether_disconnect() may
+	 * clear it as soon as the lock is dropped.
+	 */
 	spin_lock_irqsave(&dev->lock, flags);
 	if (dev->port_usb) {
 		in = dev->port_usb->in_ep;
