@@ -752,11 +752,10 @@ static void spmi_haptics_close(struct input_dev *dev)
 {
 	struct spmi_haptics *haptics = input_get_drvdata(dev);
 
+	/* The cancelled work may have been a pending stop: stop here. */
 	cancel_work_sync(&haptics->work);
-	if (atomic_read(&haptics->active)) {
-		atomic_set(&haptics->active, 0);
-		schedule_work(&haptics->work);
-	}
+	atomic_set(&haptics->active, 0);
+	spmi_haptics_disable(haptics);
 }
 
 /**
