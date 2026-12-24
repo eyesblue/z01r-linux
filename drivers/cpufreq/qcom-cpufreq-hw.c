@@ -56,6 +56,8 @@ struct qcom_cpufreq_data {
 	int throttle_irq;
 	char irq_name[15];
 	bool cancel_throttle;
+	/* The interrupt handler disabled the irq and the work polls instead */
+	bool throttle_polling;
 	struct delayed_work throttle_work;
 	struct cpufreq_policy *policy;
 	struct clk_hw cpu_clk;
@@ -368,11 +370,13 @@ static void qcom_lmh_dcvs_notify(struct qcom_cpufreq_data *data)
 	 * If h/w throttled frequency is higher than what cpufreq has requested
 	 * for, then stop polling and switch back to interrupt mechanism.
 	 */
-	if (throttled_freq >= qcom_cpufreq_get_freq(cpufreq_cpu_get_raw(cpu)))
+	if (throttled_freq >= qcom_cpufreq_get_freq(policy)) {
+		data->throttle_polling = false;
 		enable_irq(data->throttle_irq);
-	else
+	} else {
 		mod_delayed_work(system_highpri_wq, &data->throttle_work,
 				 msecs_to_jiffies(10));
+	}
 
 out:
 	mutex_unlock(&data->throttle_lock);
@@ -392,6 +396,7 @@ static irqreturn_t qcom_lmh_dcvs_handle_irq(int irq, void *data)
 
 	/* Disable interrupt and enable polling */
 	disable_irq_nosync(c_data->throttle_irq);
+	c_data->throttle_polling = true;
 	schedule_delayed_work(&c_data->throttle_work, 0);
 
 	if (qcom_cpufreq.soc_data->reg_intr_clr)
@@ -513,9 +518,18 @@ static int qcom_cpufreq_hw_cpu_offline(struct cpufreq_policy *policy)
 	data->cancel_throttle = true;
 	mutex_unlock(&data->throttle_lock);
 
+	disable_irq(data->throttle_irq);
 	cancel_delayed_work_sync(&data->throttle_work);
 	irq_set_affinity_and_hint(data->throttle_irq, NULL);
-	disable_irq_nosync(data->throttle_irq);
+
+	/*
+	 * When this interrupted the polling, the irq is now disabled twice but
+	 * qcom_cpufreq_ready() enables it only once. Drop the extra one.
+	 */
+	if (data->throttle_polling) {
+		data->throttle_polling = false;
+		enable_irq(data->throttle_irq);
+	}
 
 	return 0;
 }
