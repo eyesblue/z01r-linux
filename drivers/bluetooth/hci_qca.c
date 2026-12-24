@@ -1809,6 +1809,7 @@ static int qca_port_reopen(struct hci_uart *hu)
 static int qca_regulator_init(struct hci_uart *hu)
 {
 	enum qca_btsoc_type soc_type = qca_soc_type(hu);
+	struct qca_data *qca = hu->priv;
 	struct qca_serdev *qcadev;
 	int ret;
 	bool sw_ctrl_state;
@@ -1820,6 +1821,15 @@ static int qca_regulator_init(struct hci_uart *hu)
 
 	if (!qcadev->bt_power->vregs_on) {
 		qca_port_close(hu);
+		/*
+		 * Nothing receives or sends while the port is closed. Drop
+		 * what the last power-off cut short: the first responses would
+		 * be taken for the rest of an unfinished frame, and a leftover
+		 * IBS byte would be sent in the middle of the setup.
+		 */
+		kfree_skb(qca->rx_skb);
+		qca->rx_skb = NULL;
+		qca_flush(hu);
 		ret = qca_regulator_enable(qcadev);
 		if (ret)
 			return ret;
@@ -2277,6 +2287,22 @@ static void qca_power_off(struct hci_uart *hu)
 	 */
 	spin_lock_irqsave(&qca->hci_ibs_lock, flags);
 	set_bit(QCA_IBS_DISABLED, &qca->flags);
+	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
+
+	/* With IBS disabled nothing queues this again. It arms a timer. */
+	cancel_work_sync(&qca->ws_awake_device);
+
+	/*
+	 * The pre-shutdown command goes through IBS and arms the timers after
+	 * qca_hci_shutdown() deleted them. Left running, they queue IBS bytes
+	 * into the firmware download when the controller is powered on again
+	 * within the idle timeout. The next setup starts from scratch, so
+	 * reset the state they belong to as well.
+	 */
+	spin_lock_irqsave(&qca->hci_ibs_lock, flags);
+	timer_delete(&qca->wake_retrans_timer);
+	timer_delete(&qca->tx_idle_timer);
+	qca->tx_ibs_state = HCI_IBS_TX_ASLEEP;
 	qca_flush(hu);
 	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
 
