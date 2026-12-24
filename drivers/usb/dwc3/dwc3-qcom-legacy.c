@@ -858,13 +858,16 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	 * Enable vbus override for device mode, unless a role switch request
 	 * has already set it.
 	 */
-	dwc = platform_get_drvdata(qcom->dwc3);
+	/* The device lock excludes a deferred core probe running elsewhere. */
+	device_lock(&qcom->dwc3->dev);
+	dwc = qcom->dwc3->dev.driver ? platform_get_drvdata(qcom->dwc3) : NULL;
 	if (dwc)
 		mutex_lock(&dwc->mutex);
 	if (qcom->mode != USB_DR_MODE_HOST && !(dwc && dwc->role_reported))
 		dwc3_qcom_vbus_override_enable(qcom, true);
 	if (dwc)
 		mutex_unlock(&dwc->mutex);
+	device_unlock(&qcom->dwc3->dev);
 
 	/* register extcon to override sw_vbus on Vbus change later */
 	ret = dwc3_qcom_register_extcon(qcom);
