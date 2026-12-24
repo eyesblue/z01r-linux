@@ -386,9 +386,7 @@ int ipa_modem_stop(struct ipa *ipa)
 		struct ipa_priv *priv = netdev_priv(netdev);
 
 		cancel_work_sync(&priv->work);
-		/* If it was opened, stop it first */
-		if (netdev->flags & IFF_UP)
-			(void)ipa_stop(netdev);
+		/* This also stops it if it was opened, with the RTNL held */
 		unregister_netdev(netdev);
 
 		ipa->modem_netdev = NULL;
