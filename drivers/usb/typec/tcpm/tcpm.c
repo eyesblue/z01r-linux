@@ -9069,11 +9069,11 @@ void tcpm_unregister_port(struct tcpm_port *port)
 	power_supply_put_system_batteries(port->fixed_batt, port->fixed_batt_cnt);
 	tcpm_reset_port(port);
 
-	tcpm_port_unregister_pd(port);
-
 	for (i = 0; i < ARRAY_SIZE(port->port_altmode); i++)
 		typec_unregister_altmode(port->port_altmode[i]);
 	typec_unregister_port(port->typec_port);
+	/* sysfs reads these until the class device is gone. */
+	tcpm_port_unregister_pd(port);
 	usb_role_switch_put(port->role_sw);
 	tcpm_debugfs_exit(port);
 }
