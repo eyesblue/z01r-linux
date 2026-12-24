@@ -424,7 +424,7 @@ int q6routing_stream_open(int fedai_id, int perf_mode,
 	int j, topology, num_copps = 0;
 	struct route_payload payload;
 	struct q6copp *copp;
-	int copp_idx;
+	int copp_idx, port_id;
 	struct session_data *session, *pdata;
 
 	if (!routing_data) {
@@ -433,15 +433,18 @@ int q6routing_stream_open(int fedai_id, int perf_mode,
 	}
 
 	session = &routing_data->sessions[stream_id - 1];
-	if (session->port_id < 0) {
+
+	mutex_lock(&routing_data->lock);
+	/* A mixer control can change this at any time; use one value throughout. */
+	port_id = READ_ONCE(session->port_id);
+	if (port_id < 0) {
 		dev_err(routing_data->dev, "Routing not setup for MultiMedia%d Session\n",
 			session->fedai_id);
+		mutex_unlock(&routing_data->lock);
 		return -EINVAL;
 	}
 
-	pdata = &routing_data->port_data[session->port_id];
-
-	mutex_lock(&routing_data->lock);
+	pdata = &routing_data->port_data[port_id];
 	session->fedai_id = fedai_id;
 
 	session->path_type = pdata->path_type;
@@ -451,10 +454,10 @@ int q6routing_stream_open(int fedai_id, int perf_mode,
 
 	payload.num_copps = 0; /* only RX needs to use payload */
 	topology = NULL_COPP_TOPOLOGY;
-	copp = q6adm_open(routing_data->dev, session->port_id,
-			      session->path_type, session->sample_rate,
-			      session->channels, topology, perf_mode,
-			      session->bits_per_sample, 0, 0);
+	copp = q6adm_open(routing_data->dev, port_id,
+			  session->path_type, session->sample_rate,
+			  session->channels, topology, perf_mode,
+			  session->bits_per_sample, 0, 0);
 
 	if (IS_ERR_OR_NULL(copp)) {
 		mutex_unlock(&routing_data->lock);
@@ -466,7 +469,7 @@ int q6routing_stream_open(int fedai_id, int perf_mode,
 	session->copps[copp_idx] = copp;
 
 	for_each_set_bit(j, &session->copp_map, MAX_COPPS_PER_PORT) {
-		payload.port_id[num_copps] = session->port_id;
+		payload.port_id[num_copps] = port_id;
 		payload.copp_idx[num_copps] = j;
 		num_copps++;
 	}
@@ -561,13 +564,13 @@ static int msm_routing_put_audio_mixer(struct snd_kcontrol *kcontrol,
 		if (session->port_id == be_id)
 			return 0;
 
-		session->port_id = be_id;
+		WRITE_ONCE(session->port_id, be_id);
 		snd_soc_dapm_mixer_update_power(dapm, kcontrol, 1, update);
 	} else {
 		if (session->port_id == -1 || session->port_id != be_id)
 			return 0;
 
-		session->port_id = -1;
+		WRITE_ONCE(session->port_id, -1);
 		snd_soc_dapm_mixer_update_power(dapm, kcontrol, 0, update);
 	}
 
