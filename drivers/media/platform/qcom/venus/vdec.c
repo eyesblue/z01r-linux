@@ -1840,6 +1840,8 @@ static int vdec_close(struct file *file)
 	vdec_pm_get(inst);
 	cancel_work_sync(&inst->delayed_process_work);
 	venus_close_common(inst, file);
+	/* The firmware can queue the work again until the session ends. */
+	cancel_work_sync(&inst->delayed_process_work);
 	ida_destroy(&inst->dpb_ids);
 	if (inst->eos_va)
 		dma_free_attrs(inst->core->dev, VDEC_EOS_BUF_SIZE, inst->eos_va,

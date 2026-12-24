@@ -130,11 +130,13 @@ int venus_helper_queue_dpb_bufs(struct venus_inst *inst)
 
 		fdata.clnt_data = buf->dpb_out_tag;
 
-		ret = hfi_session_process_buf(inst, &fdata);
-		if (ret)
-			goto fail;
-
+		/* The buffer can come back before process_buf() returns. */
 		buf->owned_by = FIRMWARE;
+		ret = hfi_session_process_buf(inst, &fdata);
+		if (ret) {
+			buf->owned_by = DRIVER;
+			goto fail;
+		}
 	}
 
 fail:
