@@ -182,6 +182,7 @@ struct wled {
 	const char *name;
 	struct device *dev;
 	struct regmap *regmap;
+	struct backlight_device *bl;
 	struct mutex lock;	/* Lock to avoid race from thread irq handler */
 	ktime_t last_short_event;
 	ktime_t start_ovp_fault_time;
@@ -365,8 +366,13 @@ static int wled_module_enable(struct wled *wled, int val)
 			 */
 			schedule_delayed_work(&wled->ovp_work, HZ / 100);
 		} else {
+			/*
+			 * The OVP handler takes wled->lock, which the caller
+			 * holds, so do not wait for it here. It checks the
+			 * brightness once it has the lock.
+			 */
 			if (!cancel_delayed_work_sync(&wled->ovp_work))
-				disable_irq(wled->ovp_irq);
+				disable_irq_nosync(wled->ovp_irq);
 		}
 	}
 
@@ -590,8 +596,15 @@ static irqreturn_t wled_short_irq_handler(int irq, void *_wled)
 	int rc;
 	s64 elapsed_time;
 
-	wled->short_count++;
 	mutex_lock(&wled->lock);
+	/*
+	 * The backlight may have been turned off while this handler waited for
+	 * the lock. Cycling the module would then light it up again.
+	 */
+	if (!wled->brightness)
+		goto unlock_mutex;
+
+	wled->short_count++;
 	rc = wled_module_enable(wled, false);
 	if (rc < 0) {
 		dev_err(wled->dev, "wled disable failed rc:%d\n", rc);
@@ -918,7 +931,9 @@ static irqreturn_t wled_ovp_irq_handler(int irq, void *_wled)
 	if (fault_sts & WLED3_CTRL_REG_OVP_FAULT_BIT) {
 		if (wled->wled_auto_detection_required(wled)) {
 			mutex_lock(&wled->lock);
-			wled_auto_string_detection(wled);
+			/* Detection ends with the module on; skip it if off. */
+			if (wled->brightness)
+				wled_auto_string_detection(wled);
 			mutex_unlock(&wled->lock);
 		}
 	}
@@ -1815,17 +1830,29 @@ static int wled_probe(struct platform_device *pdev)
 	bl = devm_backlight_device_register(&pdev->dev, wled->name,
 					    &pdev->dev, wled,
 					    &wled_ops, &props);
-	return PTR_ERR_OR_ZERO(bl);
-};
+	if (IS_ERR(bl))
+		return PTR_ERR(bl);
+
+	wled->bl = bl;
+
+	return 0;
+}
 
 static void wled_remove(struct platform_device *pdev)
 {
 	struct wled *wled = platform_get_drvdata(pdev);
 
-	mutex_destroy(&wled->lock);
+	/*
+	 * A brightness write and the short handler both take the lock and can
+	 * queue ovp_work, so stop them before the work and the lock go away.
+	 */
+	devm_backlight_device_unregister(&pdev->dev, wled->bl);
+	if (wled->short_irq > 0)
+		disable_irq(wled->short_irq);
 	cancel_delayed_work_sync(&wled->ovp_work);
-	disable_irq(wled->short_irq);
-	disable_irq(wled->ovp_irq);
+	if (wled->ovp_irq > 0)
+		disable_irq(wled->ovp_irq);
+	mutex_destroy(&wled->lock);
 }
 
 static const struct of_device_id wled_match_table[] = {
