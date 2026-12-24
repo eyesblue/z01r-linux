@@ -234,6 +234,7 @@ static void wcd934x_slim_status_down(struct slim_device *sdev)
 	if (ddata->irq_data) {
 		regmap_del_irq_chip(ddata->irq, ddata->irq_data);
 		ddata->irq_data = NULL;
+		ddata->irq_suspended = false;
 	}
 
 	if (ddata->regmap) {
@@ -321,6 +322,38 @@ static void wcd934x_slim_remove(struct slim_device *sdev)
 	wcd934x_slim_status_down(sdev);
 }
 
+/*
+ * The interrupt handler reads the codec over SlimBus, but system resume enables
+ * interrupts before the bus works again. Keep the line off in between; it is
+ * level triggered, so nothing is lost.
+ */
+static int wcd934x_slim_suspend(struct device *dev)
+{
+	struct wcd934x_ddata *ddata = dev_get_drvdata(dev);
+
+	if (ddata->irq_data) {
+		disable_irq(ddata->irq);
+		ddata->irq_suspended = true;
+	}
+
+	return 0;
+}
+
+static int wcd934x_slim_resume(struct device *dev)
+{
+	struct wcd934x_ddata *ddata = dev_get_drvdata(dev);
+
+	if (ddata->irq_suspended) {
+		ddata->irq_suspended = false;
+		enable_irq(ddata->irq);
+	}
+
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(wcd934x_slim_pm_ops, wcd934x_slim_suspend,
+				wcd934x_slim_resume);
+
 static const struct slim_device_id wcd934x_slim_id[] = {
 	{ SLIM_MANF_ID_QCOM, SLIM_PROD_CODE_WCD9340,
 	  SLIM_DEV_IDX_WCD9340, SLIM_DEV_INSTANCE_ID_WCD9340 },
@@ -331,6 +364,7 @@ MODULE_DEVICE_TABLE(slim, wcd934x_slim_id);
 static struct slim_driver wcd934x_slim_driver = {
 	.driver = {
 		.name = "wcd934x-slim",
+		.pm = pm_sleep_ptr(&wcd934x_slim_pm_ops),
 	},
 	.probe = wcd934x_slim_probe,
 	.remove = wcd934x_slim_remove,
