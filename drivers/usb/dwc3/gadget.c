@@ -4847,6 +4847,9 @@ static void dwc3_err_recovery_work(struct work_struct *work)
 	unsigned long flags;
 	int ret;
 
+	/* Keep the controller clocked while it is being restarted. */
+	pm_runtime_get_sync(dwc->dev);
+
 	/* serializes against dwc3_gadget_pullup() */
 	mutex_lock(&dwc->connect_mutex);
 
@@ -4882,6 +4885,7 @@ static void dwc3_err_recovery_work(struct work_struct *work)
 	spin_lock_irqsave(&dwc->lock, flags);
 	dwc->err_state = DWC3_ERR_NONE;
 	spin_unlock_irqrestore(&dwc->lock, flags);
+	pm_runtime_put(dwc->dev);
 	return;
 
 err_unrecoverable:
@@ -4890,6 +4894,7 @@ err_unrecoverable:
 	spin_lock_irqsave(&dwc->lock, flags);
 	dwc->err_state = DWC3_ERR_UNRECOVERABLE;
 	spin_unlock_irqrestore(&dwc->lock, flags);
+	pm_runtime_put(dwc->dev);
 }
 
 /**
