@@ -7445,16 +7445,6 @@
 		phandle = <0xda>;
 	};
 
-	reg_cam_ldo {
-		compatible = "regulator-fixed";
-		regulator-name = "cam_ldo";
-		regulator-min-microvolt = <0x149970>;
-		regulator-max-microvolt = <0x149970>;
-		enable-active-high;
-		gpio = <0x4f 0x63 0x00>;
-		regulator-always-on;
-	};
-
 	reg_cam0_avdd {
 		compatible = "regulator-fixed";
 		regulator-name = "cam0_avdd";
