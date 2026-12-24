@@ -484,6 +484,8 @@ int slim_stream_free(struct slim_stream_runtime *stream)
 	list_del(&stream->node);
 	spin_unlock(&sdev->stream_list_lock);
 
+	/* Still set when slim_stream_prepare() failed halfway. */
+	kfree(stream->ports);
 	kfree(stream->name);
 	kfree(stream);
 
