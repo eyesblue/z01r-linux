@@ -96,6 +96,8 @@ struct labibb_regulator {
 	int				ocp_irq;
 	int				ocp_irq_count;
 	int				fatal_count;
+	struct mutex			enable_lock;	/* Protects wanted */
+	bool				wanted;
 };
 
 struct labibb_regulator_data {
@@ -104,6 +106,34 @@ struct labibb_regulator_data {
 	u16				base;
 	const struct regulator_desc	*desc;
 };
+
+static int qcom_labibb_enable(struct regulator_dev *rdev)
+{
+	struct labibb_regulator *vreg = rdev_get_drvdata(rdev);
+	int ret;
+
+	mutex_lock(&vreg->enable_lock);
+	ret = regulator_enable_regmap(rdev);
+	if (!ret)
+		vreg->wanted = true;
+	mutex_unlock(&vreg->enable_lock);
+
+	return ret;
+}
+
+static int qcom_labibb_disable(struct regulator_dev *rdev)
+{
+	struct labibb_regulator *vreg = rdev_get_drvdata(rdev);
+	int ret;
+
+	mutex_lock(&vreg->enable_lock);
+	ret = regulator_disable_regmap(rdev);
+	if (!ret)
+		vreg->wanted = false;
+	mutex_unlock(&vreg->enable_lock);
+
+	return ret;
+}
 
 static int qcom_labibb_ocp_hw_enable(struct regulator_dev *rdev)
 {
@@ -428,14 +458,23 @@ static int qcom_labibb_check_sc_status(struct labibb_regulator *vreg)
 static void qcom_labibb_sc_recovery_worker(struct work_struct *work)
 {
 	struct labibb_regulator *vreg;
-	const struct regulator_ops *ops;
 	u32 lab_reg, ibb_reg, lab_val, ibb_val, val;
 	bool pbs_cut = false;
 	int i, sc, ret;
 
 	vreg = container_of(work, struct labibb_regulator,
 			    sc_recovery_work.work);
-	ops = vreg->rdev->desc->ops;
+
+	/*
+	 * If the consumer has turned the regulator off, a clear enable bit is
+	 * its doing and not a PBS cut: there is nothing to recover.
+	 */
+	mutex_lock(&vreg->enable_lock);
+	if (!vreg->wanted) {
+		mutex_unlock(&vreg->enable_lock);
+		goto done;
+	}
+	mutex_unlock(&vreg->enable_lock);
 
 	/*
 	 * If we tried to check the regulator status multiple times but we
@@ -492,13 +531,17 @@ static void qcom_labibb_sc_recovery_worker(struct work_struct *work)
 	 * If we have reached this point, we either have successfully
 	 * recovered from the SC condition or we had a spurious SC IRQ,
 	 * which means that we can re-enable the regulators, if they
-	 * have ever been disabled by the PBS.
+	 * have ever been disabled by the PBS. The consumer may have turned
+	 * this one off since the check above; do not turn it back on then.
 	 */
-	ret = ops->enable(vreg->rdev);
+	mutex_lock(&vreg->enable_lock);
+	ret = vreg->wanted ? regulator_enable_regmap(vreg->rdev) : 0;
+	mutex_unlock(&vreg->enable_lock);
 	if (ret)
 		goto reschedule;
 
-	/* Everything went fine: reset the OCP count! */
+done:
+	/* Everything went fine: reset the SC count! */
 	vreg->sc_count = 0;
 	enable_irq(vreg->sc_irq);
 	return;
@@ -673,8 +716,8 @@ static int qcom_labibb_of_parse_cb(struct device_node *np,
 }
 
 static const struct regulator_ops qcom_labibb_ops = {
-	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
+	.enable			= qcom_labibb_enable,
+	.disable		= qcom_labibb_disable,
 	.is_enabled		= regulator_is_enabled_regmap,
 	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
 	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
@@ -766,7 +809,7 @@ static int qcom_labibb_regulator_probe(struct platform_device *pdev)
 	struct device_node *reg_node;
 	const struct labibb_regulator_data *reg_data;
 	struct regmap *reg_regmap;
-	unsigned int type;
+	unsigned int type, val;
 	int ret;
 
 	reg_regmap = dev_get_regmap(pdev->dev.parent, NULL);
@@ -836,6 +879,15 @@ static int qcom_labibb_regulator_probe(struct platform_device *pdev)
 		vreg->dev = dev;
 		vreg->base = reg_data->base;
 		vreg->type = reg_data->type;
+		mutex_init(&vreg->enable_lock);
+
+		/* The bootloader may have left the regulator on. */
+		ret = regmap_read(reg_regmap, vreg->base + REG_LABIBB_ENABLE_CTL,
+				  &val);
+		if (ret)
+			return ret;
+		vreg->wanted = val & LABIBB_CONTROL_ENABLE;
+
 		INIT_DELAYED_WORK(&vreg->sc_recovery_work,
 				  qcom_labibb_sc_recovery_worker);
 
