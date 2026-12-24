@@ -427,13 +427,15 @@ static int __q6asm_memory_unmap(struct audio_client *ac,
 static void q6asm_audio_client_free_buf(struct audio_client *ac,
 					struct audio_port_data *port)
 {
+	struct audio_buffer *buf;
 	unsigned long flags;
 
 	spin_lock_irqsave(&ac->lock, flags);
 	port->num_periods = 0;
-	spin_unlock_irqrestore(&ac->lock, flags);
-	kfree(port->buf);
+	buf = port->buf;
 	port->buf = NULL;
+	spin_unlock_irqrestore(&ac->lock, flags);
+	kfree(buf);
 }
 
 /**
@@ -598,16 +600,7 @@ EXPORT_SYMBOL_GPL(q6asm_map_memory_regions);
 
 static void q6asm_audio_client_release(struct kref *ref)
 {
-	struct audio_client *ac;
-	struct q6asm *a;
-	unsigned long flags;
-
-	ac = container_of(ref, struct audio_client, refcount);
-	a = ac->q6asm;
-
-	spin_lock_irqsave(&a->slock, flags);
-	a->session[ac->session] = NULL;
-	spin_unlock_irqrestore(&a->slock, flags);
+	struct audio_client *ac = container_of(ref, struct audio_client, refcount);
 
 	kfree(ac);
 }
@@ -619,6 +612,13 @@ static void q6asm_audio_client_release(struct kref *ref)
  */
 void q6asm_audio_client_free(struct audio_client *ac)
 {
+	/*
+	 * A callback may still hold a reference. Unpublish the client now, so
+	 * that a new stream cannot pick it up with the old private data.
+	 */
+	scoped_guard(spinlock_irqsave, &ac->q6asm->slock)
+		ac->q6asm->session[ac->session] = NULL;
+
 	kref_put(&ac->refcount, q6asm_audio_client_release);
 }
 EXPORT_SYMBOL_GPL(q6asm_audio_client_free);
@@ -741,7 +741,8 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
 
 			port =  &ac->port[SNDRV_PCM_STREAM_PLAYBACK];
 
-			if (!port->buf) {
+			/* Late replies can carry an index of an older, larger ring. */
+			if (!port->buf || token >= port->num_periods) {
 				ret = 0;
 				goto done;
 			}
@@ -766,13 +767,12 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
 
 			guard(spinlock_irqsave)(&ac->lock);
 			port =  &ac->port[SNDRV_PCM_STREAM_CAPTURE];
-			if (!port->buf) {
+			if (!port->buf || hdr->token >= port->num_periods) {
 				ret = 0;
 				goto done;
 			}
 
 			phys = port->buf[hdr->token].phys;
-			atomic_set(&port->hw_ptr, hdr->token + 1);
 
 			if (upper_32_bits(phys) != done->buf_addr_msw ||
 			    lower_32_bits(phys) != done->buf_addr_lsw) {
@@ -783,6 +783,7 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
 				ret = -EINVAL;
 				goto done;
 			}
+			atomic_set(&port->hw_ptr, hdr->token + 1);
 		}
 
 		break;
@@ -900,21 +901,11 @@ struct audio_client *q6asm_audio_client_alloc(struct device *dev, q6asm_cb cb,
 {
 	struct q6asm *a = dev_get_drvdata(dev->parent);
 	struct audio_client *ac;
-	unsigned long flags;
-
-	ac = q6asm_get_audio_client(a, session_id + 1);
-	if (ac) {
-		dev_err(dev, "Audio Client already active\n");
-		return ac;
-	}
 
 	ac = kzalloc_obj(*ac);
 	if (!ac)
 		return ERR_PTR(-ENOMEM);
 
-	spin_lock_irqsave(&a->slock, flags);
-	a->session[session_id + 1] = ac;
-	spin_unlock_irqrestore(&a->slock, flags);
 	ac->session = session_id + 1;
 	ac->cb = cb;
 	ac->dev = dev;
@@ -928,6 +919,20 @@ struct audio_client *q6asm_audio_client_alloc(struct device *dev, q6asm_cb cb,
 	init_waitqueue_head(&ac->cmd_wait);
 	mutex_init(&ac->cmd_lock);
 	spin_lock_init(&ac->lock);
+
+	/*
+	 * Playback and capture of one MultiMedia share the DSP session, but the
+	 * client has a single callback and private pointer. Refuse the second
+	 * user: it would run on the private data of the first one.
+	 */
+	scoped_guard(spinlock_irqsave, &a->slock) {
+		if (a->session[session_id + 1]) {
+			dev_err(dev, "Audio Client already active\n");
+			kfree(ac);
+			return ERR_PTR(-EBUSY);
+		}
+		a->session[session_id + 1] = ac;
+	}
 
 	return ac;
 }
@@ -1541,6 +1546,10 @@ int q6asm_read(struct audio_client *ac, uint32_t stream_id)
 
 	spin_lock_irqsave(&ac->lock, flags);
 	port = &ac->port[SNDRV_PCM_STREAM_CAPTURE];
+	if (!port->buf) {
+		spin_unlock_irqrestore(&ac->lock, flags);
+		return -EINVAL;
+	}
 	q6asm_add_hdr(ac, &pkt->hdr, pkt_size, false, stream_id);
 	ab = &port->buf[port->dsp_buf];
 	pkt->hdr.opcode = ASM_DATA_CMD_READ_V2;
@@ -1657,6 +1666,11 @@ int q6asm_write_async(struct audio_client *ac, uint32_t stream_id, uint32_t len,
 
 	spin_lock_irqsave(&ac->lock, flags);
 	port = &ac->port[SNDRV_PCM_STREAM_PLAYBACK];
+	/* The PCM ack callback can race with prepare unmapping the buffer. */
+	if (!port->buf) {
+		spin_unlock_irqrestore(&ac->lock, flags);
+		return -EINVAL;
+	}
 	q6asm_add_hdr(ac, &pkt->hdr, pkt_size, false, stream_id);
 
 	ab = &port->buf[port->dsp_buf];

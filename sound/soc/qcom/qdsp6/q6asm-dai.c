@@ -296,19 +296,24 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
 							   runtime->channels,
 							   prtd->bits_per_sample,
 							   prtd->sample_word_size);
+	}
+	if (ret < 0) {
+		dev_info(dev, "%s: CMD Format block failed\n", __func__);
+		goto format_err;
+	}
 
+	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
 		/* Queue the buffers */
 		for (i = 0; i < runtime->periods; i++)
 			q6asm_read(prtd->audio_client, prtd->stream_id);
-
 	}
-	if (ret < 0)
-		dev_info(dev, "%s: CMD Format block failed\n", __func__);
-	else
-		prtd->state = Q6ASM_STREAM_RUNNING;
+	prtd->state = Q6ASM_STREAM_RUNNING;
 
 	return ret;
 
+	/* close() only cleans up a RUNNING stream, so undo everything here. */
+format_err:
+	q6routing_stream_close(soc_prtd->dai_link->id, substream->stream);
 routing_err:
 	q6asm_cmd(prtd->audio_client, prtd->stream_id,  CMD_CLOSE);
 open_err:
@@ -325,6 +330,12 @@ static int q6asm_dai_ack(struct snd_soc_component *component, struct snd_pcm_sub
 
 	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK && prtd->state == Q6ASM_STREAM_RUNNING) {
 		avail_periods = (runtime->control->appl_ptr - prtd->queue_ptr)/runtime->period_size;
+		/*
+		 * More than one ring means that prepare has reset queue_ptr but
+		 * ALSA has not reset appl_ptr yet. There is nothing to queue.
+		 */
+		if (avail_periods > (int)runtime->periods)
+			return 0;
 		for (i = 0; i < avail_periods; i++) {
 			ret = q6asm_write_async(prtd->audio_client, prtd->stream_id,
 					   prtd->pcm_count, 0, 0, 0);
