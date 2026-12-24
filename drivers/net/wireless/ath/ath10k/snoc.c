@@ -925,7 +925,10 @@ static void ath10k_snoc_buffer_cleanup(struct ath10k *ar)
 
 static void ath10k_snoc_hif_stop(struct ath10k *ar)
 {
-	if (!test_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags))
+	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
+
+	if (!test_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags) &&
+	    test_and_clear_bit(ATH10K_SNOC_FLAG_IRQS_ENABLED, &ar_snoc->flags))
 		ath10k_snoc_irq_disable(ar);
 
 	ath10k_core_napi_sync_disable(ar);
@@ -941,8 +944,12 @@ static int ath10k_snoc_hif_start(struct ath10k *ar)
 
 	netif_threaded_enable(ar->napi_dev);
 	ath10k_core_napi_enable(ar);
-	/* IRQs are left enabled when we restart due to a firmware crash */
-	if (!test_bit(ATH10K_SNOC_FLAG_RECOVERY, &ar_snoc->flags))
+	/* IRQs are left enabled when we restart due to a firmware crash. Track
+	 * that instead of testing the recovery flag: the firmware can also go
+	 * down while the interface is stopped, with the IRQs disabled, and the
+	 * driver can restart on its own while the firmware stays up.
+	 */
+	if (!test_and_set_bit(ATH10K_SNOC_FLAG_IRQS_ENABLED, &ar_snoc->flags))
 		ath10k_snoc_irq_enable(ar);
 	ath10k_snoc_rx_post(ar);
 
