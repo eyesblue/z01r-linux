@@ -62,6 +62,10 @@ static const struct ipa_gsi_endpoint_data ipa_gsi_endpoint_data[] = {
 		.endpoint_id	= 5,
 		.toward_ipa	= true,
 		.channel = {
+			/*
+			 * Keep tre_count <= event_count; gsi_channel_init_one()
+			 * otherwise limits it and warns at boot.
+			 */
 			.tre_count	= 256,
 			.event_count	= 256,
 			.tlv_count	= 20,

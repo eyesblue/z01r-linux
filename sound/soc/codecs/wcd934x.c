@@ -1648,6 +1648,11 @@ static int wcd934x_set_decimator_rate(struct snd_soc_dai *dai, u8 rate_val)
 			shift = 0;
 			mask = 0x0F;
 			break;
+		/*
+		 * TX13 can carry either decimator 5 or the MAD broadcast. With
+		 * bit 0 set it is not fed by a decimator, so there is no
+		 * decimator rate to program.
+		 */
 		case 13:
 			ret = regmap_read(wcd->regmap, WCD934X_DATA_HUB_SB_TX13_INP_CFG,
 					  &tx_mux_sel);
@@ -2293,6 +2298,11 @@ static irqreturn_t wcd934x_slim_irq_handler(int irq, void *data)
 					    "underflow error on %s port %d, value %x\n",
 					    dir, port_id, val);
 
+		/*
+		 * Mask only the faulting port. The stream trigger changes other
+		 * bits of the same enable register, so a separate read and
+		 * write here could undo its update.
+		 */
 		if (val & (WCD934X_SLIM_IRQ_OVERFLOW | WCD934X_SLIM_IRQ_UNDERFLOW))
 			regmap_update_bits(wcd->if_regmap, reg, mask, 0);
 
@@ -2977,6 +2987,10 @@ static int wcd934x_mbhc_init(struct snd_soc_component *component)
 		return -EINVAL;
 	}
 
+	/*
+	 * Copy this only now: common.micb_mv[] is filled by wcd934x_init_dmic()
+	 * during component probe, after wcd934x_codec_parse_data() has run.
+	 */
 	cfg->micb_mv = wcd->common.micb_mv[1];
 
 	snd_soc_add_component_controls(component, impedance_detect_controls,
@@ -4352,6 +4366,11 @@ static int wcd934x_codec_set_iir_gain(struct snd_soc_dapm_widget *w,
 	unsigned int gain;
 	int i, ret;
 
+	/*
+	 * w->reg is the IIR path control register (it holds the widget's enable
+	 * bit); the five band gain registers follow it directly. Writing each
+	 * value back is what latches it.
+	 */
 	/* Latch the gain values after the IIR path has powered up. */
 	for (i = 0; i < 5; i++) {
 		ret = regmap_read(wcd->regmap, gain_reg + i, &gain);
@@ -5772,6 +5791,11 @@ static const struct snd_soc_dapm_route wcd934x_audio_map[] = {
 	{"CDC_IF TX6 MUX", "DEC6", "ADC MUX6"},
 	{"CDC_IF TX7 MUX", "DEC7", "ADC MUX7"},
 	{"CDC_IF TX8 MUX", "DEC8", "ADC MUX8"},
+	/*
+	 * TX11 deliberately has no AIF or ADC route: on the Z01R it delivers
+	 * constant PCM even with its ADC widgets powered, so it stays
+	 * disconnected until that is understood.
+	 */
 	{"CDC_IF TX9 MUX", "DEC7", "ADC MUX7"},
 	{"CDC_IF TX10 MUX", "DEC6", "ADC MUX6"},
 	{"CDC_IF TX13 MUX", "CDC_DEC_5", "CDC_IF TX13 INP1 MUX"},
@@ -5906,6 +5930,12 @@ static int wcd934x_codec_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
+	/*
+	 * Own this map with the codec device, not with the sibling interface
+	 * device: the codec still uses it during remove, after the interface
+	 * device may be gone. Registered after the put_device action so that
+	 * devres frees the map before dropping the device reference.
+	 */
 	wcd->if_regmap = regmap_init_slimbus(wcd->sidev, &wcd934x_ifc_regmap_config);
 	if (IS_ERR(wcd->if_regmap))
 		return dev_err_probe(dev, PTR_ERR(wcd->if_regmap),

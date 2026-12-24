@@ -624,6 +624,10 @@ static const struct adc5_channels adc5_chans_rev2[ADC5_MAX_CHANNEL] = {
 					SCALE_HW_CALIB_THERM_100K_PULLUP)
 	[ADC5_XO_THERM_100K_PU]	= ADC5_CHAN_TEMP("xo_therm_100k_pu", 0,
 					SCALE_HW_CALIB_THERM_100K_PULLUP)
+	/*
+	 * Z01R USB connector moisture sense (the "moisture" io-channel of the
+	 * VBUS regulator).
+	 */
 	[ADC5_GPIO5_400K_PU]	= ADC5_CHAN_VOLT("gpio5_400k_pu", 0,
 					SCALE_HW_CALIB_DEFAULT)
 };

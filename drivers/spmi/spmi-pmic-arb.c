@@ -767,6 +767,11 @@ static int periph_interrupt(struct spmi_pmic_arb_bus *bus, u16 apid)
 		status &= ~BIT(id);
 		irq = irq_find_mapping(bus->domain,
 				       spec_to_hwirq(sid, per, id, apid));
+		/*
+		 * Clearing an unmapped interrupt also counts as handled.
+		 * Otherwise a dispatch that only cleans up is treated as
+		 * spurious and dumps the chained IRQ descriptor.
+		 */
 		if (irq)
 			generic_handle_irq(irq);
 		else

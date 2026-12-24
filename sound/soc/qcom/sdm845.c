@@ -23,6 +23,10 @@
 #define DEFAULT_MCLK_RATE		24576000
 #define TDM_BCLK_RATE		6144000
 #define MI2S_BCLK_RATE		1536000
+/*
+ * ZenFone 5Z speaker link: 48 kHz * 2 slots * 32 bits, twice the bit clock of
+ * the 16-bit MI2S links.
+ */
 #define ZS620KL_SPK_BCLK_RATE		3072000
 #define LEFT_SPK_TDM_RX_MASK	BIT(0)
 #define RIGHT_SPK_TDM_RX_MASK	BIT(1)
@@ -228,6 +232,11 @@ static int sdm845_snd_hw_params(struct snd_pcm_substream *substream,
 	return ret;
 }
 
+/*
+ * The driver data outlives the ALSA card: detaching the codec destroys the
+ * card, and it is bound again later. Clear the one-time setup flags so the new
+ * card gets a headset jack and SLIMbus channel map again.
+ */
 static int sdm845_snd_card_probe(struct snd_soc_card *card)
 {
 	struct sdm845_snd_data *data = snd_soc_card_get_drvdata(card);
@@ -449,6 +458,12 @@ static int sdm845_snd_startup(struct snd_pcm_substream *substream)
 				return ret;
 			}
 		}
+		/*
+		 * The speaker link has two codecs (one TFA9874 per speaker), so
+		 * set the format on each. A failed startup gets no shutdown
+		 * call, so errors from here on must drop the clock reference
+		 * taken above.
+		 */
 		ret = snd_soc_dai_set_fmt(cpu_dai, fmt);
 		if (ret < 0 && ret != -ENOTSUPP)
 			goto err_quat_clock;

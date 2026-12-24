@@ -247,6 +247,12 @@ static void msm_mdss_vote_idle_bw(struct msm_mdss *msm_mdss)
 	int i, ret;
 
 	for (i = 0; i < msm_mdss->num_mdp_paths; i++) {
+		/*
+		 * mdp1-mem must keep a non-zero idle vote on SDM845: voting
+		 * zero reset the Z01R, even with the display power domain kept
+		 * on. See
+		 * https://lists.openwall.net/linux-kernel/2026/06/27/373
+		 */
 		u32 peak = 0;
 
 		/* Retain the SDM845 mdp1-mem vote while the path is owned. */

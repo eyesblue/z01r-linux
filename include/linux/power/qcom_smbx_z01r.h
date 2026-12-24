@@ -5,6 +5,10 @@
 #include <linux/kconfig.h>
 #include <linux/types.h>
 struct device_node;
+/*
+ * The stubs let the VBUS regulator build without the charger. They return an
+ * error, never success, so protection is not assumed to have happened.
+ */
 #if IS_REACHABLE(CONFIG_CHARGER_QCOM_SMB2)
 int qcom_smbx_set_thermal_suspend(struct device_node *node, bool suspend);
 int qcom_smbx_z01r_sleep(struct device_node *node, bool sleep);

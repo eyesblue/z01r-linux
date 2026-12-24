@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Copyright (c) 2020, The Linux Foundation. All rights reserved. */
 
+/*
+ * Kept for the Z01R instead of qcom_fg_gen3: this is the validated driver,
+ * with local fixes. Both match "qcom,pmi8998-fg", so qcom_fg_gen3 must stay
+ * disabled.
+ */
 #include <linux/device.h>
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
@@ -523,6 +528,10 @@ static int pmi8998_fg_notifier_call(struct notifier_block *nb, unsigned long val
 	if (psy == chip->chg_psy) {
 		ret = power_supply_get_property(psy,
 						POWER_SUPPLY_PROP_STATUS, &propval);
+		/*
+		 * Do not keep a stale status when the charger cannot be read;
+		 * get_property() then estimates it from capacity and current.
+		 */
 		if (ret)
 			chip->status = POWER_SUPPLY_STATUS_UNKNOWN;
 

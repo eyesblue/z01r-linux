@@ -204,6 +204,12 @@
 		CPU4 = "/z01r-inactive-vendor-overlay/CPU4";
 	};
 
+	/*
+	 * Sink for the OEM Android DTBO. The bootloader may apply it over this
+	 * tree, so __symbols__ points the vendor labels at these disabled nodes
+	 * to keep the fragments away from real devices. Do not remove or
+	 * renumber them.
+	 */
 	z01r-inactive-vendor-overlay {
 		status = "disabled";
 
@@ -2354,6 +2360,11 @@
 				status = "okay";
 				clock-frequency = <100000>;
 
+				/*
+				 * Two identical amplifiers: sound-name-prefix
+				 * keeps their DAPM widget and control names
+				 * apart.
+				 */
 				z01r_amp_left: amplifier@34 {
 					compatible = "nxp,tfa9874";
 					sound-name-prefix = "Left";
@@ -2825,6 +2836,12 @@
 				dma-names = "tx\0rx";
 				status = "okay";
 
+				/*
+				 * Optical sensors, matching the LineageOS Z01R
+				 * overlay. The z01r-optical driver samples them
+				 * on demand and does not use the interrupts
+				 * described here.
+				 */
 				cm36656@60 {
 					compatible = "capella,cm36656";
 					reg = <0x60>;
@@ -3299,6 +3316,7 @@
 			/* ASUS stock DTS: UFS VCCQ2 shares the always-on S4 1.8 V rail. */
 			vccq2-supply = <0x55>;
 			vccq2-max-microamp = <600000>;
+			/* A decompiled u32 shown as a string: 800000 uA. */
 			vcc-max-microamp = "\0\f5";
 			phandle = <0x83>;
 
@@ -4856,6 +4874,12 @@
 					qcom,micbias3-microvolt = <1800000>;
 					qcom,micbias4-microvolt = <1800000>;
 					/* ASUS ADC thresholds for the 2.8 V headset micbias. */
+					/*
+					 * The 1700 mV driver default reads an
+					 * Apple four-pole headset (microphone
+					 * at about 2236 mV here) as high
+					 * impedance.
+					 */
 					qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
 					qcom,mbhc-headset-vthreshold-microvolt = <2550000>;
 					qcom,mbhc-buttons-vthreshold-microvolt = <75000 125000 238000 438000 438000 438000 438000 438000>;
@@ -4876,6 +4900,11 @@
 						reg = <0x42 0x02>;
 					};
 
+					/*
+					 * Left disabled: the speakers on this
+					 * board are on the TFA9874 amplifiers,
+					 * not on the codec SoundWire bus.
+					 */
 					soundwire@c85 {
 						status = "disabled";
 						compatible = "qcom,soundwire-v1.3.0";
@@ -4923,6 +4952,13 @@
 		};
 
 		phy@88e2000 {
+			/*
+			 * GPIO31 is the board USB output enable and GPIO52
+			 * ATEST_USB13. The pin states are deliberately not
+			 * named "default": the PHY driver selects the idle
+			 * state and drives the enable high itself, before USB
+			 * attach.
+			 */
 			asus,usb-oe-gpios = <0x4f 0x1f 0x00>;
 			pinctrl-1 = <0x116>;
 			pinctrl-0 = <0x115>;
@@ -5008,6 +5044,10 @@
 			interconnect-names = "usb-ddr\0apps-usb";
 
 			usb@a600000 {
+				/*
+				 * USB 2.0 only; the QMP SuperSpeed PHY is left
+				 * disabled.
+				 */
 				maximum-speed = "high-speed";
 				usb-role-switch;
 				compatible = "snps,dwc3";
@@ -5732,6 +5772,13 @@
 			reg = <0x00 0xc440000 0x00 0x1100 0x00 0xc600000 0x00 0x2000000 0x00 0xe600000 0x00 0x100000 0x00 0xe700000 0x00 0xa0000 0x00 0xc40a000 0x00 0x26000>;
 			reg-names = "core\0chnls\0obsrvr\0intr\0cnfg";
 			interrupt-names = "periph_irq";
+			/*
+			 * PDC pin 1 is GIC SPI 481, the SPMI arbiter (power
+			 * key, RTC alarm, charger). The GIC sees nothing in CX
+			 * collapse, so only a PDC-routed interrupt can wake the
+			 * SoC from s2idle. This tree is flattened and does not
+			 * inherit the change from sdm845.dtsi.
+			 */
 			interrupts-extended = <0x8c 0x01 0x04>;
 			qcom,ee = <0x00>;
 			qcom,channel = <0x00>;
@@ -5892,6 +5939,11 @@
 
 					connector {
 						vbus-supply = <0x118>;
+						/*
+						 * Source: 5 V / 1.5 A, the same
+						 * as the OTG boost limit set on
+						 * the VBUS regulator.
+						 */
 						source-pdos = <0x26019096>;
 						/*
 						 * Negotiate PD 2.0. With PD 3.0 a Mac source
@@ -5944,9 +5996,19 @@
 					interrupt-names = "otg-fail\0otg-overcurrent\0otg-oc-dis-sw-sts";
 					interrupts = <0x02 0x11 0x00 0x03 0x02 0x11 0x01 0x03 0x02 0x11 0x02 0x03>;
 					asus,otg-fault-latch;
+					/*
+					 * PMI8998 selector 5 is the 1.5 A OTG
+					 * limit; keep it in step with
+					 * regulator-*-microamp below.
+					 */
 					asus,otg-current-selector = <0x05>;
 					phandle = <0x118>;
 					status = "okay";
+					/*
+					 * Microamps in decimal. A former
+					 * <0x1500000> (22 A) was rejected with
+					 * -EINVAL by the 7.4 regulator core.
+					 */
 					regulator-max-microamp = <1500000>;
 					regulator-min-microamp = <1500000>;
 					regulator-name = "z01r-usb-vbus";
@@ -6094,6 +6156,13 @@
 				haptics@c000 {
 					compatible = "qcom,pmi8998-haptics";
 					reg = <0xc000>;
+					/*
+					 * "short" must be rising edge only.
+					 * With both edges the falling edge read
+					 * no short-circuit flag and reset the
+					 * count, so the protection never
+					 * tripped. "play" stays on both edges.
+					 */
 					interrupts = <0x03 0xc0 0x00 0x01 0x03 0xc0 0x01 0x03>;
 					interrupt-names = "short\0play";
 					qcom,wave-shape = <0x00>;
@@ -6544,6 +6613,11 @@
 			vdd-1.3-rfa-supply = <0x57>;
 			vdd-3.3-ch0-supply = <0x58>;
 			vdd-3.3-ch1-supply = <0x105>;
+			/*
+			 * Also names the directory of the per-device
+			 * mac-address.bin fallback in ath10k; the MAC address
+			 * is kept out of the DT.
+			 */
 			firmware-name = "asus-zs620kl";
 			qcom,ath10k-calibration-variant = "ASUS_Z01R";
 			qcom,snoc-host-cap-skip-quirk;
@@ -6551,6 +6625,10 @@
 	};
 
 	sound {
+		/*
+		 * db845c-sndcard binds the mainline machine driver; the ASUS
+		 * string is what enables the Z01R speaker setup in sdm845.c.
+		 */
 		compatible = "asus,zs620kl-sndcard", "qcom,db845c-sndcard", "qcom,sdm845-sndcard";
 		status = "okay";
 		model = "ASUS ZenFone 5Z";
@@ -6598,6 +6676,10 @@
 			};
 		};
 
+		/*
+		 * Speaker playback uses the OEM wiring: QUATERNARY_MI2S_RX with
+		 * data on SD1 (see qcom,sd-lines on the q6afe dai@22).
+		 */
 		z01r-speaker-dai-link {
 			link-name = "ASUS Speaker Playback";
 			cpu { sound-dai = <0x10a 0x16>; };
@@ -7196,6 +7278,11 @@
 
 			trips {
 
+				/*
+				 * Trip for the map-z01r-ddr cooling map above:
+				 * a hot DDR sensor throttles the big CPU
+				 * cluster (cooling-device <0x1e>, CPU4).
+				 */
 				z01r-ddr-limit {
 					phandle = <0x10a0>;
 					type = "passive";
@@ -7332,6 +7419,7 @@
 
 	battery {
 		compatible = "simple-battery";
+		/* A decompiled u32 shown as a string: 4000000 uAh. */
 		charge-full-design-microamp-hours = "\0=\t";
 		voltage-min-design-microvolt = <0x33e140>;
 		voltage-max-design-microvolt = <0x432380>;

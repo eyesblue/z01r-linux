@@ -487,6 +487,10 @@ static void dwc3_apple_remove(struct platform_device *pdev)
 	struct dwc3 *dwc = platform_get_drvdata(pdev);
 	struct dwc3_apple *appledwc = to_dwc3_apple(dwc);
 
+	/*
+	 * Unregister before taking appledwc->lock: it waits for a running
+	 * role switch callback, and that callback takes this lock.
+	 */
 	usb_role_switch_unregister(appledwc->role_sw);
 
 	guard(mutex)(&appledwc->lock);

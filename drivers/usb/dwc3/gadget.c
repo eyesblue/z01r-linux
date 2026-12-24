@@ -2713,6 +2713,10 @@ static int dwc3_gadget_run_stop(struct dwc3 *dwc, int is_on)
 	if (saved_config)
 		dwc3_writel(dwc, DWC3_GUSB2PHYCFG(0), reg);
 
+	/*
+	 * Note that the glue's pre_run_stop() runs under this lock too, so it
+	 * must not sleep.
+	 */
 	/* Disconnect and reset interrupts also rewrite DCTL. */
 	spin_lock_irqsave(&dwc->lock, flags);
 	reg = dwc3_readl(dwc, DWC3_DCTL);

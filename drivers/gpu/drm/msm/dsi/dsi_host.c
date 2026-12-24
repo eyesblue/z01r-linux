@@ -2045,6 +2045,11 @@ int msm_dsi_host_init(struct msm_dsi *msm_dsi)
 
 	mutex_init(&msm_host->dev_mutex);
 	mutex_init(&msm_host->cmd_mutex);
+	/*
+	 * Publish the host to the destroy path only after the mutexes are
+	 * initialised, so that an early probe error does not destroy
+	 * uninitialised locks or disable runtime PM too soon.
+	 */
 	msm_dsi->host = &msm_host->base;
 	pm_runtime_enable(&pdev->dev);
 
@@ -2463,6 +2468,10 @@ void msm_dsi_host_disable_irq(struct mipi_dsi_host *host)
 
 	disable_irq(msm_host->irq);
 	/* Error work can reset the host and must stop before shutdown. */
+	/*
+	 * With the handler and the worker both stopped, the cached error bits
+	 * can be dropped; the next host enable programs the error mask again.
+	 */
 	cancel_work_sync(&msm_host->err_work);
 	msm_host->err_work_state = 0;
 }

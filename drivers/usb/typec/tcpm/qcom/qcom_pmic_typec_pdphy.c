@@ -488,7 +488,13 @@ static int qcom_pmic_typec_pdphy_enable(struct pmic_typec_pdphy *pmic_typec_pdph
 
 	qcom_pmic_typec_pdphy_reset_off(pmic_typec_pdphy);
 
-	/* Initialize RX buffer ownership to PDPHY HW */
+	/*
+	 * Initialize RX buffer ownership to PDPHY HW.
+	 *
+	 * Without this the PHY can still treat the RX buffer as owned by
+	 * software from a previous session and capture no messages, which
+	 * shows as VDM (DP Alt Mode) timeouts.
+	 */
 	pmic_typec_pdphy->rx_on = true;
 	ret = regmap_write(pmic_typec_pdphy->regmap,
 			   pmic_typec_pdphy->base + USB_PDPHY_RX_ACKNOWLEDGE_REG, 0);

@@ -1186,6 +1186,11 @@ static int clk_pixel_set_rate(struct clk_hw *hw, unsigned long rate,
 		 * If clock is disabled, update the M, N and D registers and
 		 * don't hit the update bit.
 		 */
+		/*
+		 * Hitting the update bit while the clock is gated can hang the
+		 * hardware (b67bae7ef7e6). Forcing the RCG on to latch the
+		 * value was tried (9e9964c2e936) and backed out (1f54269c5c1b).
+		 */
 		if (!clk_hw_is_enabled(hw)) {
 			int ret;
 

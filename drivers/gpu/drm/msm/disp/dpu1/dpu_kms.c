@@ -1207,6 +1207,11 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 	 * Now we need to read the HW catalog and initialize resources such as
 	 * clocks, regulators, GDSC/MMAGIC, ioremap the register ranges etc
 	 */
+	/*
+	 * If the bootloader may still be scanning out, attach the IOMMU domain
+	 * only after that has been stopped (below), otherwise the running DMA
+	 * hits an address space that does not map it.
+	 */
 	if (!quiesce_firmware) {
 		rc = _dpu_kms_mmu_init(dpu_kms);
 		if (rc) {
@@ -1255,6 +1260,12 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 		msleep(20);
 
 	/* A stopped timing engine can leave a firmware fetch queued in CTL. */
+	/*
+	 * Keyed only on a timing engine that was found running. CTL_FLUSH can
+	 * keep bits after an interface stops and CTL_START is for command mode,
+	 * so neither shows that firmware is still fetching. A failed reset
+	 * aborts probe rather than leave stale DMA.
+	 */
 	if (inherited_scanout) {
 		for (unsigned int i = 0; i < ARRAY_SIZE(dpu_kms->rm.ctl_blks); i++) {
 			struct dpu_hw_blk *blk = dpu_kms->rm.ctl_blks[i];

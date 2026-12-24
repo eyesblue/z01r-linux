@@ -862,6 +862,10 @@ invalid:
  */
 static void ncm_deactivate(struct f_ncm *ncm)
 {
+	/*
+	 * Clear netdev only afterwards: the wrap() error path dereferences it
+	 * under dev->lock while the link is still connected.
+	 */
 	gether_disconnect(&ncm->port);
 	ncm->netdev = NULL;
 

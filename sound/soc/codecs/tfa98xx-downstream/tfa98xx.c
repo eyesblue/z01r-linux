@@ -964,6 +964,11 @@ enum tfa_error tfa98xx_write_register16(struct tfa_device *tfa,
 		pr_err("No tfa98xx regmap available\n");
 		return tfa_error_bad_param;
 	}
+	/*
+	 * With MTP protection on, tfa98xx_writeable_register() rejects 0xa3, so
+	 * regmap_write() would also refuse the MTP readback command. Send the
+	 * allowed values as a raw I2C message instead.
+	 */
 	if (mtp_write_protect && subaddress == 0xa3) {
 		unsigned char msg[] = { subaddress, value >> 8, value };
 
@@ -1195,6 +1200,11 @@ static void tfa98xx_interrupt_enable(struct tfa98xx *tfa98xx, bool enable)
 }
 
 /* Firmware management */
+/*
+ * The control array is devm memory of the I2C device, but the component can be
+ * removed and probed again while I2C stays bound (card rebind). Register the
+ * existing array again instead of rebuilding it and the profile list.
+ */
 static int tfa98xx_attach_controls(struct tfa98xx *tfa98xx)
 {
 	if (tfa98xx->owns_profiles && tfa98xx_controls_count)
@@ -1312,6 +1322,11 @@ static void tfa98xx_process_container(const struct firmware *cont, void *context
 	tfa98xx_interrupt_enable(tfa98xx, true);
 }
 
+/*
+ * request_firmware_nowait() cannot be cancelled. Both remove paths set
+ * 'removing' and wait for fw_done, so a late callback must not start the
+ * amplifier, and must complete fw_done on every path.
+ */
 static void tfa98xx_container_loaded(const struct firmware *cont, void *context)
 {
 	struct tfa98xx *tfa98xx = context;
@@ -1793,6 +1808,11 @@ static void tfa98xx_remove(struct snd_soc_component *codec)
 {
 	struct tfa98xx *tfa98xx = snd_soc_component_get_drvdata(codec);
 
+	/*
+	 * Order matters: join the firmware callback, which starts the
+	 * amplifier, then stop the IRQ and every work item before the workqueue
+	 * they are queued on is destroyed.
+	 */
 	WRITE_ONCE(tfa98xx->removing, true);
 	wait_for_completion(&tfa98xx->fw_done);
 
@@ -1904,6 +1924,11 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 	if (tfa98xx == NULL)
 		return -ENOMEM;
 
+	/*
+	 * Start out completed: remove waits on fw_done even if the component
+	 * never probed and no firmware was requested. tfa98xx_load_container()
+	 * re-arms it.
+	 */
 	init_completion(&tfa98xx->fw_done);
 	complete_all(&tfa98xx->fw_done);
 	tfa98xx->dev = &i2c->dev;
@@ -2075,6 +2100,11 @@ static void tfa98xx_i2c_remove(struct i2c_client *i2c)
 	WRITE_ONCE(tfa98xx->removing, true);
 	wait_for_completion(&tfa98xx->fw_done);
 	snd_soc_unregister_component(&i2c->dev);
+	/*
+	 * The profile list and control pointer are file-scope but point into
+	 * this device's devm memory. Forget them so that a later probe does not
+	 * reuse freed memory.
+	 */
 	if (tfa98xx->owns_profiles) {
 		mutex_lock(&tfa98xx_mutex);
 		INIT_LIST_HEAD(&profile_list);

@@ -784,6 +784,11 @@ static int bam_dma_terminate_all(struct dma_chan *chan)
 	return 0;
 }
 
+/*
+ * Without this, dmaengine_terminate_sync() does not wait for a completion
+ * callback that is already running, and the client (e.g. SLIMbus NGD teardown)
+ * may free memory the callback still uses.
+ */
 static void bam_dma_synchronize(struct dma_chan *chan)
 {
 	vchan_synchronize(&to_bam_chan(chan)->vc);

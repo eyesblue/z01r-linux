@@ -4964,6 +4964,11 @@ void snd_soc_dapm_free(struct snd_soc_dapm_context *dapm)
 {
 	dapm_debugfs_cleanup(dapm);
 	dapm_free_widgets(dapm);
+	/*
+	 * The caches can point at widgets of other contexts. Once off the card
+	 * list, this context is no longer visited when those widgets are freed,
+	 * so drop the pointers now.
+	 */
 	dapm->wcache_sink = NULL;
 	dapm->wcache_source = NULL;
 	list_del(&dapm->list);

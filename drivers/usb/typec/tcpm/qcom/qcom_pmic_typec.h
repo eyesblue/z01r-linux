@@ -11,6 +11,7 @@ struct pmic_typec {
 	struct tcpm_port	*tcpm_port;
 	struct tcpc_dev		tcpc;
 	struct pmic_typec_pdphy	*pmic_typec_pdphy;
+	/* Opaque: each port backend stores its own private structure. */
 	void			*pmic_typec_port;
 
 	int (*pdphy_start)(struct pmic_typec *tcpm,

@@ -173,6 +173,11 @@ struct qcom_slim_ngd_ctrl {
 	void *notifier;
 	struct pdr_handle *pdr;
 	enum qcom_slim_ngd_state state;
+	/*
+	 * Whether ctrl is registered with the SLIMbus core. A subsystem-down
+	 * notification may already have unregistered it, or QMI never came up,
+	 * when remove runs; unregister only once.
+	 */
 	bool registered;
 	dma_addr_t rx_phys_base;
 	dma_addr_t tx_phys_base;
@@ -1574,6 +1579,12 @@ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
 	switch (action) {
 	case QCOM_SSR_BEFORE_SHUTDOWN:
 	case SERVREG_SERVICE_STATE_DOWN:
+		/*
+		 * SSR and PDR can both report the same shutdown, so the state
+		 * check and the teardown, including both DMA channels, must be
+		 * under one lock. Pending runtime PM work is drained before the
+		 * bus goes away.
+		 */
 		mutex_lock(&ctrl->ssr_lock);
 		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN) {
 			pm_runtime_get_noresume(ctrl->ctrl.dev);
@@ -1633,6 +1644,10 @@ static int of_qcom_slim_ngd_register(struct device *parent,
 		if (!ngd->pdev)
 			return -ENOMEM;
 		ngd->id = id;
+		/*
+		 * Set everything the child uses before platform_device_add(),
+		 * which may probe it immediately.
+		 */
 		ngd->base = ctrl->base + ngd->id * data->offset +
 					(ngd->id - 1) * data->size;
 		ngd->pdev->dev.parent = parent;
@@ -1773,6 +1788,10 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
 
 	return 0;
 
+/*
+ * Release PDR first and drain ngd_up_work, which its lookup may already have
+ * queued and which uses the child device.
+ */
 err_unregister_ngd:
 	pdr_handle_release(ctrl->pdr);
 	cancel_work_sync(&ctrl->ngd_up_work);
@@ -1790,6 +1809,11 @@ static void qcom_slim_ngd_ctrl_remove(struct platform_device *pdev)
 {
 	struct qcom_slim_ngd_ctrl *ctrl = platform_get_drvdata(pdev);
 
+	/*
+	 * Quiesce every source of callbacks and work (IRQ, PDR, SSR,
+	 * ngd_up_work) before removing the child device they operate on. The
+	 * master workqueue must stay until the child's remove is done.
+	 */
 	devm_free_irq(&pdev->dev, platform_get_irq(pdev, 0), ctrl);
 	pdr_handle_release(ctrl->pdr);
 	qcom_unregister_ssr_notifier(ctrl->notifier, &ctrl->nb);

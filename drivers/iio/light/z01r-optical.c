@@ -35,6 +35,10 @@
 #define TCS_POWER_ALS	(BIT(0) | BIT(1))
 #define TCS_ATIME_DEFAULT 0x6b
 #define TCS_GAIN_16	2
+/*
+ * One integration step is nominally 2.78 ms. Start polling a bit early (2.65 ms
+ * per step) and give up after twice the nominal integration time.
+ */
 #define TCS_CYCLES	(256 - TCS_ATIME_DEFAULT)
 #define TCS_FIRST_POLL_US (TCS_CYCLES * 2650)
 #define TCS_POLL_TIMEOUT_US (2 * TCS_CYCLES * 2780 - TCS_FIRST_POLL_US)

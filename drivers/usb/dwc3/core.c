@@ -183,6 +183,12 @@ static void __dwc3_set_mode(struct work_struct *work)
 
 	pm_runtime_get_sync(dwc->dev);
 
+	/*
+	 * The glue is told here, from the freezable drd_work, rather than
+	 * from the role switch or extcon callback, so it cannot run during
+	 * system sleep. Do it before the checks below: the glue needs the
+	 * role even when the controller mode does not change.
+	 */
 	if (notify_glue) {
 		dwc->role_reported = true;
 		dwc3_pre_set_role(dwc, requested_role);

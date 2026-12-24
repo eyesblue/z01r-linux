@@ -1107,6 +1107,11 @@ void gether_resume(struct gether *link)
 
 	spin_lock_irqsave(&dev->lock, flags);
 	link->is_suspend = false;
+	/*
+	 * Wake rather than start, so that the stack runs the qdisc again,
+	 * and only after is_suspend is cleared. Leave the queue alone if the
+	 * link has been disconnected meanwhile.
+	 */
 	if (dev->port_usb == link && netif_carrier_ok(dev->net))
 		netif_wake_queue(dev->net);
 	spin_unlock_irqrestore(&dev->lock, flags);

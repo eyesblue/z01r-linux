@@ -122,6 +122,11 @@ static const struct regmap_config wcd934x_regmap_config = {
 	.reg_bits = 16,
 	.val_bits = 8,
 	.cache_type = REGCACHE_MAPLE,
+	/*
+	 * Do not set can_multi_write: it sends address/value pairs, but the
+	 * SlimBus regmap write takes one base address followed by contiguous
+	 * values, which would break the power and reset sequences.
+	 */
 	.max_register = 0xffff,
 	.ranges = wcd934x_ranges,
 	.num_ranges = ARRAY_SIZE(wcd934x_ranges),
@@ -215,6 +220,11 @@ err_regmap_exit:
 	return ret;
 }
 
+/*
+ * The device can go down and come up again while staying bound, so the regmap
+ * and IRQ chip are released by hand, not by devres. Remove the children first:
+ * they still access registers and use these IRQs.
+ */
 static void wcd934x_slim_status_down(struct slim_device *sdev)
 {
 	struct wcd934x_ddata *ddata = dev_get_drvdata(&sdev->dev);
@@ -275,6 +285,12 @@ static int wcd934x_slim_probe(struct slim_device *sdev)
 		return dev_err_probe(dev, PTR_ERR(ddata->extclk),
 				     "Failed to get extclk");
 
+	/*
+	 * Managed on purpose: SlimBus can still defer the probe after this
+	 * callback has succeeded (address assignment), and the supplies must
+	 * then be disabled again. On removal, devres turns them off only after
+	 * the children are gone.
+	 */
 	ret = devm_regulator_bulk_get_enable(dev, ARRAY_SIZE(wcd934x_supply_names),
 					     wcd934x_supply_names);
 	if (ret)

@@ -117,6 +117,12 @@ struct gs_console {
 	size_t			missed;
 };
 
+/*
+ * The request has its own reference count because usb_ep_queue() runs
+ * without cons->lock: a disconnect can drop the owner reference while the
+ * request is being submitted or is still waiting for giveback. Each request
+ * also pins the console, as giveback may come after gs_console_exit().
+ */
 struct gs_console_req {
 	struct kref		ref;
 	struct gs_console	*console;

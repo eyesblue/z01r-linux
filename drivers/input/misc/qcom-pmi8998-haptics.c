@@ -198,6 +198,10 @@ struct spmi_haptics {
 	struct mutex play_lock;
 };
 
+/*
+ * Registers above HAP_SEC_ACCESS_REG are write protected. The unlock code must
+ * be written again before each protected write.
+ */
 static inline bool is_secure_addr(u16 addr)
 {
 	return (addr & 0xFF) > 0xD0;
@@ -309,6 +313,7 @@ static int spmi_haptics_write_vmax(struct spmi_haptics *haptics)
 
 	dev_dbg(haptics->dev, "Setting vmax to: %d", vmax_mv);
 
+	/* The field counts in steps of 116 mV, which is also the minimum. */
 	val = DIV_ROUND_CLOSEST(vmax_mv, HAP_VMAX_MIN_MV);
 	val = FIELD_PREP(HAP_VMAX_MASK, val);
 
@@ -702,9 +707,8 @@ out:
 }
 
 /**
- * spmi_haptics_enable - handler to start/stop vibration
+ * spmi_haptics_disable - stop playing and switch the module off
  * @haptics: pointer to haptics struct
- * @enable: state to set
  * Returns: 0 on success, < 0 on failure
  */
 static int spmi_haptics_disable(struct spmi_haptics *haptics)

@@ -85,6 +85,16 @@ static const struct regulator_ops qcom_usb_vbus_reg_ops = {
 #define PMI8998_OTG_SS_MASK		GENMASK(2, 0)
 #define PMI8998_OTG_SS_SLOW		0x3
 
+/*
+ * State of the Z01R guard. The flags are deliberately separate:
+ *  faulted - Source (OTG) is latched off; never cleared until reboot
+ *  oc_latched - an OTG fault IRQ was already reported
+ *  connector_recovery - USB input was voted off because of the connector;
+ *      only a sustained dry reading with a healthy comparator lifts it
+ *  sink_suspend_pending - that vote has not reached the charger yet
+ *  charger_resume_pending - the system sleep vote still has to be dropped
+ *  armed - callbacks may act; cleared before teardown
+ */
 struct pmi8998_vbus_safety {
 	struct device *dev;
 	struct regmap *regmap;
@@ -163,6 +173,11 @@ static void pmi8998_halt_1_in_8(struct pmi8998_vbus_safety *s, bool halt)
 				     halt ? "halt" : "restart", ret);
 }
 
+/*
+ * Fail closed: if OTG cannot be read back as off, latch the fault and keep
+ * sourcing set, so that suspend stays refused. The 1-in-8 pulse mode is only
+ * restored once OTG is confirmed off.
+ */
 static int pmi8998_stop_otg(struct pmi8998_vbus_safety *s)
 {
 	int ret = pmi8998_set_otg(s, false);
@@ -191,6 +206,11 @@ static int pmi8998_stop_otg(struct pmi8998_vbus_safety *s)
 #define ASP1690_HOT		0x56
 
 #if IS_REACHABLE(CONFIG_I2C)
+/*
+ * Fail closed: on boards that describe the ASP1690, anything other than a
+ * readable, still-configured and quiet comparator is an error. Its mode and
+ * thresholds are read back to catch a chip that lost its setup.
+ */
 static int pmi8998_thermal_check(struct pmi8998_vbus_safety *s)
 {
 	struct i2c_client *client = s->thermal;
@@ -251,6 +271,11 @@ static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
 	if (!adapter)
 		return -EPROBE_DEFER;
 
+	/*
+	 * The I2C controller is not our parent in the device tree. The link
+	 * makes it suspend after and resume before us, as complete() reads the
+	 * ASP1690.
+	 */
 	link = device_link_add(dev, adapter->dev.parent, DL_FLAG_STATELESS);
 	if (!link) {
 		i2c_put_adapter(adapter);
@@ -336,6 +361,11 @@ static int pmi8998_suspend_sink_input(struct pmi8998_vbus_safety *s)
 	return ret;
 }
 
+/*
+ * Latch Source off and vote USB input off. The vote can fail, e.g. while the
+ * charger is not bound; sink_suspend_pending then makes the poll worker retry
+ * it.
+ */
 static void pmi8998_thermal_fault(struct pmi8998_vbus_safety *s, int reason)
 {
 	int ret;
@@ -369,6 +399,11 @@ static irqreturn_t pmi8998_thermal_irq(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+/*
+ * Connector moisture sense voltage, from the ASUS moisture policy. Ten samples
+ * in a row, 300 ms apart, inside LOW..HIGH mean wet (-ENOMSG). After a fault,
+ * ten in a row above HIGH are needed to call it dry again.
+ */
 #define Z01R_MOISTURE_LOW_UV 200000
 #define Z01R_MOISTURE_HIGH_UV 1300000
 
@@ -395,6 +430,10 @@ static void pmi8998_retry_charger_resume(struct pmi8998_vbus_safety *s)
 {
 	int ret;
 
+	/*
+	 * While the connector vote is undelivered, keep the PM vote: dropping
+	 * it would turn USB input back on with a suspect connector.
+	 */
 	if (!READ_ONCE(s->charger_resume_pending) ||
 	    READ_ONCE(s->sink_suspend_pending))
 		return;
@@ -610,6 +649,10 @@ static irqreturn_t pmi8998_otg_status(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+/*
+ * IRQF_NO_AUTOEN: the handlers notify s->rdev, so probe enables these only
+ * after the regulator is registered.
+ */
 static int pmi8998_request_fault_irqs(struct platform_device *pdev,
 				      struct pmi8998_vbus_safety *s)
 {
@@ -792,6 +835,11 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 		if (ret)
 			return dev_err_probe(dev, ret, "cannot initialize safe OTG\n");
 
+		/*
+		 * Downstream selects the slow soft start at probe. Only warn
+		 * on failure: OTG worked without it and over-current
+		 * protection does not depend on it.
+		 */
 		ret = pmi8998_secure_update(s, PMI8998_SSUPPLY_CFG2,
 					    PMI8998_OTG_SS_MASK,
 					    PMI8998_OTG_SS_SLOW);
@@ -821,6 +869,11 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 				if (!ret)
 					s->thermal_irq = irq;
 			}
+			/*
+			 * Any other comparator failure does not fail probe: a
+			 * bound guard can latch Source off and vote USB input
+			 * off, which an absent one could not.
+			 */
 			if (ret == -EPROBE_DEFER)
 				return ret;
 			if (ret) {

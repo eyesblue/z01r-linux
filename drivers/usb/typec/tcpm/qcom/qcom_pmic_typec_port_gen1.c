@@ -80,6 +80,7 @@
 #define  TYPEC_DISABLE_CMD				BIT(0)
 
 /* GEN1 TYPEC_PBS_WA_BIT workaround used by the downstream SMB2 driver. */
+/* Offset of the MISC peripheral from the USBIN base that holds Type-C. */
 #define MISC_BASE_OFFSET				0x300
 #define MISC_CFG_REG					0x52
 #define  TCC_DEBOUNCE_20MS				BIT(5)
@@ -206,6 +207,10 @@ static int gen1_typec_set_power_role(struct gen1_typec_port *port,
 	 * the port goes straight from source to sink or back, which happens in
 	 * a power role swap and in Try.SNK. The IRQ handler restores the
 	 * default when CC has settled in the new role.
+	 */
+	/*
+	 * The last term keeps the short debounce when the same role is
+	 * commanded again before the IRQ handler has seen CC settle.
 	 */
 	gen1_typec_set_fast_debounce(port,
 				     (port->role == DFP_EN_CMD && role == UFP_EN_CMD) ||
@@ -572,6 +577,13 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 		role = UFP_EN_CMD;
 		break;
 	case TYPEC_PORT_DRP:
+		/*
+		 * Neither UFP_EN_CMD nor DFP_EN_CMD: no forced role, so the
+		 * hardware toggles. Try.SNK was once disabled here because of a
+		 * latched VBUS_ERROR status and that change was reverted; the
+		 * status is also seen on healthy connections (see the IRQ
+		 * handler).
+		 */
 		role = 0;
 		/*
 		 * Like the PM8150B backend, keep hardware Try.SNK enabled
@@ -651,6 +663,10 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 
 	mutex_unlock(&port->lock);
 
+	/*
+	 * No lock needed: port_stop() disables this IRQ before it clears
+	 * tcpm_port.
+	 */
 	if (port->tcpm_port) {
 		if (vbus_changed)
 			tcpm_vbus_change(port->tcpm_port);
@@ -724,6 +740,10 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
 	if (ret)
 		return ret;
 
+	/*
+	 * The IRQ handler and the regulator notifier use tcpm_port without a
+	 * check under lock, so publish it before registering either of them.
+	 */
 	port->tcpm_port = tcpm_port;
 	if (port->vbus) {
 		port->vbus_nb.notifier_call = gen1_typec_vbus_fault;
@@ -796,6 +816,10 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 	mutex_init(&port->lock);
 	INIT_DELAYED_WORK(&port->discharge_work, gen1_typec_discharge_work);
 
+	/*
+	 * IRQF_NO_AUTOEN: the handler needs tcpm_port, which only exists
+	 * once port_start() runs, so that enables the IRQ.
+	 */
 	ret = devm_request_threaded_irq(dev, port->irq, NULL,
 					gen1_typec_irq,
 					IRQF_ONESHOT | IRQF_NO_AUTOEN,

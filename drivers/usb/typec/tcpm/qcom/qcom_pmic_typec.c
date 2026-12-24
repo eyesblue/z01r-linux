@@ -140,6 +140,10 @@ static void qcom_pmic_typec_remove(struct platform_device *pdev)
 	fwnode_handle_put(tcpm->tcpc.fwnode);
 }
 
+/*
+ * GEN1 (PMI8998, PM660) has its own Type-C register block, hence its own
+ * port backend, while the PD PHY is driven by the PM8150B code.
+ */
 static const struct pmic_typec_resources gen1_typec_res = {
 	.pdphy_res = &pm8150b_pdphy_res,
 	.port_res = &gen1_port_res,

@@ -1125,6 +1125,10 @@ static int qusb2_phy_probe(struct platform_device *pdev)
 			return dev_err_probe(dev, ret,
 					     "failed to select Z01R USB suspend state\n");
 
+		/*
+		 * Neither handle is stored: devres keeps both requests, and so
+		 * the OE GPIO, until the device is removed.
+		 */
 		oe = devm_gpiod_get(dev, "asus,usb-oe",
 					       GPIOD_OUT_HIGH);
 		if (IS_ERR(oe))

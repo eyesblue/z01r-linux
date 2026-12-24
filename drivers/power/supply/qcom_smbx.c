@@ -94,6 +94,10 @@ enum smb_generation {
 
 #define Z01R_JEITA_EN_CFG 0x90
 #define Z01R_JEITA_HARDLIMIT_BIT BIT(4)
+/*
+ * Time after boot for the fuel gauge to register before its absence is
+ * reported as an error. Charging stays disabled meanwhile.
+ */
 #define Z01R_JEITA_STARTUP_GRACE_SEC 30
 
 #define FLOAT_VOLTAGE_CFG				0x70
@@ -846,6 +850,10 @@ static void smb_status_change_work(struct work_struct *work)
 		return;
 
 	smb_get_prop_usb_online(chip, &usb_online);
+	/*
+	 * Reset the per-attach state, so the next attach gets its own
+	 * detection reruns and logs its input limit again.
+	 */
 	if (!usb_online) {
 		chip->apsd_reruns = 0;
 		chip->icl_set_ua = 0;
@@ -953,6 +961,12 @@ static void z01r_jeita_work(struct work_struct *work)
 	struct power_supply *batt;
 	union power_supply_propval temp, volt;
 	int state = 0, old = chip->jeita_state, rc, fcc, fv, limit;
+	/*
+	 * Band edges in 0.1 degC. state = number of edges reached: 0 is below
+	 * 0 degC, 5 is 60 degC or more; charging is allowed only in bands 1-4.
+	 * Returning to a band nearer room temperature needs 3 degC of margin
+	 * (hysteresis).
+	 */
 	static const int boundary[] = { 0, 100, 200, 500, 600 };
 	bool enable = false;
 	bool waiting_for_battery = false;
@@ -969,6 +983,10 @@ static void z01r_jeita_work(struct work_struct *work)
 	if (!rc)
 		rc = power_supply_get_property(batt, POWER_SUPPLY_PROP_VOLTAGE_NOW, &volt);
 	power_supply_put(batt);
+	/*
+	 * Readings outside -40..100 degC or 2..5 V are not believed: fail
+	 * closed.
+	 */
 	if (rc || temp.intval < -400 || temp.intval > 1000 ||
 	    volt.intval < 2000000 || volt.intval > 5000000)
 		goto retry;
@@ -1001,6 +1019,11 @@ static void z01r_jeita_work(struct work_struct *work)
 		fcc = min(fcc, smb_charge_limit_ua[limit]);
 	if (READ_ONCE(chip->charge_inhibit))
 		enable = false;
+	/*
+	 * 3487500 uV is selector 0 of FLOAT_VOLTAGE_CFG and 25000 uA one FCC
+	 * step. jeita_max_fv_uv is 0 when the battery node gives no float
+	 * voltage, so a missing limit keeps charging disabled.
+	 */
 	if (fv < 3487500 || fcc < 25000)
 		goto retry;
 	if (chip->jeita_fcc == fcc && chip->jeita_fv == fv &&
@@ -1030,6 +1053,10 @@ static void z01r_jeita_work(struct work_struct *work)
 			 state, temp.intval, fcc, fv, enable);
 	}
 	goto unchanged;
+/*
+ * Fail closed: disable charging, and forget the applied FCC so that the next
+ * good sample programs the hardware again.
+ */
 retry:
 	chip->jeita_fcc = 0;
 	chip->jeita_enabled = false;
@@ -1204,6 +1231,11 @@ static int smb_get_property(struct power_supply *psy,
 	}
 }
 
+/*
+ * USB input has independent votes (user, connector guard, system sleep) and
+ * stays suspended while any is set, so one owner cannot undo another. Called
+ * with input_lock held.
+ */
 static int smb_set_input_suspend_locked(struct smb_chip *chip)
 {
 	bool suspend = chip->user_input_suspend ||
@@ -1249,6 +1281,10 @@ int qcom_smbx_set_thermal_suspend(struct device_node *node, bool suspend)
 	old_suspend = chip->thermal_input_suspend;
 	chip->thermal_input_suspend = suspend;
 	ret = smb_set_input_suspend_locked(chip);
+	/*
+	 * Keep the vote if clearing it failed. A failed set stays recorded, so
+	 * the next register update still applies it.
+	 */
 	if (ret && !suspend)
 		chip->thermal_input_suspend = old_suspend;
 	mutex_unlock(&chip->input_lock);
@@ -1593,6 +1629,11 @@ static int smb_power_supply_init(struct power_supply *psy)
 				 SDP_CURRENT_UA);
 	}
 
+	/*
+	 * Copy scalars: batt_info is released below. Without a charge current
+	 * in the battery node, fall back to 1.5 A, as the 7.1 port did; a
+	 * missing float voltage has no fallback and keeps charging off.
+	 */
 	if (chip->gen == SMB2 &&
 	    device_property_read_bool(chip->dev, "asus,soft-jeita")) {
 		WRITE_ONCE(chip->jeita_max_fv_uv,
@@ -1790,6 +1831,10 @@ static const struct smb_init_register smb2_init_seq[] = {
 	{ .addr = PRE_CHARGE_CURRENT_CFG,
 	  .mask = PRE_CHARGE_CURRENT_SETTING_MASK,
 	  .val = 500000 / SMB2_CURRENT_STEP_UA },
+	/*
+	 * Not so with asus,soft-jeita (Z01R): z01r_jeita_work() rewrites this
+	 * register at run time, up to 1.95 A.
+	 */
 	/*
 	 * This overrides all of the current limit options exposed to userspace
 	 * and prevents the device from pulling more than ~1A. This is done
@@ -2261,6 +2306,10 @@ static int smb_probe(struct platform_device *pdev)
 	/* Initialise charger state */
 	schedule_delayed_work(&chip->status_change_work, 0);
 
+	/*
+	 * Removed only now that probe can no longer fail: until here devres
+	 * puts the charge enable back (to off with soft JEITA) on any error.
+	 */
 	if (chip->gen == SMB2)
 		devm_remove_action(chip->dev, smb_restore_charge_enable, chip);
 
