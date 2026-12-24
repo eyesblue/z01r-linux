@@ -52,6 +52,9 @@ struct pdr_handle {
 
 	bool locator_init_complete;
 
+	/* set under list_lock and lock: no more work may be queued */
+	bool releasing;
+
 	struct work_struct locator_work;
 	struct work_struct notifier_work;
 	struct work_struct indack_work;
@@ -83,10 +86,11 @@ static int pdr_locator_new_server(struct qmi_handle *qmi,
 	pdr->locator_addr.sq_port = svc->port;
 
 	pdr->locator_init_complete = true;
-	mutex_unlock(&pdr->lock);
 
 	/* Service pending lookup requests */
-	schedule_work(&pdr->locator_work);
+	if (!pdr->releasing)
+		schedule_work(&pdr->locator_work);
+	mutex_unlock(&pdr->lock);
 
 	return 0;
 }
@@ -204,7 +208,8 @@ static int pdr_notifier_new_server(struct qmi_handle *qmi,
 			pds->addr.sq_family = AF_QIPCRTR;
 			pds->addr.sq_node = svc->node;
 			pds->addr.sq_port = svc->port;
-			queue_work(pdr->notifier_wq, &pdr->notifier_work);
+			if (!pdr->releasing)
+				queue_work(pdr->notifier_wq, &pdr->notifier_work);
 		}
 	}
 	mutex_unlock(&pdr->list_lock);
@@ -227,7 +232,8 @@ static void pdr_notifier_del_server(struct qmi_handle *qmi,
 			pds->need_notifier_remove = true;
 			pds->addr.sq_node = 0;
 			pds->addr.sq_port = 0;
-			queue_work(pdr->notifier_wq, &pdr->notifier_work);
+			if (!pdr->releasing)
+				queue_work(pdr->notifier_wq, &pdr->notifier_work);
 		}
 	}
 	mutex_unlock(&pdr->list_lock);
@@ -331,10 +337,14 @@ static void pdr_indication_cb(struct qmi_handle *qmi,
 	ind->pds = pds;
 
 	mutex_lock(&pdr->list_lock);
+	if (pdr->releasing) {
+		mutex_unlock(&pdr->list_lock);
+		kfree(ind);
+		return;
+	}
 	list_add_tail(&ind->node, &pdr->indack_list);
-	mutex_unlock(&pdr->list_lock);
-
 	queue_work(pdr->indack_wq, &pdr->indack_work);
+	mutex_unlock(&pdr->list_lock);
 }
 
 static const struct qmi_msg_handler qmi_indication_handler[] = {
@@ -711,15 +721,19 @@ EXPORT_SYMBOL_GPL(pdr_handle_alloc);
 void pdr_handle_release(struct pdr_handle *pdr)
 {
 	struct pdr_service *pds, *tmp;
+	struct pdr_list_node *ind, *ind_tmp;
 
 	if (IS_ERR_OR_NULL(pdr))
 		return;
 
+	/*
+	 * The works use the QMI handles, and the QMI callbacks queue the works.
+	 * Stop the queueing first, then drain, then release the handles.
+	 */
 	mutex_lock(&pdr->list_lock);
-	list_for_each_entry_safe(pds, tmp, &pdr->lookups, node) {
-		list_del(&pds->node);
-		kfree(pds);
-	}
+	mutex_lock(&pdr->lock);
+	pdr->releasing = true;
+	mutex_unlock(&pdr->lock);
 	mutex_unlock(&pdr->list_lock);
 
 	cancel_work_sync(&pdr->locator_work);
@@ -731,6 +745,16 @@ void pdr_handle_release(struct pdr_handle *pdr)
 
 	qmi_handle_release(&pdr->locator_hdl);
 	qmi_handle_release(&pdr->notifier_hdl);
+
+	/* The indication work uses the services without list_lock. */
+	list_for_each_entry_safe(ind, ind_tmp, &pdr->indack_list, node) {
+		list_del(&ind->node);
+		kfree(ind);
+	}
+	list_for_each_entry_safe(pds, tmp, &pdr->lookups, node) {
+		list_del(&pds->node);
+		kfree(pds);
+	}
 
 	kfree(pdr);
 }
