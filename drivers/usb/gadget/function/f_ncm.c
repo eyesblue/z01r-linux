@@ -856,6 +856,23 @@ invalid:
 }
 
 
+/*
+ * The host is gone or resetting the data interface: drop a half built NTB,
+ * or the next session only appends to it and never starts the TX timer.
+ */
+static void ncm_deactivate(struct f_ncm *ncm)
+{
+	gether_disconnect(&ncm->port);
+	ncm->netdev = NULL;
+
+	/* wrap() only runs with port_usb set, so it cannot race with this. */
+	dev_kfree_skb_any(ncm->skb_tx_data);
+	ncm->skb_tx_data = NULL;
+	dev_kfree_skb_any(ncm->skb_tx_ndp);
+	ncm->skb_tx_ndp = NULL;
+	ncm_reset_values(ncm);
+}
+
 static int ncm_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 {
 	struct f_ncm		*ncm = func_to_ncm(f);
@@ -883,9 +900,7 @@ static int ncm_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 
 		if (ncm->netdev) {
 			DBG(cdev, "reset ncm\n");
-			ncm->netdev = NULL;
-			gether_disconnect(&ncm->port);
-			ncm_reset_values(ncm);
+			ncm_deactivate(ncm);
 		}
 
 		/*
@@ -1409,10 +1424,8 @@ static void ncm_disable(struct usb_function *f)
 
 	DBG(cdev, "ncm deactivated\n");
 
-	if (ncm->netdev) {
-		ncm->netdev = NULL;
-		gether_disconnect(&ncm->port);
-	}
+	if (ncm->netdev)
+		ncm_deactivate(ncm);
 
 	if (ncm->notify->enabled) {
 		usb_ep_disable(ncm->notify);
