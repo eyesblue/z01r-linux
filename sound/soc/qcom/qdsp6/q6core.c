@@ -70,7 +70,6 @@ struct q6core {
 	struct apr_device *adev;
 	wait_queue_head_t wait;
 	uint32_t avcs_state;
-	struct mutex lock;
 	bool resp_received;
 	uint32_t num_services;
 	struct avcs_cmdrsp_get_fwk_version *fwk_version;
@@ -82,6 +81,8 @@ struct q6core {
 };
 
 static struct q6core *g_core;
+/* Protects g_core itself, so it cannot be part of the structure. */
+static DEFINE_MUTEX(g_core_lock);
 
 static int q6core_callback(struct apr_device *adev, const struct apr_resp_pkt *data)
 {
@@ -297,10 +298,13 @@ int q6core_get_svc_api_info(int svc_id, struct q6core_svc_api_info *ainfo)
 	int i;
 	int ret = -ENOTSUPP;
 
-	if (!g_core || !ainfo)
+	if (!ainfo)
 		return 0;
 
-	mutex_lock(&g_core->lock);
+	guard(mutex)(&g_core_lock);
+	if (!g_core)
+		return 0;
+
 	if (!g_core->is_version_requested) {
 		if (q6core_get_fwk_versions(g_core) == -ENOTSUPP)
 			q6core_get_svc_versions(g_core);
@@ -335,8 +339,6 @@ int q6core_get_svc_api_info(int svc_id, struct q6core_svc_api_info *ainfo)
 		}
 	}
 
-	mutex_unlock(&g_core->lock);
-
 	return ret;
 }
 EXPORT_SYMBOL_GPL(q6core_get_svc_api_info);
@@ -351,10 +353,10 @@ bool q6core_is_adsp_ready(void)
 	unsigned long  timeout;
 	bool ret = false;
 
+	guard(mutex)(&g_core_lock);
 	if (!g_core)
 		return false;
 
-	mutex_lock(&g_core->lock);
 	timeout = jiffies + msecs_to_jiffies(ADSP_STATE_READY_TIMEOUT_MS);
 	for (;;) {
 		if (__q6core_is_adsp_ready(g_core)) {
@@ -368,7 +370,6 @@ bool q6core_is_adsp_ready(void)
 		}
 	}
 
-	mutex_unlock(&g_core->lock);
 	return ret;
 }
 EXPORT_SYMBOL_GPL(q6core_is_adsp_ready);
@@ -472,30 +473,43 @@ release_fw:
 
 static int q6core_probe(struct apr_device *adev)
 {
-	g_core = kzalloc_obj(*g_core);
-	if (!g_core)
+	struct q6core *core;
+	int ret;
+
+	/*
+	 * Managed: the APR bus waits for a running callback only after remove
+	 * has returned, so the memory has to stay valid until then.
+	 */
+	core = devm_kzalloc_obj(&adev->dev, *core);
+	if (!core)
 		return -ENOMEM;
 
-	dev_set_drvdata(&adev->dev, g_core);
+	core->adev = adev;
+	init_waitqueue_head(&core->wait);
+	dev_set_drvdata(&adev->dev, core);
 
-	mutex_init(&g_core->lock);
-	g_core->adev = adev;
-	init_waitqueue_head(&g_core->wait);
+	ret = q6core_load_and_register_topologies(&adev->dev);
+	if (ret)
+		return ret;
 
-	return q6core_load_and_register_topologies(&adev->dev);
+	scoped_guard(mutex, &g_core_lock)
+		g_core = core;
+
+	return 0;
 }
 
 static void q6core_exit(struct apr_device *adev)
 {
 	struct q6core *core = dev_get_drvdata(&adev->dev);
 
+	/* Waits for a reader that is still using this instance. */
+	scoped_guard(mutex, &g_core_lock)
+		g_core = NULL;
+
 	if (core->fwk_version_supported)
 		kfree(core->fwk_version);
 	if (core->get_version_supported)
 		kfree(core->svc_version);
-
-	g_core = NULL;
-	kfree(core);
 }
 
 #ifdef CONFIG_OF
