@@ -1523,6 +1523,22 @@ static void edt_ft5x06_ts_remove(struct i2c_client *client)
 	edt_ft5x06_ts_teardown_debugfs(tsdata);
 }
 
+/*
+ * The controller forgets its contacts when it loses power and never reports
+ * their release. The input core only releases keys on suspend, so release the
+ * slots here. The IRQ must be disabled.
+ */
+static void edt_ft5x06_ts_release_slots(struct edt_ft5x06_ts_data *tsdata)
+{
+	for (int i = 0; i < tsdata->max_support_points; i++) {
+		input_mt_slot(tsdata->input, i);
+		input_mt_report_slot_inactive(tsdata->input);
+	}
+
+	input_mt_report_pointer_emulation(tsdata->input, true);
+	input_sync(tsdata->input);
+}
+
 static int edt_ft5x06_ts_suspend(struct device *dev)
 {
 	struct i2c_client *client = to_i2c_client(dev);
@@ -1569,6 +1585,7 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
 	 * device is back in a full functional state.
 	 */
 	disable_irq(tsdata->client->irq);
+	edt_ft5x06_ts_release_slots(tsdata);
 
 	gpiod_set_value_cansleep(reset_gpio, 1);
 	usleep_range(1000, 2000);
