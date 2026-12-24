@@ -421,19 +421,20 @@ int hfi_session_flush(struct venus_inst *inst, u32 type, bool block)
 	if (test_bit(0, &inst->core->sys_error))
 		return -EIO;
 
-	reinit_completion(&inst->done);
-
-	ret = ops->session_flush(inst, type);
-	if (ret)
-		return ret;
-
-	if (block) {
-		ret = wait_session_msg(inst);
-		if (ret)
-			return ret;
+	/* The non-blocking flush comes from the IRQ thread: no lock there. */
+	if (!block) {
+		reinit_completion(&inst->done);
+		return ops->session_flush(inst, type);
 	}
 
-	return 0;
+	mutex_lock(&inst->hfi_lock);
+	reinit_completion(&inst->done);
+	ret = ops->session_flush(inst, type);
+	if (!ret)
+		ret = wait_session_msg(inst);
+	mutex_unlock(&inst->hfi_lock);
+
+	return ret;
 }
 EXPORT_SYMBOL_GPL(hfi_session_flush);
 
@@ -484,19 +485,16 @@ int hfi_session_get_property(struct venus_inst *inst, u32 ptype,
 	if (inst->state < INST_INIT || inst->state >= INST_STOP)
 		return -EINVAL;
 
+	mutex_lock(&inst->hfi_lock);
 	reinit_completion(&inst->done);
-
 	ret = ops->session_get_property(inst, ptype);
-	if (ret)
-		return ret;
+	if (!ret)
+		ret = wait_session_msg(inst);
+	if (!ret)
+		*hprop = inst->hprop;
+	mutex_unlock(&inst->hfi_lock);
 
-	ret = wait_session_msg(inst);
-	if (ret)
-		return ret;
-
-	*hprop = inst->hprop;
-
-	return 0;
+	return ret;
 }
 EXPORT_SYMBOL_GPL(hfi_session_get_property);
 

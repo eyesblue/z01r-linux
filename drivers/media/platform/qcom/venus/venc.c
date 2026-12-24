@@ -1540,6 +1540,7 @@ static int venc_open(struct file *file)
 	INIT_LIST_HEAD(&inst->list);
 	mutex_init(&inst->lock);
 	mutex_init(&inst->ctx_q_lock);
+	mutex_init(&inst->hfi_lock);
 
 	inst->core = core;
 	inst->session_type = VIDC_SESSION_TYPE_ENC;

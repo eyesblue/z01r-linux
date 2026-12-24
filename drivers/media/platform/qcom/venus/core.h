@@ -528,6 +528,8 @@ struct venus_inst {
 	struct v4l2_m2m_dev *m2m_dev;
 	struct v4l2_m2m_ctx *m2m_ctx;
 	struct mutex ctx_q_lock;
+	/* one synchronous HFI command at a time: they share @done */
+	struct mutex hfi_lock;
 	unsigned int state;
 	struct completion done;
 	unsigned int error;
