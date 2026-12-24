@@ -7419,10 +7419,10 @@
 
 	battery {
 		compatible = "simple-battery";
-		/* A decompiled u32 shown as a string: 4000000 uAh. */
-		charge-full-design-microamp-hours = "\0=\t";
+		/* ASUS C11P1708, from the vendor battery profile. */
+		charge-full-design-microamp-hours = <3150000>;
 		voltage-min-design-microvolt = <0x33e140>;
-		voltage-max-design-microvolt = <0x432380>;
+		voltage-max-design-microvolt = <4357500>;
 		phandle = <0xfc>;
 	};
 
