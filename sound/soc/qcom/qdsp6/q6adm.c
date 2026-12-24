@@ -97,8 +97,9 @@ static struct q6copp *q6adm_find_copp(struct q6adm *adm, int port_idx,
 	spin_lock_irqsave(&adm->copps_list_lock, flags);
 	list_for_each_entry(c, &adm->copps_list, node) {
 		if ((port_idx == c->afe_port) && (copp_idx == c->copp_idx)) {
-			ret = c;
-			kref_get(&c->refcount);
+			/* A copp being closed stays listed with no references. */
+			if (kref_get_unless_zero(&c->refcount))
+				ret = c;
 			break;
 		}
 	}
@@ -126,15 +127,20 @@ static int q6adm_apr_send_copp_pkt(struct q6adm *adm, struct q6copp *copp,
 		goto err;
 	}
 
-	/* Wait for the callback with copp id */
+	/*
+	 * Wait for the callback with copp id. The acquire pairs with
+	 * q6adm_complete_copp(): status and id are valid once opcode is seen.
+	 */
 	if (rsp_opcode)
 		ret = wait_event_timeout(copp->wait,
-					 (copp->result.opcode == opcode) ||
-					 (copp->result.opcode == rsp_opcode),
+					 /* pairs with q6adm_complete_copp() */
+					 ({ u32 op = smp_load_acquire(&copp->result.opcode);
+					    op == opcode || op == rsp_opcode; }),
 					 msecs_to_jiffies(TIMEOUT_MS));
 	else
 		ret = wait_event_timeout(copp->wait,
-					 (copp->result.opcode == opcode),
+					 /* pairs with q6adm_complete_copp() */
+					 smp_load_acquire(&copp->result.opcode) == opcode,
 					 msecs_to_jiffies(TIMEOUT_MS));
 
 	if (!ret) {
@@ -175,9 +181,12 @@ static void q6adm_free_copp(struct kref *ref)
 	unsigned long flags;
 	int ret;
 
-	ret = q6adm_device_close(adm, c, c->afe_port, c->copp_idx);
-	if (ret < 0)
-		dev_err(adm->dev, "Failed to close copp %d\n", ret);
+	/* Without an id the open has failed and there is nothing to close. */
+	if (c->id != INVALID_COPP_ID) {
+		ret = q6adm_device_close(adm, c, c->afe_port, c->copp_idx);
+		if (ret < 0)
+			dev_err(adm->dev, "Failed to close copp %d\n", ret);
+	}
 
 	spin_lock_irqsave(&adm->copps_list_lock, flags);
 	clear_bit(c->copp_idx, &adm->copp_bitmap[c->afe_port]);
@@ -186,12 +195,38 @@ static void q6adm_free_copp(struct kref *ref)
 	kfree(c);
 }
 
+/*
+ * Hand a response to the waiter. As soon as opcode is set the waiter may go on
+ * and free the copp, so stay under the lock that q6adm_free_copp() needs for
+ * the removal until wake_up() is done. No reference is taken: dropping the last
+ * one here would wait for a response that only this context can deliver.
+ */
+static void q6adm_complete_copp(struct q6adm *adm, int port_idx, int copp_idx,
+				u32 opcode, u32 status, const u16 *id)
+{
+	struct q6copp *copp;
+
+	guard(spinlock_irqsave)(&adm->copps_list_lock);
+
+	list_for_each_entry(copp, &adm->copps_list, node) {
+		if (port_idx != copp->afe_port || copp_idx != copp->copp_idx)
+			continue;
+
+		if (id)
+			copp->id = *id;
+		copp->result.status = status;
+		/* pairs with q6adm_apr_send_copp_pkt() */
+		smp_store_release(&copp->result.opcode, opcode);
+		wake_up(&copp->wait);
+		break;
+	}
+}
+
 static int q6adm_callback(struct apr_device *adev, const struct apr_resp_pkt *data)
 {
 	const struct aprv2_ibasic_rsp_result_t *result = data->payload;
 	int port_idx, copp_idx;
 	const struct apr_hdr *hdr = &data->hdr;
-	struct q6copp *copp;
 	struct q6adm *adm = dev_get_drvdata(&adev->dev);
 
 	if (!data->payload_size)
@@ -219,13 +254,8 @@ static int q6adm_callback(struct apr_device *adev, const struct apr_resp_pkt *da
 		switch (result->opcode) {
 		case ADM_CMD_DEVICE_OPEN_V5:
 		case ADM_CMD_DEVICE_CLOSE_V5:
-			list_for_each_entry(copp, &adm->copps_list, node) {
-				if ((port_idx == copp->afe_port) && (copp_idx == copp->copp_idx)) {
-					copp->result = *result;
-					wake_up(&copp->wait);
-					break;
-				}
-			}
+			q6adm_complete_copp(adm, port_idx, copp_idx,
+					    result->opcode, result->status, NULL);
 			break;
 		case ADM_CMD_MATRIX_MAP_ROUTINGS_V5:
 			adm->result = *result;
@@ -246,22 +276,15 @@ static int q6adm_callback(struct apr_device *adev, const struct apr_resp_pkt *da
 			u16 reserved;
 		} __packed *open = data->payload;
 
-		copp = q6adm_find_copp(adm, port_idx, copp_idx);
-		if (!copp)
-			return 0;
+		u16 copp_id = open->copp_id;
 
-		if (open->copp_id == INVALID_COPP_ID) {
-			dev_err(&adev->dev, "Invalid coppid rxed %d\n",
-				open->copp_id);
-			copp->result.status = ADSP_EBADPARAM;
-			wake_up(&copp->wait);
-			kref_put(&copp->refcount, q6adm_free_copp);
+		if (copp_id == INVALID_COPP_ID) {
+			dev_err(&adev->dev, "Invalid coppid rxed %d\n", copp_id);
+			q6adm_complete_copp(adm, port_idx, copp_idx, hdr->opcode,
+					    ADSP_EBADPARAM, NULL);
 			break;
 		}
-		copp->result.opcode = hdr->opcode;
-		copp->id = open->copp_id;
-		wake_up(&copp->wait);
-		kref_put(&copp->refcount, q6adm_free_copp);
+		q6adm_complete_copp(adm, port_idx, copp_idx, hdr->opcode, 0, &copp_id);
 	}
 	break;
 	default:
@@ -292,6 +315,7 @@ static struct q6copp *q6adm_alloc_copp(struct q6adm *adm, int port_idx)
 	c->copp_idx = idx;
 	c->afe_port = port_idx;
 	c->adm = adm;
+	c->id = INVALID_COPP_ID;
 
 	init_waitqueue_head(&c->wait);
 
@@ -314,8 +338,10 @@ static struct q6copp *q6adm_find_matching_copp(struct q6adm *adm,
 		if ((port_id == c->afe_port) && (topology == c->topology) &&
 		    (mode == c->mode) && (rate == c->rate) &&
 		    (bit_width == c->bit_width) && (app_type == c->app_type)) {
+			if (!kref_get_unless_zero(&c->refcount))
+				continue;
 			ret = c;
-			kref_get(&c->refcount);
+			break;
 		}
 	}
 	spin_unlock_irqrestore(&adm->copps_list_lock, flags);
@@ -406,9 +432,6 @@ struct q6copp *q6adm_open(struct device *dev, int port_id, int path, int rate,
 		return ERR_CAST(copp);
 	}
 
-	list_add_tail(&copp->node, &adm->copps_list);
-	spin_unlock_irqrestore(&adm->copps_list_lock, flags);
-
 	kref_init(&copp->refcount);
 	copp->topology = topology;
 	copp->mode = perf_mode;
@@ -416,6 +439,9 @@ struct q6copp *q6adm_open(struct device *dev, int port_id, int path, int rate,
 	copp->channels = channel_mode;
 	copp->bit_width = bit_width;
 	copp->app_type = app_type;
+
+	list_add_tail(&copp->node, &adm->copps_list);
+	spin_unlock_irqrestore(&adm->copps_list_lock, flags);
 
 	ret = q6adm_device_open(adm, copp, port_id, path, topology,
 				channel_mode, bit_width, rate);
