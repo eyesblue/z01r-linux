@@ -723,8 +723,8 @@ static void cleanup_irq(struct spmi_pmic_arb_bus *bus, u16 apid, int id)
 	u8 per = ppid & 0xFF;
 	u8 irq_mask = BIT(id);
 
-	dev_dbg_ratelimited(&bus->spmic->dev, "cleared unmapped irq apid=%d sid=0x%x per=0x%x irq=%d\n",
-			    apid, sid, per, id);
+	dev_info_ratelimited(&bus->spmic->dev, "cleared unmapped irq apid=%d sid=0x%x per=0x%x irq=%d\n",
+			     apid, sid, per, id);
 	writel_relaxed(irq_mask, pmic_arb->ver_ops->irq_clear(bus, apid));
 }
 
@@ -1033,12 +1033,6 @@ static int qpnpint_irq_domain_translate(struct irq_domain *d,
 	}
 
 	apid = rc;
-	/* Keep track of {max,min}_apid for bounding search during interrupt */
-	if (apid > bus->max_apid)
-		bus->max_apid = apid;
-	if (apid < bus->min_apid)
-		bus->min_apid = apid;
-
 	*out_hwirq = spec_to_hwirq(intspec[0], intspec[1], intspec[2], apid);
 	*out_type  = intspec[3] & IRQ_TYPE_SENSE_MASK;
 
@@ -1079,10 +1073,23 @@ static int qpnpint_irq_domain_alloc(struct irq_domain *domain,
 	irq_hw_number_t hwirq;
 	unsigned int type;
 	int ret, i;
+	u16 apid;
 
 	ret = qpnpint_irq_domain_translate(domain, fwspec, &hwirq, &type);
 	if (ret)
 		return ret;
+
+	/*
+	 * Keep track of {max,min}_apid for bounding search during interrupt.
+	 * This is not done in translate, which also runs without the domain
+	 * mutex: a concurrent update could be lost, and the interrupt handler
+	 * would then never clear the peripheral left out of the range.
+	 */
+	apid = hwirq_to_apid(hwirq);
+	if (apid > bus->max_apid)
+		bus->max_apid = apid;
+	if (apid < bus->min_apid)
+		bus->min_apid = apid;
 
 	for (i = 0; i < nr_irqs; i++)
 		qpnpint_irq_domain_map(bus, domain, virq + i, hwirq + i,
@@ -1097,7 +1104,7 @@ static int pmic_arb_init_apid_min_max(struct spmi_pmic_arb_bus *bus)
 
 	/*
 	 * Initialize max_apid/min_apid to the opposite bounds, during
-	 * the irq domain translation, we are sure to update these
+	 * the irq domain allocation, we are sure to update these
 	 */
 	bus->max_apid = 0;
 	bus->min_apid = pmic_arb->max_periphs - 1;
