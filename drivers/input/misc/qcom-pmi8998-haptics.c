@@ -792,7 +792,8 @@ static int spmi_haptics_play_effect(struct input_dev *dev, void *data,
 	atomic_set(&haptics->active, 1);
 
 end:
-	schedule_work(&haptics->work);
+	/* A delayed effect must not restart the motor during suspend. */
+	queue_work(system_freezable_wq, &haptics->work);
 
 	return 0;
 }
