@@ -1037,6 +1037,24 @@ static int _dpu_crtc_wait_for_frame_done(struct drm_crtc *crtc)
 	return rc;
 }
 
+/*
+ * Account for a frame before it is kicked off. The interface can raise the
+ * frame done interrupt while the kickoff is still running, and an event that
+ * finds no pending frame is dropped, with no other one to follow.
+ */
+static void dpu_crtc_add_pending_frame(struct drm_crtc *crtc)
+{
+	struct dpu_crtc *dpu_crtc = to_dpu_crtc(crtc);
+
+	reinit_completion(&dpu_crtc->frame_done_comp);
+
+	if (atomic_inc_return(&dpu_crtc->frame_pending) == 1) {
+		/* acquire bandwidth and other resources */
+		DRM_DEBUG_ATOMIC("crtc%d first commit\n", crtc->base.id);
+	} else
+		DRM_DEBUG_ATOMIC("crtc%d commit\n", crtc->base.id);
+}
+
 static int dpu_crtc_kickoff_clone_mode(struct drm_crtc *crtc)
 {
 	struct drm_encoder *encoder;
@@ -1061,6 +1079,8 @@ static int dpu_crtc_kickoff_clone_mode(struct drm_crtc *crtc)
 	dpu_encoder_prepare_for_kickoff(rt_encoder);
 
 	dpu_vbif_clear_errors(dpu_kms);
+
+	dpu_crtc_add_pending_frame(crtc);
 
 	/*
 	 * Kickoff real time encoder last as it's the encoder that
@@ -1119,6 +1139,8 @@ void dpu_crtc_commit_kickoff(struct drm_crtc *crtc)
 
 		dpu_vbif_clear_errors(dpu_kms);
 
+		dpu_crtc_add_pending_frame(crtc);
+
 		drm_for_each_encoder_mask(encoder, crtc->dev,
 				crtc->state->encoder_mask) {
 			dpu_encoder_kickoff(encoder);
@@ -1126,15 +1148,7 @@ void dpu_crtc_commit_kickoff(struct drm_crtc *crtc)
 		}
 	}
 
-	if (atomic_inc_return(&dpu_crtc->frame_pending) == 1) {
-		/* acquire bandwidth and other resources */
-		DRM_DEBUG_ATOMIC("crtc%d first commit\n", crtc->base.id);
-	} else
-		DRM_DEBUG_ATOMIC("crtc%d commit\n", crtc->base.id);
-
 	dpu_crtc->play_count++;
-
-	reinit_completion(&dpu_crtc->frame_done_comp);
 
 end:
 	DPU_ATRACE_END("crtc_commit");
