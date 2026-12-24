@@ -2017,6 +2017,7 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 		tfa98xx->flags |= TFA98XX_FLAG_MULTI_MIC_INPUTS;
 		tfa98xx->flags |= TFA98XX_FLAG_TDM_DEVICE;
 		break;
+	default:
 		dev_err(&i2c->dev, "Unsupported device revision (0x%x)\n", reg & 0xff);
 		return -EINVAL;
 	}
