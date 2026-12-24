@@ -554,12 +554,14 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 	struct venus_inst *inst = to_inst(file);
 	struct vb2_queue *dst_vq;
 	struct hfi_frame_data fdata = {0};
+	bool draining;
 	int ret;
 
 	ret = v4l2_m2m_ioctl_try_decoder_cmd(file, fh, cmd);
 	if (ret)
 		return ret;
 
+	mutex_lock(&inst->ctx_q_lock);
 	mutex_lock(&inst->lock);
 
 	if (cmd->cmd == V4L2_DEC_CMD_STOP) {
@@ -601,11 +603,17 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 			fdata.alloc_len = VDEC_EOS_BUF_SIZE;
 		}
 
-		ret = hfi_session_process_buf(inst, &fdata);
-
-		if (!ret && inst->codec_state == VENUS_DEC_STATE_DECODING) {
+		/* The last buffer can return before process_buf() does. */
+		draining = inst->codec_state == VENUS_DEC_STATE_DECODING;
+		if (draining) {
 			inst->codec_state = VENUS_DEC_STATE_DRAIN;
 			inst->drain_active = true;
+		}
+
+		ret = hfi_session_process_buf(inst, &fdata);
+		if (ret && draining) {
+			inst->codec_state = VENUS_DEC_STATE_DECODING;
+			inst->drain_active = false;
 		}
 	} else if (cmd->cmd == V4L2_DEC_CMD_START &&
 		   inst->codec_state == VENUS_DEC_STATE_STOPPED) {
@@ -618,6 +626,7 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 
 unlock:
 	mutex_unlock(&inst->lock);
+	mutex_unlock(&inst->ctx_q_lock);
 	return ret;
 }
 
@@ -1269,24 +1278,40 @@ static void vdec_cancel_dst_buffers(struct venus_inst *inst)
 		v4l2_m2m_buf_done(buf, VB2_BUF_STATE_ERROR);
 }
 
+/*
+ * The IRQ thread takes inst->lock for resolution changes, so it must be free
+ * while waiting for a reply. The caller sets codec_state first, and holds
+ * ctx_q_lock to keep other ioctls out.
+ */
+static int vdec_flush_unlocked(struct venus_inst *inst, u32 type)
+{
+	int ret;
+
+	mutex_unlock(&inst->lock);
+	ret = hfi_session_flush(inst, type, true);
+	mutex_lock(&inst->lock);
+
+	return ret;
+}
+
 static int vdec_stop_capture(struct venus_inst *inst)
 {
 	int ret = 0;
 
 	switch (inst->codec_state) {
 	case VENUS_DEC_STATE_DECODING:
-		ret = hfi_session_flush(inst, HFI_FLUSH_ALL, true);
-		fallthrough;
 	case VENUS_DEC_STATE_DRAIN:
+		/* The firmware also holds the buffers while draining. */
 		inst->codec_state = VENUS_DEC_STATE_STOPPED;
 		inst->drain_active = false;
+		ret = vdec_flush_unlocked(inst, HFI_FLUSH_ALL);
 		fallthrough;
 	case VENUS_DEC_STATE_SEEK:
 		vdec_cancel_dst_buffers(inst);
 		break;
 	case VENUS_DEC_STATE_DRC:
-		ret = hfi_session_flush(inst, HFI_FLUSH_OUTPUT, true);
 		inst->codec_state = VENUS_DEC_STATE_CAPTURE_SETUP;
+		ret = vdec_flush_unlocked(inst, HFI_FLUSH_OUTPUT);
 		venus_helper_free_dpb_bufs(inst);
 		break;
 	default:
@@ -1305,12 +1330,12 @@ static int vdec_stop_output(struct venus_inst *inst)
 	case VENUS_DEC_STATE_DRAIN:
 	case VENUS_DEC_STATE_STOPPED:
 	case VENUS_DEC_STATE_DRC:
-		ret = hfi_session_flush(inst, HFI_FLUSH_ALL, true);
 		inst->codec_state = VENUS_DEC_STATE_SEEK;
+		ret = vdec_flush_unlocked(inst, HFI_FLUSH_ALL);
 		break;
 	case VENUS_DEC_STATE_INIT:
 	case VENUS_DEC_STATE_CAPTURE_SETUP:
-		ret = hfi_session_flush(inst, HFI_FLUSH_ALL, true);
+		ret = vdec_flush_unlocked(inst, HFI_FLUSH_ALL);
 		break;
 	default:
 		break;
@@ -1358,6 +1383,8 @@ static void vdec_session_release(struct venus_inst *inst)
 
 	mutex_lock(&inst->lock);
 	inst->codec_state = VENUS_DEC_STATE_DEINIT;
+	/* The commands below wait for replies handled by the IRQ thread. */
+	mutex_unlock(&inst->lock);
 
 	ret = hfi_session_stop(inst);
 	abort = (ret && ret != -EINVAL) ? 1 : 0;
@@ -1379,7 +1406,6 @@ static void vdec_session_release(struct venus_inst *inst)
 	venus_helper_free_dpb_bufs(inst);
 	venus_pm_load_scale(inst);
 	INIT_LIST_HEAD(&inst->registeredbufs);
-	mutex_unlock(&inst->lock);
 
 	venus_pm_release_core(inst);
 	vdec_pm_put(inst, false);
@@ -1525,6 +1551,9 @@ static void vdec_event_change(struct venus_inst *inst,
 
 	mutex_lock(&inst->lock);
 
+	if (inst->codec_state == VENUS_DEC_STATE_DEINIT)
+		goto unlock;
+
 	format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
 	format.fmt.pix_mp.pixelformat = inst->fmt_cap->pixfmt;
 	format.fmt.pix_mp.width = ev_data->width;
@@ -1605,6 +1634,7 @@ static void vdec_event_change(struct venus_inst *inst,
 	v4l2_event_queue_fh(&inst->fh, &ev);
 	wake_up(&inst->reconf_wait);
 
+unlock:
 	mutex_unlock(&inst->lock);
 }
 
