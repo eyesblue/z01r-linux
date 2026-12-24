@@ -216,6 +216,23 @@ static void dwc3_qcom_pre_set_role(struct dwc3 *dwc, enum usb_role role)
 {
 	struct dwc3_qcom *qcom = dev_get_drvdata(dwc->dev->parent);
 
+	int i;
+
+	/*
+	 * The caller resumed the controller, so the wakeup interrupts are
+	 * disabled. Wait for a handler still using the xHCI device.
+	 */
+	for (i = 0; i < qcom->num_ports; i++) {
+		struct dwc3_qcom_port *port = &qcom->ports[i];
+		int irqs[] = { port->qusb2_phy_irq, port->dp_hs_phy_irq,
+			       port->dm_hs_phy_irq, port->ss_phy_irq };
+		int j;
+
+		for (j = 0; j < ARRAY_SIZE(irqs); j++)
+			if (irqs[j] > 0)
+				synchronize_irq(irqs[j]);
+	}
+
 	if (!qcom->edev)
 		dwc3_qcom_vbus_override_enable(qcom, role != USB_ROLE_NONE);
 }
