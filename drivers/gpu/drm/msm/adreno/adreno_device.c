@@ -373,7 +373,7 @@ static void resume_scheduler(struct msm_gpu *gpu)
 int adreno_system_suspend(struct device *dev)
 {
 	struct msm_gpu *gpu = dev_to_gpu(dev);
-	int remaining, ret;
+	int remaining, active, ret;
 
 	if (!gpu)
 		return 0;
@@ -389,6 +389,20 @@ int adreno_system_suspend(struct device *dev)
 		goto out;
 	}
 
+	/*
+	 * A recovery in progress clears active_submits for a while, but it
+	 * holds the lock until the count is valid again. It resubmits jobs
+	 * afterwards, which must not happen with the GPU suspended.
+	 */
+	mutex_lock(&gpu->active_lock);
+	active = gpu->active_submits;
+	mutex_unlock(&gpu->active_lock);
+	if (active) {
+		dev_err(dev, "GPU is recovering, not suspending\n");
+		ret = -EBUSY;
+		goto out;
+	}
+
 	ret = pm_runtime_force_suspend(dev);
 out:
 	if (ret)
@@ -400,12 +414,19 @@ out:
 static int adreno_system_resume(struct device *dev)
 {
 	struct msm_gpu *gpu = dev_to_gpu(dev);
+	int ret;
 
 	if (!gpu)
 		return 0;
 
+	/*
+	 * Runtime PM has to work before the scheduler runs the jobs that were
+	 * held back, or they would access the GPU while it is powered down.
+	 */
+	ret = pm_runtime_force_resume(dev);
 	resume_scheduler(gpu);
-	return pm_runtime_force_resume(dev);
+
+	return ret;
 }
 
 static const struct dev_pm_ops adreno_pm_ops = {
