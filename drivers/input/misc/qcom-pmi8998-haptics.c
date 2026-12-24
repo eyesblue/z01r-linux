@@ -535,6 +535,15 @@ static int spmi_haptics_init(struct spmi_haptics *haptics)
 	u8 val, mask;
 	u16 play_rate;
 
+	/* A crash or forced reboot can leave the previous effect playing. */
+	ret = spmi_haptics_write_play_control(haptics, HAP_STOP);
+	if (ret < 0)
+		return ret;
+
+	ret = spmi_haptics_module_enable(haptics, false);
+	if (ret < 0)
+		return ret;
+
 	ret = spmi_haptics_write_masked(haptics, haptics->base + HAP_CFG1_REG,
 		HAP_ACT_TYPE_MASK, haptics->actuator_type);
 	if (ret < 0)
