@@ -198,9 +198,9 @@ static int apr_do_rx_callback(struct packet_router *apr, struct apr_rx_buf *abuf
 {
 	uint16_t hdr_size, msg_type, ver, svc_id;
 	struct pkt_router_svc *svc;
-	struct apr_device *adev;
+	struct apr_device *adev = NULL;
 	struct apr_driver *adrv = NULL;
-	struct apr_resp_pkt resp;
+	struct apr_resp_pkt resp = { };
 	struct apr_hdr *hdr;
 	unsigned long flags;
 	void *buf = abuf->buf;
@@ -240,9 +240,10 @@ static int apr_do_rx_callback(struct packet_router *apr, struct apr_rx_buf *abuf
 	svc_id = hdr->dest_svc;
 	spin_lock_irqsave(&apr->svcs_lock, flags);
 	svc = idr_find(&apr->svcs_idr, svc_id);
-	if (svc && svc->dev->driver) {
+	if (svc) {
 		adev = svc_to_apr_device(svc);
-		adrv = to_apr_driver(adev->dev.driver);
+		if (adev->dev.driver)
+			adrv = to_apr_driver(adev->dev.driver);
 	}
 	spin_unlock_irqrestore(&apr->svcs_lock, flags);
 
@@ -371,6 +372,12 @@ static void apr_device_remove(struct device *dev)
 	spin_lock(&apr->svcs_lock);
 	idr_remove(&apr->svcs_idr, adev->svc.id);
 	spin_unlock(&apr->svcs_lock);
+
+	/*
+	 * The RX worker may have looked the service up before and be in its
+	 * callback. Wait for it before devres frees the driver data.
+	 */
+	flush_workqueue(apr->rxwq);
 }
 
 static int apr_uevent(const struct device *dev, struct kobj_uevent_env *env)
