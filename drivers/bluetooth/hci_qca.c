@@ -1058,6 +1058,7 @@ static void qca_controller_memdump(struct work_struct *work)
 		 */
 		if (qca->memdump_state == QCA_MEMDUMP_TIMEOUT ||
 		    qca->memdump_state == QCA_MEMDUMP_COLLECTED) {
+			kfree_skb(skb);
 			mutex_unlock(&qca->hci_memdump_lock);
 			return;
 		}
@@ -1065,6 +1066,7 @@ static void qca_controller_memdump(struct work_struct *work)
 		if (!qca_memdump) {
 			qca_memdump = kzalloc_obj(*qca_memdump, GFP_ATOMIC);
 			if (!qca_memdump) {
+				kfree_skb(skb);
 				mutex_unlock(&qca->hci_memdump_lock);
 				return;
 			}
@@ -1117,6 +1119,7 @@ static void qca_controller_memdump(struct work_struct *work)
 				cancel_delayed_work(&qca->ctrl_memdump_timeout);
 				clear_and_wake_up_bit(QCA_MEMDUMP_COLLECTION, &qca->flags);
 				clear_bit(QCA_IBS_DISABLED, &qca->flags);
+				kfree_skb(skb);
 				mutex_unlock(&qca->hci_memdump_lock);
 				return;
 			}
@@ -1182,6 +1185,7 @@ static void qca_controller_memdump(struct work_struct *work)
 			bt_dev_err(hu->hdev,
 				   "QCA memdump received no space for packet %d",
 				    qca_memdump->current_seq_no);
+			kfree_skb(skb);
 		}
 
 		if (seq_no == QCA_LAST_SEQUENCE_NUM) {
