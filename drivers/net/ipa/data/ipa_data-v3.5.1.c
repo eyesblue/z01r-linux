@@ -64,7 +64,10 @@ static const struct ipa_gsi_endpoint_data ipa_gsi_endpoint_data[] = {
 		.channel = {
 			/*
 			 * Keep tre_count <= event_count; gsi_channel_init_one()
-			 * otherwise limits it and warns at boot.
+			 * otherwise limits it and warns at boot. It limits
+			 * the size of the transaction map but not of the ring
+			 * whose index is used for it, so the map overflows
+			 * after some modem restarts.
 			 */
 			.tre_count	= 256,
 			.event_count	= 256,
