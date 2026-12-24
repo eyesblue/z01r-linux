@@ -5212,6 +5212,11 @@ static int ath10k_start(struct ieee80211_hw *hw)
 	switch (ar->state) {
 	case ATH10K_STATE_OFF:
 		ar->state = ATH10K_STATE_ON;
+		/* Only a completed recovery clears this. One that found the
+		 * device off, or was cut short by a stop, never completes and
+		 * would block every later recovery.
+		 */
+		atomic_set(&ar->pending_recovery, 0);
 		break;
 	case ATH10K_STATE_RESTARTING:
 		ar->state = ATH10K_STATE_RESTARTED;
@@ -5442,8 +5447,9 @@ static void ath10k_stop(struct ieee80211_hw *hw, bool suspend)
 
 	cancel_work_sync(&ar->set_coverage_class_work);
 	cancel_delayed_work_sync(&ar->scan.timeout);
-	cancel_work_sync(&ar->restart_work);
+	/* recovery_check_work queues restart_work, so cancel it first */
 	cancel_work_sync(&ar->recovery_check_work);
+	cancel_work_sync(&ar->restart_work);
 }
 
 static int ath10k_config_ps(struct ath10k *ar)
