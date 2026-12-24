@@ -305,8 +305,18 @@ static int auo_h618dax01_prepare(struct drm_panel *panel)
 static int auo_h618dax01_disable(struct drm_panel *panel)
 {
 	struct auo_h618dax01 *ctx = to_auo_h618dax01(panel);
+	int ret;
 
-	return auo_h618dax01_off(ctx);
+	/*
+	 * Unprepare cuts the panel power whether or not these commands got
+	 * through. Do not return the error: drm_panel would keep the panel
+	 * marked enabled, skip the next enable and leave the backlight off.
+	 */
+	ret = auo_h618dax01_off(ctx);
+	if (ret < 0)
+		dev_err(&ctx->dsi->dev, "Failed to turn off panel: %d\n", ret);
+
+	return 0;
 }
 
 static int auo_h618dax01_unprepare(struct drm_panel *panel)
