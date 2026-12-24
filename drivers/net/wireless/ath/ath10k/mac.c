@@ -5223,19 +5223,21 @@ static int ath10k_start(struct ieee80211_hw *hw)
 	case ATH10K_STATE_RESTARTING:
 		ar->state = ATH10K_STATE_RESTARTED;
 		break;
+	case ATH10K_STATE_ON:
+	case ATH10K_STATE_RESTARTED:
+		/* A restart that mac80211 handles only after the device was
+		 * closed and opened again ends up here.
+		 */
+		WARN_ON(1);
+		fallthrough;
 	case ATH10K_STATE_WEDGED:
 		/* mac80211 does not call stop() after a failed start(), so the
-		 * device has to be turned off here. Otherwise it stays wedged
-		 * and no later start() can succeed.
+		 * device has to be turned off here. Otherwise it stays in this
+		 * state and no later start() can succeed.
 		 */
 		if (!ar->hw_rfkill_on)
 			ath10k_halt(ar);
 		ar->state = ATH10K_STATE_OFF;
-		ret = -EINVAL;
-		goto err;
-	case ATH10K_STATE_ON:
-	case ATH10K_STATE_RESTARTED:
-		WARN_ON(1);
 		ret = -EINVAL;
 		goto err;
 	case ATH10K_STATE_UTF:
