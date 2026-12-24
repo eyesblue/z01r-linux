@@ -95,6 +95,12 @@ static ssize_t ath10k_thermal_show_temp(struct device *dev,
 		goto out;
 	}
 
+	/* A restart also completes this, without a new temperature. */
+	if (test_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags)) {
+		ret = -ESHUTDOWN;
+		goto out;
+	}
+
 	spin_lock_bh(&ar->data_lock);
 	temperature = ar->thermal.temperature;
 	spin_unlock_bh(&ar->data_lock);
@@ -214,6 +220,7 @@ int ath10k_thermal_register(struct ath10k *ar)
 	return 0;
 
 err_remove_link:
+	ar->thermal.cdev = NULL;
 	sysfs_remove_link(&ar->dev->kobj, "cooling_device");
 err_cooling_destroy:
 	thermal_cooling_device_unregister(cdev);
@@ -222,9 +229,11 @@ err_cooling_destroy:
 
 void ath10k_thermal_unregister(struct ath10k *ar)
 {
-	if (!test_bit(WMI_SERVICE_THERM_THROT, ar->wmi.svc_map))
+	/* Do not check the service map: a failed start leaves it empty. */
+	if (!ar->thermal.cdev)
 		return;
 
 	sysfs_remove_link(&ar->dev->kobj, "cooling_device");
 	thermal_cooling_device_unregister(ar->thermal.cdev);
+	ar->thermal.cdev = NULL;
 }
