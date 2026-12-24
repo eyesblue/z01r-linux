@@ -2763,6 +2763,7 @@ static int __dwc3_gadget_start(struct dwc3 *dwc);
 static int dwc3_gadget_soft_disconnect(struct dwc3 *dwc)
 {
 	unsigned long flags;
+	bool ep0_busy;
 	int ret;
 
 	spin_lock_irqsave(&dwc->lock, flags);
@@ -2788,6 +2789,9 @@ static int dwc3_gadget_soft_disconnect(struct dwc3 *dwc)
 	 * bit.
 	 */
 	dwc3_stop_active_transfers(dwc);
+	ep0_busy = dwc->ep0state != EP0_SETUP_PHASE;
+	if (ep0_busy)
+		reinit_completion(&dwc->ep0_in_setup);
 	spin_unlock_irqrestore(&dwc->lock, flags);
 
 	/*
@@ -2797,9 +2801,7 @@ static int dwc3_gadget_soft_disconnect(struct dwc3 *dwc)
 	 * stall the transfer, and move back to the SETUP phase, so that any
 	 * pending endxfers can be executed.
 	 */
-	if (dwc->ep0state != EP0_SETUP_PHASE) {
-		reinit_completion(&dwc->ep0_in_setup);
-
+	if (ep0_busy) {
 		ret = wait_for_completion_timeout(&dwc->ep0_in_setup,
 				msecs_to_jiffies(DWC3_PULL_UP_TIMEOUT));
 		if (ret == 0) {
