@@ -739,6 +739,11 @@ static int qca_close(struct hci_uart *hu)
 	 */
 	timer_shutdown_sync(&qca->tx_idle_timer);
 	timer_shutdown_sync(&qca->wake_retrans_timer);
+	/*
+	 * destroy_workqueue() does not wait for a delayed work whose timer is
+	 * still pending, and that timer is part of the memory freed below.
+	 */
+	disable_delayed_work_sync(&qca->ctrl_memdump_timeout);
 	destroy_workqueue(qca->workqueue);
 	qca->hu = NULL;
 
