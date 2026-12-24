@@ -749,16 +749,28 @@ int dsi_calc_clk_rate_v2(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
 	return 0;
 }
 
+#define DSI_IRQ_MASK_ALL	(DSI_IRQ_MASK_CMD_DMA_DONE | \
+				 DSI_IRQ_MASK_CMD_MDP_DONE | \
+				 DSI_IRQ_MASK_VIDEO_DONE | \
+				 DSI_IRQ_MASK_BTA_DONE | \
+				 DSI_IRQ_MASK_ERROR)
+
 static void dsi_intr_ctrl(struct msm_dsi_host *msm_host, u32 mask, int enable)
 {
 	u32 intr;
 	unsigned long flags;
 
 	spin_lock_irqsave(&msm_host->intr_lock, flags);
-	intr = dsi_read(msm_host, REG_DSI_INTR_CTRL);
+	/*
+	 * The status bits share this register and are cleared by writing one.
+	 * Write back only the masks, or an event that is pending but not yet
+	 * handled is lost and, for a command, its waiter times out.
+	 */
+	intr = dsi_read(msm_host, REG_DSI_INTR_CTRL) & DSI_IRQ_MASK_ALL;
 
+	/* Each status bit sits right below its mask; drop a stale event. */
 	if (enable)
-		intr |= mask;
+		intr |= mask | (mask >> 1);
 	else
 		intr &= ~mask;
 
