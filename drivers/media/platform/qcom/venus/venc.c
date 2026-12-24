@@ -1109,7 +1109,7 @@ static int venc_queue_setup(struct vb2_queue *q,
 	struct venus_inst *inst = vb2_get_drv_priv(q);
 	struct venus_core *core = inst->core;
 	unsigned int num, min = 4;
-	int ret;
+	int ret, err;
 
 	if (*num_planes) {
 		if (q->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE &&
@@ -1151,10 +1151,6 @@ static int venc_queue_setup(struct vb2_queue *q,
 
 	if (ret)
 		goto put_power;
-
-	ret = venc_pm_put(inst, false);
-	if (ret)
-		return ret;
 
 	switch (q->type) {
 	case V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE:
@@ -1205,10 +1201,11 @@ static int venc_queue_setup(struct vb2_queue *q,
 		break;
 	}
 
-	return ret;
+	/* The buffer requirement queries above need the core powered. */
 put_power:
-	venc_pm_put(inst, false);
-	return ret;
+	err = venc_pm_put(inst, false);
+
+	return ret ? ret : err;
 }
 
 static int venc_buf_init(struct vb2_buffer *vb)
