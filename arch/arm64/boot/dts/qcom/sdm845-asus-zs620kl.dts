@@ -6121,17 +6121,13 @@
 						function = "flash";
 						color = <0x00>;
 						led-sources = <0x01>;
-						led-max-microamp = <0x7a120>;
-						flash-max-microamp = <0x16e360>;
-						flash-max-timeout-us = <0x138800>;
-					};
-
-					led-1 {
-						function = "flash";
-						color = <0x06>;
-						led-sources = <0x02>;
-						led-max-microamp = <0x7a120>;
-						flash-max-microamp = <0x16e360>;
+						/*
+						 * ASUS limits. The vendor tree
+						 * leaves the second channel
+						 * disabled, so it has no node.
+						 */
+						led-max-microamp = <200000>;
+						flash-max-microamp = <800000>;
 						flash-max-timeout-us = <0x138800>;
 					};
 				};
