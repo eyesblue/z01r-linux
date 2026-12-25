@@ -11,6 +11,8 @@
 #define ATH10K_HWMON_NAME_LEN           15
 #define ATH10K_THERMAL_SYNC_TIMEOUT_HZ (5 * HZ)
 #define ATH10K_THERMAL_THROTTLE_MAX     100
+/* Unanswered requests before firmware that never answered is given up on */
+#define ATH10K_THERMAL_MAX_UNANSWERED   2
 
 struct ath10k_thermal {
 	struct thermal_cooling_device *cdev;
@@ -19,10 +21,13 @@ struct ath10k_thermal {
 	/* protected by conf_mutex */
 	u32 throttle_state;
 	u32 quiet_period;
-	/* temperature value in Celsius degree
-	 * protected by data_lock
-	 */
+	unsigned int unanswered;
+
+	/* protected by data_lock */
+	/* temperature value in Celsius degree */
 	int temperature;
+	/* the firmware has answered a temperature request at least once */
+	bool answered;
 };
 
 #if IS_REACHABLE(CONFIG_THERMAL)

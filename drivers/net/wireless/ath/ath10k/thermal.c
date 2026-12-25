@@ -66,12 +66,27 @@ static ssize_t ath10k_thermal_show_temp(struct device *dev,
 	struct ath10k *ar = dev_get_drvdata(dev);
 	int ret, temperature;
 	unsigned long time_left;
+	bool answered;
 
 	mutex_lock(&ar->conf_mutex);
 
 	/* Can't get temperature when the card is off */
 	if (ar->state != ATH10K_STATE_ON) {
 		ret = -ENETDOWN;
+		goto out;
+	}
+
+	/* Some firmware, such as WLAN.HL.2.0 on WCN3990, accepts the command
+	 * but never answers. Each read would then hold conf_mutex for the whole
+	 * timeout and block other configuration changes. Firmware that has
+	 * answered before is always asked: it may miss a single request.
+	 */
+	spin_lock_bh(&ar->data_lock);
+	answered = ar->thermal.answered;
+	spin_unlock_bh(&ar->data_lock);
+	if (!answered &&
+	    ar->thermal.unanswered >= ATH10K_THERMAL_MAX_UNANSWERED) {
+		ret = -EOPNOTSUPP;
 		goto out;
 	}
 
@@ -91,6 +106,9 @@ static ssize_t ath10k_thermal_show_temp(struct device *dev,
 						ATH10K_THERMAL_SYNC_TIMEOUT_HZ);
 	if (!time_left) {
 		ath10k_warn(ar, "failed to synchronize thermal read\n");
+		if (!answered &&
+		    ++ar->thermal.unanswered == ATH10K_THERMAL_MAX_UNANSWERED)
+			ath10k_warn(ar, "firmware does not answer temperature requests, not asking again\n");
 		ret = -ETIMEDOUT;
 		goto out;
 	}
@@ -116,6 +134,7 @@ void ath10k_thermal_event_temperature(struct ath10k *ar, int temperature)
 {
 	spin_lock_bh(&ar->data_lock);
 	ar->thermal.temperature = temperature;
+	ar->thermal.answered = true;
 	spin_unlock_bh(&ar->data_lock);
 	complete(&ar->thermal.wmi_sync);
 }
