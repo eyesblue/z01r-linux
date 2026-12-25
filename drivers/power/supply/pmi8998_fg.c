@@ -6,17 +6,22 @@
  * with local fixes. Both match "qcom,pmi8998-fg", so qcom_fg_gen3 must stay
  * disabled.
  */
+#include <linux/cleanup.h>
 #include <linux/device.h>
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
 #include <linux/math64.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of_address.h>
 #include <linux/of_device.h>
 #include <linux/of_irq.h>
 #include <linux/platform_device.h>
 #include <linux/power_supply.h>
 #include <linux/regmap.h>
+#include <linux/slab.h>
+#include <linux/string.h>
+#include <linux/sysfs.h>
 #include <linux/types.h>
 #include <linux/workqueue.h>
 
@@ -36,6 +41,14 @@
 #define PARAM_ADDR_BATT_CURRENT		0x1a2
 
 /* MEMIF */
+#define MEM_INTF_RT_STS			0x410
+#define MEM_GNT_BIT			BIT(2)
+#define MEM_INTF_ARB_CFG		0x440
+#define MEM_ARB_LO_LATENCY_EN_BIT	BIT(1)
+#define MEM_ARB_REQ_BIT			BIT(0)
+#define MEM_INTF_CFG			0x450
+#define MEM_ACCESS_REQ_BIT		BIT(7)
+#define IACS_SLCT_BIT			BIT(5)
 #define MEM_INTF_IMA_CFG		0x452
 #define MEM_INTF_IMA_EXP_STS		0x455
 #define MEM_INTF_IMA_HW_STS		0x456
@@ -45,6 +58,10 @@
 #define MEM_INTF_WR_DATA0		0x463
 #define MEM_IF_DMA_STS			0x470
 #define MEM_IF_DMA_CTL			0x471
+#define MEM_ADDR_KIND_BIT		BIT(1)
+
+/* The SRAM has 126 words of 4 bytes, mapped as three partitions. */
+#define FG_SRAM_LEN			(126 * 4)
 
 #define BATT_TEMP_LSB_MASK		GENMASK(7, 0)
 #define BATT_TEMP_MSB_MASK		GENMASK(2, 0)
@@ -59,6 +76,9 @@ struct pmi8998_fg_chip {
 	struct power_supply *chg_psy;
 	int status;
 	struct delayed_work status_changed_work;
+
+	/* Serializes requests for the fuel gauge SRAM. */
+	struct mutex sram_lock;
 };
 
 /*
@@ -409,6 +429,115 @@ static const struct power_supply_desc batt_psy_desc = {
 };
 
 /*
+ * Fuel gauge SRAM, read only
+ *
+ * The SRAM holds the battery profile and the voltage limits the vendor kernel
+ * loaded. It keeps them while the battery is connected, so what is in there
+ * decides whether anything has to be loaded again.
+ */
+
+static int pmi8998_fg_sram_release(struct pmi8998_fg_chip *chip)
+{
+	int ret, ret2;
+
+	/* Drop both requests even if one write fails. */
+	ret = pmi8998_fg_masked_write(chip, MEM_INTF_CFG,
+				      MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT, 0);
+	ret2 = pmi8998_fg_masked_write(chip, MEM_INTF_ARB_CFG,
+				       MEM_ARB_LO_LATENCY_EN_BIT | MEM_ARB_REQ_BIT, 0);
+
+	return ret ?: ret2;
+}
+
+static int pmi8998_fg_sram_request(struct pmi8998_fg_chip *chip)
+{
+	int ret, i;
+	u8 val;
+
+	/* Address the SRAM through its partitions. */
+	ret = pmi8998_fg_masked_write(chip, MEM_IF_DMA_CTL, MEM_ADDR_KIND_BIT,
+				      MEM_ADDR_KIND_BIT);
+	if (ret)
+		return ret;
+
+	ret = pmi8998_fg_masked_write(chip, MEM_INTF_CFG,
+				      MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT,
+				      MEM_ACCESS_REQ_BIT);
+	if (ret)
+		return ret;
+
+	ret = pmi8998_fg_masked_write(chip, MEM_INTF_ARB_CFG,
+				      MEM_ARB_LO_LATENCY_EN_BIT | MEM_ARB_REQ_BIT,
+				      MEM_ARB_LO_LATENCY_EN_BIT | MEM_ARB_REQ_BIT);
+	if (ret)
+		return ret;
+
+	/* The grant takes five cycles of a 200 kHz clock. */
+	usleep_range(40, 50);
+	for (i = 0; i < 50; i++) {
+		ret = pmi8998_fg_read(chip, &val, MEM_INTF_RT_STS, 1);
+		if (ret)
+			return ret;
+		if (val & MEM_GNT_BIT)
+			return 0;
+		usleep_range(10000, 11000);
+	}
+
+	return -ETIMEDOUT;
+}
+
+static int pmi8998_fg_sram_dump(struct pmi8998_fg_chip *chip, u8 *buf)
+{
+	/* The partitions start at words 0, 24 and 80. */
+	static const struct { u16 addr, start, len; } part[] = {
+		{ 0x820, 0, 24 * 4 },
+		{ 0x920, 24 * 4, 56 * 4 },
+		{ 0xa20, 80 * 4, 46 * 4 },
+	};
+	int ret, ret2, i;
+
+	mutex_lock(&chip->sram_lock);
+	ret = pmi8998_fg_sram_request(chip);
+	for (i = 0; !ret && i < ARRAY_SIZE(part); i++)
+		ret = pmi8998_fg_read(chip, buf + part[i].start, part[i].addr,
+				      part[i].len);
+	ret2 = pmi8998_fg_sram_release(chip);
+	mutex_unlock(&chip->sram_lock);
+
+	return ret ?: ret2;
+}
+
+static ssize_t sram_read(struct file *file, struct kobject *kobj,
+			 const struct bin_attribute *attr, char *buf,
+			 loff_t off, size_t count)
+{
+	struct pmi8998_fg_chip *chip = dev_get_drvdata(kobj_to_dev(kobj));
+	u8 *sram __free(kfree) = kmalloc(FG_SRAM_LEN, GFP_KERNEL);
+	int ret;
+
+	if (!sram)
+		return -ENOMEM;
+
+	ret = pmi8998_fg_sram_dump(chip, sram);
+	if (ret)
+		return ret;
+
+	return memory_read_from_buffer(buf, count, &off, sram, FG_SRAM_LEN);
+}
+
+static const BIN_ATTR_ADMIN_RO(sram, FG_SRAM_LEN);
+
+static const struct bin_attribute *const pmi8998_fg_bin_attrs[] = {
+	&bin_attr_sram,
+	NULL
+};
+
+static const struct attribute_group pmi8998_fg_group = {
+	.bin_attrs = pmi8998_fg_bin_attrs,
+};
+__ATTRIBUTE_GROUPS(pmi8998_fg);
+
+/*
  * Init functions
  */
 
@@ -591,6 +720,7 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	chip->dev = &pdev->dev;
+	mutex_init(&chip->sram_lock);
 
 	chip->regmap = dev_get_regmap(pdev->dev.parent, NULL);
 	if (!chip->regmap) {
@@ -726,6 +856,7 @@ static struct platform_driver pmi8998_fg_driver = {
 	.driver = {
 		.name = "pmi8998-fg",
 		.of_match_table = fg_match_id_table,
+		.dev_groups = pmi8998_fg_groups,
 	},
 };
 
