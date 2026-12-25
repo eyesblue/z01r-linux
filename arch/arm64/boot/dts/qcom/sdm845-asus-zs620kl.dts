@@ -6169,7 +6169,9 @@
 					qcom,play-mode = <0x01>;
 					qcom,brake-pattern = <0x03 0x03 0x02 0x01>;
 					status = "okay";
-					qcom,wave-play-rate-us = <0x130e>;
+					/* ASUS values for this motor. */
+					qcom,wave-play-rate-us = <4255>;
+					qcom,vmax-microvolt = <2520000>;
 				};
 			};
 		};
