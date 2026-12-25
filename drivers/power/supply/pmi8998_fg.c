@@ -836,6 +836,9 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 			power_supply_put(chip->chg_psy);
 			return ret;
 		}
+		/* The charger only sends events on a change; get the start. */
+		pmi8998_fg_notifier_call(&chip->nb, PSY_EVENT_PROP_CHANGED,
+					 chip->chg_psy);
 		ret = devm_add_action_or_reset(chip->dev,
 					      pmi8998_fg_cleanup_notifier, chip);
 		if (ret)

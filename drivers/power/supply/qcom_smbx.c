@@ -498,6 +498,8 @@ struct smb_chip {
 	bool jeita_active;
 	int charge_limit;
 	bool charge_inhibit;
+	/* What the last event told the battery driver and userspace. */
+	int event_status, event_health;
 };
 
 /*
@@ -981,6 +983,29 @@ static void smb_disable_work(void *data)
 	disable_delayed_work_sync(data);
 }
 
+static int smb_get_prop_health(struct smb_chip *chip, int *val);
+
+/*
+ * The charger raises no interrupt when charging finishes or restarts, and the
+ * battery driver takes its status from these events. So look for a change on
+ * every pass, but only send an event when there is one.
+ */
+static void z01r_notify_charge_change(struct smb_chip *chip)
+{
+	int status, health;
+
+	if (smb_get_prop_status(chip, &status))
+		status = POWER_SUPPLY_STATUS_UNKNOWN;
+	if (smb_get_prop_health(chip, &health))
+		health = POWER_SUPPLY_HEALTH_UNKNOWN;
+	if (status == chip->event_status && health == chip->event_health)
+		return;
+
+	chip->event_status = status;
+	chip->event_health = health;
+	power_supply_changed(chip->chg_psy);
+}
+
 static void z01r_jeita_work(struct work_struct *work)
 {
 	struct smb_chip *chip = container_of(work, struct smb_chip, jeita_work.work);
@@ -1099,7 +1124,7 @@ retry:
 	else if (!waiting_for_battery)
 		dev_err_ratelimited(chip->dev, "JEITA unavailable: charging disabled\n");
 unchanged:
-	power_supply_changed(chip->chg_psy);
+	z01r_notify_charge_change(chip);
 	if (!READ_ONCE(chip->pm_sleeping))
 		schedule_delayed_work(&chip->jeita_work, msecs_to_jiffies(5000));
 }
@@ -2245,6 +2270,8 @@ static int smb_probe(struct platform_device *pdev)
 	INIT_DELAYED_WORK(&chip->status_change_work, smb_status_change_work);
 	INIT_DELAYED_WORK(&chip->jeita_work, z01r_jeita_work);
 	chip->jeita_state = -1;
+	chip->event_status = -1;
+	chip->event_health = -1;
 	chip->fv_level = Z01R_FV_LEVEL_DEFAULT;
 
 	chip->chg_psy =
