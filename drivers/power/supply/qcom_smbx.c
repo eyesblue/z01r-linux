@@ -101,6 +101,7 @@ enum smb_generation {
 #define Z01R_JEITA_STARTUP_GRACE_SEC 30
 
 #define FLOAT_VOLTAGE_CFG				0x70
+#define FVC_RECHARGE_THRESHOLD_CFG			0x81
 #define FLOAT_VOLTAGE_SETTING_MASK			GENMASK(7, 0)
 
 #define SMB2_FG_UPDATE_CFG_2_SEL			0x7D
@@ -443,6 +444,7 @@ struct smb_match_data;
  * @usb_in_i_chan:	USB_IN current measurement channel
  * @usb_in_v_chan:	USB_IN voltage measurement channel
  * @jeita_max_fv_uv: Battery float-voltage ceiling copied during power-supply init
+ * @fv_level: Index into z01r_fv_levels, the float voltage for the battery age
  * @jeita_max_fcc_ua: Battery charge-current ceiling copied during power-supply init
  * @input_lock: Serializes charger input suspend votes
  * @user_input_suspend: Userspace input suspend vote
@@ -463,6 +465,7 @@ struct smb_chip {
 	struct regmap *regmap;
 	const struct smb_match_data *match_data;
 	int jeita_max_fv_uv;
+	int fv_level;
 	int jeita_max_fcc_ua;
 	enum smb_generation gen;
 	unsigned int icl_max_ua;
@@ -505,6 +508,27 @@ struct smb_chip {
  */
 static const int smb_charge_limit_ua[] = { 0, 1500000, 1000000, 500000 };
 
+/*
+ * ASUS lowers the float voltage as the battery ages: level 1 after 12 months
+ * of use, level 2 after 18 months. The recharge threshold has to follow, or a
+ * full battery could already sit below it and charge without end. The recharge
+ * values are the register selectors ASUS uses (4.147, 4.094 and 4.049 V).
+ */
+static const struct {
+	int fv_uv;
+	u8 recharge_sel;
+} z01r_fv_levels[] = {
+	{ 4357500, 0x58 },
+	{ 4300000, 0x51 },
+	{ 4250000, 0x4b },
+};
+
+/*
+ * Only userspace can read the usage record. Start with the voltage for an aged
+ * battery, so that a missing or failed service does not overcharge it.
+ */
+#define Z01R_FV_LEVEL_DEFAULT 1
+
 struct smb_match_data {
 	const char *name;
 	enum smb_generation gen;
@@ -534,6 +558,8 @@ static enum power_supply_property smb_properties[] = {
 	POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT,
 	POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT_MAX,
 	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
+	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE,
+	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX,
 };
 
 static int smb_get_power_path_status(struct smb_chip *chip, unsigned int *stat)
@@ -960,7 +986,7 @@ static void z01r_jeita_work(struct work_struct *work)
 	struct smb_chip *chip = container_of(work, struct smb_chip, jeita_work.work);
 	struct power_supply *batt;
 	union power_supply_propval temp, volt;
-	int state = 0, old = chip->jeita_state, rc, fcc, fv, limit;
+	int state = 0, old = chip->jeita_state, rc, fcc, fv, limit, level;
 	/*
 	 * Band edges in 0.1 degC. state = number of edges reached: 0 is below
 	 * 0 degC, 5 is 60 degC or more; charging is allowed only in bands 1-4.
@@ -998,7 +1024,9 @@ static void z01r_jeita_work(struct work_struct *work)
 	    (old == 4 && state == 3 && temp.intval >= 470) ||
 	    (old == 5 && state == 4 && temp.intval >= 570))
 		state = old;
-	fv = min(READ_ONCE(chip->jeita_max_fv_uv), 4357500);
+	/* Read once: sysfs can change it at any time. */
+	level = READ_ONCE(chip->fv_level);
+	fv = min(READ_ONCE(chip->jeita_max_fv_uv), z01r_fv_levels[level].fv_uv);
 	fcc = state <= 1 ? 900000 : 1500000;
 	/* Retain the validated 1.95 A ceiling; do not import vendor 3 A. */
 	if (state == 3 && volt.intval <= 4250000)
@@ -1039,6 +1067,10 @@ static void z01r_jeita_work(struct work_struct *work)
 	if (!rc)
 		rc = regmap_update_bits(chip->regmap, chip->base + FLOAT_VOLTAGE_CFG,
 			FLOAT_VOLTAGE_SETTING_MASK, (fv - 3487500) / 7500);
+	if (!rc)
+		rc = regmap_write(chip->regmap,
+				  chip->base + FVC_RECHARGE_THRESHOLD_CFG,
+				  z01r_fv_levels[level].recharge_sel);
 	if (!rc && enable)
 		rc = regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
 			CHARGING_ENABLE_CMD_BIT, CHARGING_ENABLE_CMD_BIT);
@@ -1225,6 +1257,16 @@ static int smb_get_property(struct power_supply *psy,
 			      POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE :
 			      POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO;
 		return 0;
+	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
+		if (!chip->jeita_active)
+			return -ENODATA;
+		val->intval = z01r_fv_levels[READ_ONCE(chip->fv_level)].fv_uv;
+		return 0;
+	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX:
+		if (!chip->jeita_active)
+			return -ENODATA;
+		val->intval = z01r_fv_levels[0].fv_uv;
+		return 0;
 	default:
 		dev_err(chip->dev, "invalid property: %d\n", psp);
 		return -EINVAL;
@@ -1385,7 +1427,7 @@ static int smb_set_property(struct power_supply *psy,
 			     const union power_supply_propval *val)
 {
 	struct smb_chip *chip = power_supply_get_drvdata(psy);
-	int ret;
+	int ret, i;
 
 	switch (psp) {
 	case POWER_SUPPLY_PROP_STATUS:
@@ -1416,6 +1458,18 @@ static int smb_set_property(struct power_supply *psy,
 			   val->intval == POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE);
 		mod_delayed_work(system_percpu_wq, &chip->jeita_work, 0);
 		return 0;
+	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
+		if (!chip->jeita_active)
+			return -EOPNOTSUPP;
+		/* Only the ASUS steps: each has its own recharge threshold. */
+		for (i = 0; i < ARRAY_SIZE(z01r_fv_levels); i++)
+			if (val->intval == z01r_fv_levels[i].fv_uv)
+				break;
+		if (i == ARRAY_SIZE(z01r_fv_levels))
+			return -EINVAL;
+		WRITE_ONCE(chip->fv_level, i);
+		mod_delayed_work(system_percpu_wq, &chip->jeita_work, 0);
+		return 0;
 	default:
 		dev_err(chip->dev, "No setter for property: %d\n", psp);
 		return -EINVAL;
@@ -1430,6 +1484,7 @@ static int smb_property_is_writable(struct power_supply *psy,
 	case POWER_SUPPLY_PROP_CURRENT_MAX:
 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
 	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
 		return 1;
 	default:
 		return 0;
@@ -2180,6 +2235,7 @@ static int smb_probe(struct platform_device *pdev)
 	INIT_DELAYED_WORK(&chip->status_change_work, smb_status_change_work);
 	INIT_DELAYED_WORK(&chip->jeita_work, z01r_jeita_work);
 	chip->jeita_state = -1;
+	chip->fv_level = Z01R_FV_LEVEL_DEFAULT;
 
 	chip->chg_psy =
 		devm_power_supply_register(chip->dev, desc, &supply_config);
