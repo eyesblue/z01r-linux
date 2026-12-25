@@ -2444,6 +2444,8 @@
 					pinctrl-1 = <0x76 0x77>;
 					touchscreen-size-x = <0x438>;
 					touchscreen-size-y = <0x8c6>;
+					/* Integrated in the panel, stops with it. */
+					panel = <0x71>;
 				};
 			};
 
