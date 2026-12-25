@@ -519,6 +519,10 @@ static int pmi8998_safe_enable(struct regulator_dev *rdev)
 
 	mutex_lock(&s->lock);
 	if (!s->armed || s->faulted || s->suspended) {
+		/* Type-C keeps trying; say why nothing powers up. */
+		if (s->faulted)
+			dev_warn_ratelimited(s->dev,
+					     "OTG stays off after an earlier fault; reboot to use it again\n");
 		mutex_unlock(&s->lock);
 		return -EPERM;
 	}
