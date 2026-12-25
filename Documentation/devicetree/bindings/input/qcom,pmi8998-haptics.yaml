@@ -75,6 +75,14 @@ properties:
     minimum: 0
     maximum: 20475
 
+  qcom,vmax-microvolt:
+    description: |
+      Maximum voltage the actuator is rated for. It is used at full strength,
+      weaker effects scale down from it.
+    minimum: 116000
+    maximum: 3596000
+    default: 3596000
+
   qcom,brake-pattern:
     minItems: 4
     maxItems: 4
@@ -116,6 +124,7 @@ examples:
         qcom,wave-shape = <HAP_WAVE_SINE>;
         qcom,play-mode = <HAP_PLAY_BUFFER>;
         qcom,wave-play-rate-us = <5000>;
+        qcom,vmax-microvolt = <2520000>;
         qcom,brake-pattern = <0x3 0x3 0x2 0x1>;
       };
     };

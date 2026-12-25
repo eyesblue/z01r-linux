@@ -163,6 +163,7 @@ enum hap_play_control {
  * @play_mode: The play mode to use (direct, buffer, pwm, audio).
  * @magnitude: The strength we should be playing at.
  * @vmax: Max voltage to use when playing.
+ * @vmax_limit: Rated voltage of the actuator, used at full strength.
  * @current_limit: The current limit for this hardware (400mA or 800mA).
  * @play_wave_rate: The wave rate to use for this hardware.
  * @wave_samp: The array of wave samples to write for buffer mode.
@@ -189,6 +190,7 @@ struct spmi_haptics {
 	u8 play_mode;
 	int magnitude;
 	u32 vmax;
+	u32 vmax_limit;
 	u32 current_limit;
 	u32 play_wave_rate;
 
@@ -794,7 +796,7 @@ static int spmi_haptics_play_effect(struct input_dev *dev, void *data,
 
 	/* vmax is written to the hardware by the work item under play_lock. */
 	WRITE_ONCE(haptics->vmax, HAP_VMAX_MIN_MV +
-		   mult_frac(HAP_VMAX_MAX_MV - HAP_VMAX_MIN_MV,
+		   mult_frac(haptics->vmax_limit - HAP_VMAX_MIN_MV,
 			     haptics->magnitude, U16_MAX));
 
 	dev_dbg(haptics->dev, "%s: magnitude: %d, vmax: %d", __func__,
@@ -893,6 +895,17 @@ static int spmi_haptics_probe(struct platform_device *pdev)
 	haptics->play_wave_rate =
 		clamp_t(u32, haptics->play_wave_rate,
 			HAP_WAVE_PLAY_RATE_MIN_US, HAP_WAVE_PLAY_RATE_MAX_US);
+
+	/* Without a rating, allow the full range of the PMIC as before. */
+	haptics->vmax_limit = HAP_VMAX_MAX_MV;
+	ret = of_property_read_u32(node, "qcom,vmax-microvolt", &val);
+	if (!ret) {
+		haptics->vmax_limit = clamp_t(u32, val / 1000, HAP_VMAX_MIN_MV,
+					      HAP_VMAX_MAX_MV);
+	} else if (ret != -EINVAL) {
+		dev_err(haptics->dev, "Unable to read vmax ret=%d\n", ret);
+		goto register_fail;
+	}
 
 	haptics->wave_shape = HAP_WAVE_SINE;
 	ret = of_property_read_u32(node, "qcom,wave-shape", &val);
