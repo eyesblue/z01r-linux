@@ -34,6 +34,8 @@
 
 #include <linux/unaligned.h>
 
+#include <drm/drm_panel.h>
+
 #define WORK_REGISTER_THRESHOLD		0x00
 #define WORK_REGISTER_REPORT_RATE	0x08
 #define WORK_REGISTER_GAIN		0x30
@@ -175,6 +177,9 @@ struct edt_ft5x06_ts_data {
 	enum edt_ver version;
 	unsigned int crc_errors;
 	unsigned int header_errors;
+
+	struct drm_panel_follower panel_follower;
+	bool panel_irq_off;
 };
 
 struct edt_i2c_chip_data {
@@ -1281,6 +1286,8 @@ static int edt_ft5x06_ts_setup_gestures(struct edt_ft5x06_ts_data *tsdata)
 	return input_register_device(input);
 }
 
+static const struct drm_panel_follower_funcs edt_ft5x06_ts_panel_funcs;
+
 static int edt_ft5x06_ts_probe(struct i2c_client *client)
 {
 	const struct i2c_device_id *id = i2c_client_get_device_id(client);
@@ -1505,6 +1512,15 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
 	if (error)
 		return error;
 
+	if (drm_is_panel_follower(&client->dev)) {
+		tsdata->panel_follower.funcs = &edt_ft5x06_ts_panel_funcs;
+		error = devm_drm_panel_add_follower(&client->dev,
+						    &tsdata->panel_follower);
+		if (error)
+			return dev_err_probe(&client->dev, error,
+					     "Failed to follow the panel\n");
+	}
+
 	edt_ft5x06_ts_prepare_debugfs(tsdata);
 
 	dev_dbg(&client->dev,
@@ -1538,6 +1554,47 @@ static void edt_ft5x06_ts_release_slots(struct edt_ft5x06_ts_data *tsdata)
 	input_mt_report_pointer_emulation(tsdata->input, true);
 	input_sync(tsdata->input);
 }
+
+/*
+ * A controller integrated in the panel stops when the panel does, without
+ * reporting the release of its contacts. Follow the panel, so that a finger on
+ * the screen at that moment does not stay down. The panel serializes these
+ * calls. Wake gestures need the interrupt while the panel is off.
+ */
+static int edt_ft5x06_ts_panel_disabling(struct drm_panel_follower *follower)
+{
+	struct edt_ft5x06_ts_data *tsdata =
+		container_of(follower, struct edt_ft5x06_ts_data, panel_follower);
+
+	if (tsdata->gesture_input || tsdata->panel_irq_off)
+		return 0;
+
+	disable_irq(tsdata->client->irq);
+	tsdata->panel_irq_off = true;
+	edt_ft5x06_ts_release_slots(tsdata);
+
+	return 0;
+}
+
+static int edt_ft5x06_ts_panel_enabled(struct drm_panel_follower *follower)
+{
+	struct edt_ft5x06_ts_data *tsdata =
+		container_of(follower, struct edt_ft5x06_ts_data, panel_follower);
+
+	/* Also called for the first enable, when nothing was disabled. */
+	if (!tsdata->panel_irq_off)
+		return 0;
+
+	tsdata->panel_irq_off = false;
+	enable_irq(tsdata->client->irq);
+
+	return 0;
+}
+
+static const struct drm_panel_follower_funcs edt_ft5x06_ts_panel_funcs = {
+	.panel_enabled = edt_ft5x06_ts_panel_enabled,
+	.panel_disabling = edt_ft5x06_ts_panel_disabling,
+};
 
 static int edt_ft5x06_ts_suspend(struct device *dev)
 {
