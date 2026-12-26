@@ -3579,6 +3579,14 @@ static void ath10k_core_register_work(struct work_struct *work)
 	struct ath10k *ar = container_of(work, struct ath10k, register_work);
 	int status;
 
+	/* The firmware restarted while the first run was still at work, and that
+	 * one succeeded nevertheless.
+	 */
+	if (test_bit(ATH10K_FLAG_CORE_REGISTERED, &ar->dev_flags)) {
+		ath10k_core_start_recovery(ar);
+		return;
+	}
+
 	/* peer stats are enabled by default */
 	set_bit(ATH10K_FLAG_PEER_STATS, &ar->dev_flags);
 
