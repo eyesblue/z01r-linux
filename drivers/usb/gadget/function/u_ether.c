@@ -489,8 +489,9 @@ static netdev_tx_t eth_start_xmit(struct sk_buff *skb,
 	if (dev->port_usb && dev->port_usb->is_suspend) {
 		netdev_dbg(dev->net, "Port suspended. Triggering wakeup\n");
 		netif_stop_queue(net);
-		spin_unlock_irqrestore(&dev->lock, flags);
+		/* A disconnect clears port_usb once the lock is dropped. */
 		ether_wakeup_host(dev->port_usb);
+		spin_unlock_irqrestore(&dev->lock, flags);
 		return NETDEV_TX_BUSY;
 	}
 
@@ -547,21 +548,19 @@ static netdev_tx_t eth_start_xmit(struct sk_buff *skb,
 	 * or the hardware can't use skb buffers.
 	 * or there's not enough space for extra headers we need
 	 */
-	if (dev->wrap) {
-		unsigned long	flags;
-
-		spin_lock_irqsave(&dev->lock, flags);
-		if (dev->port_usb)
-			skb = dev->wrap(dev->port_usb, skb);
-		spin_unlock_irqrestore(&dev->lock, flags);
-		if (!skb) {
-			/* Multi frame CDC protocols may store the frame for
-			 * later which is not a dropped frame.
-			 */
-			if (multi_frame)
-				goto multiframe;
-			goto drop;
-		}
+	spin_lock_irqsave(&dev->lock, flags);
+	if (dev->wrap && dev->port_usb)
+		skb = dev->wrap(dev->port_usb, skb);
+	spin_unlock_irqrestore(&dev->lock, flags);
+	if (!skb) {
+		/*
+		 * Multi frame CDC protocols may store the frame for later, which
+		 * is not a dropped frame. Their timer also comes without one, and
+		 * there is no wrap any more if that meets a disconnect.
+		 */
+		if (multi_frame)
+			goto multiframe;
+		goto drop;
 	}
 
 	length = skb->len;
