@@ -1593,6 +1593,9 @@ static void a6xx_recover(struct msm_gpu *gpu)
 
 	pm_runtime_dont_use_autosuspend(&gpu->pdev->dev);
 
+	/* Wait for a running handler, it accesses the GPU we are turning off */
+	disable_irq(gpu->irq);
+
 	/* active_submit won't change until we make a submission */
 	mutex_lock(&gpu->active_lock);
 	active_submits = gpu->active_submits;
@@ -1637,6 +1640,8 @@ static void a6xx_recover(struct msm_gpu *gpu)
 
 	gpu->active_submits = active_submits;
 	mutex_unlock(&gpu->active_lock);
+
+	enable_irq(gpu->irq);
 
 	msm_gpu_hw_init(gpu);
 	a6xx_gpu->hung = false;
@@ -1848,7 +1853,7 @@ static void a6xx_fault_detect_irq(struct msm_gpu *gpu)
 	/* Turn off interrupts to avoid triggering recovery again */
 	gpu_write(gpu, REG_A6XX_RBBM_INT_0_MASK, 0);
 
-	kthread_queue_work(gpu->worker, &gpu->recover_work);
+	msm_gpu_queue_recover(gpu);
 }
 
 static void a7xx_sw_fuse_violation_irq(struct msm_gpu *gpu)
@@ -1868,7 +1873,7 @@ static void a7xx_sw_fuse_violation_irq(struct msm_gpu *gpu)
 		      A7XX_CX_MISC_SW_FUSE_VALUE_LPAC)) {
 		timer_delete(&gpu->hangcheck_timer);
 
-		kthread_queue_work(gpu->worker, &gpu->recover_work);
+		msm_gpu_queue_recover(gpu);
 	}
 }
 

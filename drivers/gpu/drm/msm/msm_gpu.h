@@ -242,6 +242,9 @@ struct msm_gpu {
 	/* work for handling GPU recovery: */
 	struct kthread_work recover_work;
 
+	/* A hang was reported since the last recovery, see msm_gpu_queue_recover() */
+	bool recover_pending;
+
 	/** retire_event: notified when submits are retired: */
 	wait_queue_head_t retire_event;
 
@@ -792,7 +795,9 @@ static inline void msm_gpu_crashstate_put(struct msm_gpu *gpu)
 	mutex_unlock(&gpu->lock);
 }
 
-void msm_gpu_fault_crashstate_capture(struct msm_gpu *gpu, struct msm_gpu_fault_info *fault_info);
+bool msm_gpu_fault_crashstate_capture(struct msm_gpu *gpu, struct msm_gpu_fault_info *fault_info);
+void msm_gpu_devcoredump(struct msm_gpu *gpu);
+void msm_gpu_queue_recover(struct msm_gpu *gpu);
 
 /*
  * Simple macro to semi-cleanly add the MAP_PRIV flag for targets that can

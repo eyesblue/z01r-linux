@@ -333,13 +333,18 @@ int adreno_fault_handler(struct msm_gpu *gpu, unsigned long iova, int flags,
 
 	if (do_devcoredump) {
 		struct msm_gpu_fault_info fault_info = {};
+		bool dump;
 
 		/* Turn off the hangcheck timer to keep it from bothering us */
 		timer_delete(&gpu->hangcheck_timer);
 
 		/* Let any concurrent GMU transactions know that the MMU may be
 		 * blocked for a while and they should wait on us.
+		 *
+		 * Only do so with the lock held: a recovery holds it, and would
+		 * wait for us while we wait for the lock.
 		 */
+		mutex_lock(&gpu->lock);
 		reinit_completion(&adreno_gpu->fault_coredump_done);
 
 		fault_info.ttbr0 = info->ttbr0;
@@ -348,9 +353,13 @@ int adreno_fault_handler(struct msm_gpu *gpu, unsigned long iova, int flags,
 		fault_info.type  = type;
 		fault_info.block = block;
 
-		msm_gpu_fault_crashstate_capture(gpu, &fault_info);
+		dump = msm_gpu_fault_crashstate_capture(gpu, &fault_info);
 
 		complete_all(&adreno_gpu->fault_coredump_done);
+		mutex_unlock(&gpu->lock);
+
+		if (dump)
+			msm_gpu_devcoredump(gpu);
 	}
 
 	return 0;

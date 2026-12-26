@@ -1254,7 +1254,7 @@ static void a5xx_fault_detect_irq(struct msm_gpu *gpu)
 	/* Turn off the hangcheck timer to keep it from bothering us */
 	timer_delete(&gpu->hangcheck_timer);
 
-	kthread_queue_work(gpu->worker, &gpu->recover_work);
+	msm_gpu_queue_recover(gpu);
 }
 
 #define RBBM_ERROR_MASK \

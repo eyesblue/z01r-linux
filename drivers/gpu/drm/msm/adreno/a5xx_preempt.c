@@ -88,7 +88,7 @@ static void a5xx_preempt_timer(struct timer_list *t)
 		return;
 
 	DRM_DEV_ERROR(dev->dev, "%s: preemption timed out\n", gpu->name);
-	kthread_queue_work(gpu->worker, &gpu->recover_work);
+	msm_gpu_queue_recover(gpu);
 }
 
 /* Try to trigger a preemption switch */
@@ -196,7 +196,7 @@ void a5xx_preempt_irq(struct msm_gpu *gpu)
 		set_preempt_state(a5xx_gpu, PREEMPT_FAULTED);
 		DRM_DEV_ERROR(dev->dev, "%s: Preemption failed to complete\n",
 			gpu->name);
-		kthread_queue_work(gpu->worker, &gpu->recover_work);
+		msm_gpu_queue_recover(gpu);
 		return;
 	}
 

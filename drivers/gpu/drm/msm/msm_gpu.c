@@ -361,7 +361,8 @@ static void crashstate_get_vm_logs(struct msm_gpu_state *state, struct msm_gem_v
 	mutex_unlock(&vm->mmu_lock);
 }
 
-static void msm_gpu_crashstate_capture(struct msm_gpu *gpu,
+/* If this returns true, call msm_gpu_devcoredump() once gpu->lock is dropped. */
+static bool msm_gpu_crashstate_capture(struct msm_gpu *gpu,
 		struct msm_gem_submit *submit, struct msm_gpu_fault_info *fault_info,
 		char *comm, char *cmd)
 {
@@ -369,15 +370,15 @@ static void msm_gpu_crashstate_capture(struct msm_gpu *gpu,
 
 	/* Check if the target supports capturing crash state */
 	if (!gpu->funcs->gpu_state_get)
-		return;
+		return false;
 
 	/* Only save one crash state at a time */
 	if (gpu->crashstate)
-		return;
+		return false;
 
 	state = gpu->funcs->gpu_state_get(gpu);
 	if (IS_ERR_OR_NULL(state))
-		return;
+		return false;
 
 	/* Fill in the additional crash state information */
 	state->comm = kstrdup(comm, GFP_KERNEL);
@@ -402,13 +403,27 @@ static void msm_gpu_crashstate_capture(struct msm_gpu *gpu,
 	/* Set the active crash state to be dumped on failure */
 	gpu->crashstate = state;
 
+	return true;
+}
+
+/*
+ * Not with gpu->lock held: if devcoredump is disabled or runs out of memory, it
+ * frees the crash state right away, and that takes the lock.
+ */
+void msm_gpu_devcoredump(struct msm_gpu *gpu)
+{
 	dev_coredumpm(&gpu->pdev->dev, THIS_MODULE, gpu, 0, GFP_KERNEL,
 		msm_gpu_devcoredump_read, msm_gpu_devcoredump_free);
 }
 #else
-static void msm_gpu_crashstate_capture(struct msm_gpu *gpu,
+static bool msm_gpu_crashstate_capture(struct msm_gpu *gpu,
 		struct msm_gem_submit *submit, struct msm_gpu_fault_info *fault_info,
 		char *comm, char *cmd)
+{
+	return false;
+}
+
+void msm_gpu_devcoredump(struct msm_gpu *gpu)
 {
 }
 #endif
@@ -461,6 +476,19 @@ static void get_comm_cmdline(struct msm_gem_submit *submit, char **comm, char **
 	put_task_struct(task);
 }
 
+/*
+ * One hang can be reported several times: by the hangcheck timer, the GPU and
+ * the GMU. A report that comes in while the recovery runs queues the work again,
+ * so note that there is something to do and let the recovery clear that.
+ */
+void msm_gpu_queue_recover(struct msm_gpu *gpu)
+{
+	WRITE_ONCE(gpu->recover_pending, true);
+	kthread_queue_work(gpu->worker, &gpu->recover_work);
+}
+
+static void hangcheck_timer_reset(struct msm_gpu *gpu);
+
 static void recover_worker(struct kthread_work *work)
 {
 	struct msm_gpu *gpu = container_of(work, struct msm_gpu, recover_work);
@@ -471,9 +499,14 @@ static void recover_worker(struct kthread_work *work)
 	char *comm = NULL, *cmd = NULL;
 	unsigned int noreclaim_flag;
 	struct task_struct *task;
+	bool dump = false;
 	int i;
 
 	mutex_lock(&gpu->lock);
+
+	/* The last recovery took care of it. Do not blame the next submit. */
+	if (!READ_ONCE(gpu->recover_pending))
+		goto out_unlock;
 
 	DRM_DEV_ERROR(dev->dev, "%s: hangcheck recover!\n", gpu->name);
 
@@ -527,7 +560,7 @@ static void recover_worker(struct kthread_work *work)
 
 	/* Record the crash state */
 	pm_runtime_get_sync(&gpu->pdev->dev);
-	msm_gpu_crashstate_capture(gpu, submit, NULL, comm, cmd);
+	dump = msm_gpu_crashstate_capture(gpu, submit, NULL, comm, cmd);
 
 	memalloc_noreclaim_restore(noreclaim_flag);
 
@@ -556,7 +589,13 @@ static void recover_worker(struct kthread_work *work)
 
 	priv->disable_err_irq = false;
 
+	/* It reads GPU registers, and recovery turns the GPU off. */
+	timer_delete_sync(&gpu->hangcheck_timer);
+
 	gpu->funcs->recover(gpu);
+
+	/* Whatever was reported until now is about the GPU before the reset. */
+	WRITE_ONCE(gpu->recover_pending, false);
 
 	/* retire completed submits, plus the one that hung: */
 	retire_submits(gpu);
@@ -582,26 +621,37 @@ static void recover_worker(struct kthread_work *work)
 		spin_unlock_irqrestore(&ring->submit_lock, flags);
 	}
 
+	/* It was stopped above, and maybe by the one who reported the hang. */
+	hangcheck_timer_reset(gpu);
+
 	pm_runtime_put(&gpu->pdev->dev);
 
 out_unlock:
 	mutex_unlock(&gpu->lock);
 
+	if (dump)
+		msm_gpu_devcoredump(gpu);
+
 	msm_gpu_retire(gpu);
 }
 
-void msm_gpu_fault_crashstate_capture(struct msm_gpu *gpu, struct msm_gpu_fault_info *fault_info)
+/*
+ * Called with gpu->lock held. If this returns true, call msm_gpu_devcoredump()
+ * once it is dropped.
+ */
+bool msm_gpu_fault_crashstate_capture(struct msm_gpu *gpu, struct msm_gpu_fault_info *fault_info)
 {
 	struct msm_gem_submit *submit;
 	struct msm_ringbuffer *cur_ring = gpu->funcs->active_ring(gpu);
 	char *comm = NULL, *cmd = NULL;
 	unsigned int noreclaim_flag;
+	bool dump;
 
-	mutex_lock(&gpu->lock);
+	lockdep_assert_held(&gpu->lock);
 
 	submit = find_submit(cur_ring, cur_ring->memptrs->fence + 1);
 	if (submit && submit->fault_dumped)
-		goto resume_smmu;
+		return false;
 
 	noreclaim_flag = memalloc_noreclaim_save();
 
@@ -617,7 +667,7 @@ void msm_gpu_fault_crashstate_capture(struct msm_gpu *gpu, struct msm_gpu_fault_
 
 	/* Record the crash state */
 	pm_runtime_get_sync(&gpu->pdev->dev);
-	msm_gpu_crashstate_capture(gpu, submit, fault_info, comm, cmd);
+	dump = msm_gpu_crashstate_capture(gpu, submit, fault_info, comm, cmd);
 	pm_runtime_put_sync(&gpu->pdev->dev);
 
 	memalloc_noreclaim_restore(noreclaim_flag);
@@ -625,8 +675,7 @@ void msm_gpu_fault_crashstate_capture(struct msm_gpu *gpu, struct msm_gpu_fault_
 	kfree(cmd);
 	kfree(comm);
 
-resume_smmu:
-	mutex_unlock(&gpu->lock);
+	return dump;
 }
 
 static void hangcheck_timer_reset(struct msm_gpu *gpu)
@@ -644,8 +693,18 @@ static bool made_progress(struct msm_gpu *gpu, struct msm_ringbuffer *ring)
 	if (!gpu->funcs->progress)
 		return false;
 
-	if (!gpu->funcs->progress(gpu, ring))
-		return false;
+	/*
+	 * last_fence advances before the GPU is powered up for that submit, and
+	 * there are no registers to look at yet. Do not call that a hang right
+	 * away, but count it: the power up may have failed.
+	 */
+	if (pm_runtime_get_if_active(&gpu->pdev->dev) > 0) {
+		bool progress = gpu->funcs->progress(gpu, ring);
+
+		pm_runtime_put_autosuspend(&gpu->pdev->dev);
+		if (!progress)
+			return false;
+	}
 
 	ring->hangcheck_progress_retries++;
 	return true;
@@ -674,7 +733,7 @@ static void hangcheck_handler(struct timer_list *t)
 		DRM_DEV_ERROR(dev->dev, "%s:     submitted fence: %u\n",
 				gpu->name, ring->fctx->last_fence);
 
-		kthread_queue_work(gpu->worker, &gpu->recover_work);
+		msm_gpu_queue_recover(gpu);
 	}
 
 	/* if still more pending work, reset the hangcheck timer: */
@@ -775,7 +834,13 @@ static void retire_worker(struct kthread_work *work)
 {
 	struct msm_gpu *gpu = container_of(work, struct msm_gpu, retire_work);
 
+	/*
+	 * The SMMU fault handler looks at a submit while it captures the crash
+	 * state, and has only this lock to keep the submit and its BOs around.
+	 */
+	mutex_lock(&gpu->lock);
 	retire_submits(gpu);
+	mutex_unlock(&gpu->lock);
 }
 
 /* call from irq handler to schedule work to retire bo's */
