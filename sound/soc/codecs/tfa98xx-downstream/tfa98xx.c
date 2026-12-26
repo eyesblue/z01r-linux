@@ -1695,10 +1695,6 @@ static int tfa98xx_mute(struct snd_soc_dai *dai, int mute, int stream)
 		if (tfa98xx->pstream != 0 || tfa98xx->cstream != 0)
 			return 0;
 
-		mutex_lock(&tfa98xx_sync_lock);
-		tfa98xx_sync_count = 0;
-		mutex_unlock(&tfa98xx_sync_lock);
-
 		/*
 		 * monitor_work and init_work queue each other. Disable the
 		 * monitor, not just cancel it, so that init_work cannot
@@ -1706,6 +1702,16 @@ static int tfa98xx_mute(struct snd_soc_dai *dai, int mute, int stream)
 		 */
 		disable_delayed_work_sync(&tfa98xx->monitor_work);
 		cancel_delayed_work_sync(&tfa98xx->init_work);
+
+		/*
+		 * init_work counts the amplifiers that are ready, so reset that
+		 * only now. A count left over from this playback would unmute
+		 * the other amplifier in the next one before it has started.
+		 */
+		mutex_lock(&tfa98xx_sync_lock);
+		tfa98xx_sync_count = 0;
+		mutex_unlock(&tfa98xx_sync_lock);
+
 		if (tfa98xx->dsp_fw_state != TFA98XX_DSP_FW_OK) {
 			enable_delayed_work(&tfa98xx->monitor_work);
 			return 0;
