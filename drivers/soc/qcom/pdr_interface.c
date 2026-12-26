@@ -24,6 +24,9 @@ struct pdr_service {
 	u32 service_data;
 	int state;
 
+	/* what the client was told last, 0 if nothing yet */
+	int reported_state;
+
 	bool need_notifier_register;
 	bool need_notifier_remove;
 	bool need_locator_lookup;
@@ -116,7 +119,7 @@ static const struct qmi_ops pdr_locator_ops = {
 
 static int pdr_register_listener(struct pdr_handle *pdr,
 				 struct pdr_service *pds,
-				 bool enable)
+				 bool enable, int *state)
 {
 	struct servreg_register_listener_resp resp;
 	struct servreg_register_listener_req req;
@@ -155,9 +158,25 @@ static int pdr_register_listener(struct pdr_handle *pdr,
 		return -EREMOTEIO;
 	}
 
-	pds->state = resp.curr_state;
+	*state = resp.curr_state;
 
 	return 0;
+}
+
+/*
+ * If a PD is up already when the listener gets registered, both the response to
+ * that and an indication can say so. Tell the client only once.
+ */
+static void pdr_report_state(struct pdr_handle *pdr, struct pdr_service *pds,
+			     int state)
+{
+	mutex_lock(&pdr->status_lock);
+	pds->state = state;
+	if (pds->reported_state != state) {
+		pds->reported_state = state;
+		pdr->status(state, pds->service_path, pdr->priv);
+	}
+	mutex_unlock(&pdr->status_lock);
 }
 
 static void pdr_notifier_work(struct work_struct *work)
@@ -165,29 +184,28 @@ static void pdr_notifier_work(struct work_struct *work)
 	struct pdr_handle *pdr = container_of(work, struct pdr_handle,
 					      notifier_work);
 	struct pdr_service *pds;
-	int ret;
+	int state, ret;
 
 	mutex_lock(&pdr->list_lock);
 	list_for_each_entry(pds, &pdr->lookups, node) {
+		state = SERVREG_SERVICE_STATE_DOWN;
+
 		if (pds->service_connected) {
 			if (!pds->need_notifier_register)
 				continue;
 
 			pds->need_notifier_register = false;
-			ret = pdr_register_listener(pdr, pds, true);
+			ret = pdr_register_listener(pdr, pds, true, &state);
 			if (ret < 0)
-				pds->state = SERVREG_SERVICE_STATE_DOWN;
+				state = SERVREG_SERVICE_STATE_DOWN;
 		} else {
 			if (!pds->need_notifier_remove)
 				continue;
 
 			pds->need_notifier_remove = false;
-			pds->state = SERVREG_SERVICE_STATE_DOWN;
 		}
 
-		mutex_lock(&pdr->status_lock);
-		pdr->status(pds->state, pds->service_path, pdr->priv);
-		mutex_unlock(&pdr->status_lock);
+		pdr_report_state(pdr, pds, state);
 	}
 	mutex_unlock(&pdr->list_lock);
 }
@@ -281,10 +299,7 @@ static void pdr_indack_work(struct work_struct *work)
 	list_for_each_entry_safe(ind, tmp, &pdr->indack_list, node) {
 		pds = ind->pds;
 
-		mutex_lock(&pdr->status_lock);
-		pds->state = ind->curr_state;
-		pdr->status(pds->state, pds->service_path, pdr->priv);
-		mutex_unlock(&pdr->status_lock);
+		pdr_report_state(pdr, pds, ind->curr_state);
 
 		/* Ack the indication after clients release the PD resources */
 		pdr_send_indack_msg(pdr, pds, ind->transaction_id);
@@ -459,10 +474,7 @@ static void pdr_notify_lookup_failure(struct pdr_handle *pdr,
 		return;
 
 	list_del(&pds->node);
-	pds->state = SERVREG_LOCATOR_ERR;
-	mutex_lock(&pdr->status_lock);
-	pdr->status(pds->state, pds->service_path, pdr->priv);
-	mutex_unlock(&pdr->status_lock);
+	pdr_report_state(pdr, pds, SERVREG_LOCATOR_ERR);
 	kfree(pds);
 }
 
@@ -672,11 +684,17 @@ struct pdr_handle *pdr_handle_alloc(void (*status)(int state,
 	INIT_WORK(&pdr->notifier_work, pdr_notifier_work);
 	INIT_WORK(&pdr->indack_work, pdr_indack_work);
 
-	pdr->notifier_wq = create_singlethread_workqueue("pdr_notifier_wq");
+	/*
+	 * Freezable: when the audio PD goes down, the sound card is removed. That
+	 * waits until user space has closed it, and a frozen process never does.
+	 */
+	pdr->notifier_wq = alloc_ordered_workqueue("pdr_notifier_wq",
+						   WQ_FREEZABLE | WQ_MEM_RECLAIM);
 	if (!pdr->notifier_wq)
 		return ERR_PTR(-ENOMEM);
 
-	pdr->indack_wq = alloc_ordered_workqueue("pdr_indack_wq", WQ_HIGHPRI);
+	pdr->indack_wq = alloc_ordered_workqueue("pdr_indack_wq",
+						 WQ_FREEZABLE | WQ_HIGHPRI);
 	if (!pdr->indack_wq) {
 		ret = -ENOMEM;
 		goto destroy_notifier;
