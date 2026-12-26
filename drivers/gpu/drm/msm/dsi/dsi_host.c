@@ -145,6 +145,7 @@ struct msm_dsi_host {
 	struct mutex dev_mutex;
 	struct mutex cmd_mutex;
 	spinlock_t intr_lock; /* Protect interrupt ctrl register */
+	bool irq_quiesced; /* No interrupt may be unmasked; under intr_lock */
 
 	u32 err_work_state;
 	struct work_struct err_work;
@@ -761,6 +762,12 @@ static void dsi_intr_ctrl(struct msm_dsi_host *msm_host, u32 mask, int enable)
 	unsigned long flags;
 
 	spin_lock_irqsave(&msm_host->intr_lock, flags);
+	/* Nobody handles an interrupt that the error worker unmasks now. */
+	if (enable && msm_host->irq_quiesced) {
+		spin_unlock_irqrestore(&msm_host->intr_lock, flags);
+		return;
+	}
+
 	/*
 	 * The status bits share this register and are cleared by writing one.
 	 * Write back only the masks, or an event that is pending but not yet
@@ -934,8 +941,6 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
 
 	/* allow only ack-err-status to generate interrupt */
 	dsi_write(msm_host, REG_DSI_ERR_INT_MASK0, 0x13ff3fe0);
-
-	dsi_intr_ctrl(msm_host, DSI_IRQ_MASK_ERROR, 1);
 
 	dsi_write(msm_host, REG_DSI_CLK_CTRL, DSI_CLK_CTRL_ENABLE_CLKS);
 
@@ -2119,6 +2124,7 @@ int msm_dsi_host_init(struct msm_dsi *msm_dsi)
 	init_completion(&msm_host->dma_comp);
 	init_completion(&msm_host->video_comp);
 	spin_lock_init(&msm_host->intr_lock);
+	msm_host->irq_quiesced = true;
 
 	/* setup workqueue */
 	msm_host->workqueue = alloc_ordered_workqueue("dsi_drm_work", 0);
@@ -2470,19 +2476,37 @@ int msm_dsi_host_get_phy_clk_req(struct mipi_dsi_host *host,
 void msm_dsi_host_enable_irq(struct mipi_dsi_host *host)
 {
 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
+	unsigned long flags;
 
+	spin_lock_irqsave(&msm_host->intr_lock, flags);
+	msm_host->irq_quiesced = false;
+	spin_unlock_irqrestore(&msm_host->intr_lock, flags);
+
+	dsi_intr_ctrl(msm_host, DSI_IRQ_MASK_ERROR, 1);
 	enable_irq(msm_host->irq);
 }
 
 void msm_dsi_host_disable_irq(struct mipi_dsi_host *host)
 {
 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
+	unsigned long flags;
+
+	/*
+	 * disable_irq() only stops the handler: the MDSS interrupt is level
+	 * triggered and keeps firing as long as the DSI reports an unmasked
+	 * event. Mask everything in the DSI first, clear what is pending and
+	 * keep the error worker from unmasking it again.
+	 */
+	spin_lock_irqsave(&msm_host->intr_lock, flags);
+	msm_host->irq_quiesced = true;
+	dsi_write(msm_host, REG_DSI_INTR_CTRL, DSI_IRQ_MASK_ALL >> 1);
+	spin_unlock_irqrestore(&msm_host->intr_lock, flags);
 
 	disable_irq(msm_host->irq);
-	/* Error work can reset the host and must stop before shutdown. */
 	/*
-	 * With the handler and the worker both stopped, the cached error bits
-	 * can be dropped; the next host enable programs the error mask again.
+	 * Error work can reset the host and must stop before shutdown. With the
+	 * handler and the worker both stopped, the cached error bits can be
+	 * dropped.
 	 */
 	cancel_work_sync(&msm_host->err_work);
 	msm_host->err_work_state = 0;
