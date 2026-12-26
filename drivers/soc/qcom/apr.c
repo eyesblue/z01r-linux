@@ -327,24 +327,26 @@ static void apr_rxwq(struct work_struct *work)
 	struct packet_router *apr = container_of(work, struct packet_router, rx_work);
 	struct apr_rx_buf *abuf, *b;
 	unsigned long flags;
+	LIST_HEAD(rx_list);
 
-	if (!list_empty(&apr->rx_list)) {
-		list_for_each_entry_safe(abuf, b, &apr->rx_list, node) {
-			switch (apr->type) {
-			case PR_TYPE_APR:
-				apr_do_rx_callback(apr, abuf);
-				break;
-			case PR_TYPE_GPR:
-				gpr_do_rx_callback(apr, abuf);
-				break;
-			default:
-				break;
-			}
-			spin_lock_irqsave(&apr->rx_lock, flags);
-			list_del(&abuf->node);
-			spin_unlock_irqrestore(&apr->rx_lock, flags);
-			kfree(abuf);
+	/* Without the lock a buffer can be visible before its contents are. */
+	spin_lock_irqsave(&apr->rx_lock, flags);
+	list_splice_init(&apr->rx_list, &rx_list);
+	spin_unlock_irqrestore(&apr->rx_lock, flags);
+
+	list_for_each_entry_safe(abuf, b, &rx_list, node) {
+		switch (apr->type) {
+		case PR_TYPE_APR:
+			apr_do_rx_callback(apr, abuf);
+			break;
+		case PR_TYPE_GPR:
+			gpr_do_rx_callback(apr, abuf);
+			break;
+		default:
+			break;
 		}
+		list_del(&abuf->node);
+		kfree(abuf);
 	}
 }
 
