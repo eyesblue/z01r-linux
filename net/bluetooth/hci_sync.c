@@ -6087,6 +6087,11 @@ int hci_dev_close_sync(struct hci_dev *hdev)
 	 */
 	drain_workqueue(hdev->workqueue);
 
+	/* An error that was reported before this must not open the device again.
+	 * Do not wait: the error handling itself closes the device, too.
+	 */
+	cancel_work(&hdev->error_reset);
+
 	hci_dev_lock(hdev);
 
 	hci_discovery_set_state(hdev, DISCOVERY_STOPPED);

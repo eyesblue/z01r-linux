@@ -997,8 +997,15 @@ static void hci_error_reset(struct work_struct *work)
 	else
 		bt_dev_err(hdev, "hardware error 0x%2.2x", hdev->hw_error_code);
 
-	if (!hci_dev_do_close(hdev))
-		hci_dev_do_open(hdev);
+	/*
+	 * Handling the error can take seconds. If the device was turned off
+	 * meanwhile, do not turn it on again. Keep the lock in between, so that
+	 * it cannot be turned off after the close and then be opened here.
+	 */
+	hci_req_sync_lock(hdev);
+	if (test_bit(HCI_UP, &hdev->flags) && !hci_dev_close_sync(hdev))
+		hci_dev_open_sync(hdev);
+	hci_req_sync_unlock(hdev);
 
 	hci_dev_put(hdev);
 }
