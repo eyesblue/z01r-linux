@@ -42,35 +42,50 @@ static int slim_device_match(struct device *dev, const struct device_driver *drv
 	return !!slim_match(sbdrv->id_table, sbdev);
 }
 
+/* Called with the device lock held, or the driver could come or go meanwhile. */
 static void slim_device_update_status(struct slim_device *sbdev,
 				      enum slim_device_status status)
 {
 	struct slim_driver *sbdrv;
 
-	if (sbdev->status == status)
+	/* Do not note a status that no driver was told about. */
+	if (!sbdev->dev.driver || sbdev->status == status)
 		return;
 
 	sbdev->status = status;
-	if (!sbdev->dev.driver)
-		return;
 
 	sbdrv = to_slim_driver(sbdev->dev.driver);
 	if (sbdrv->device_status)
 		sbdrv->device_status(sbdev, sbdev->status);
 }
 
+static int slim_device_alloc_laddr(struct slim_device *sbdev,
+				   bool report_present);
+
 static int slim_device_probe(struct device *dev)
 {
 	struct slim_device	*sbdev = to_slim_device(dev);
 	struct slim_driver	*sbdrv = to_slim_driver(dev->driver);
+	struct slim_controller	*ctrl = sbdev->ctrl;
 	int ret;
+
+	/*
+	 * The driver may reset the device. Ask for the address again then, which
+	 * also tells whether the device is back on the bus.
+	 */
+	if (ctrl->get_laddr) {
+		mutex_lock(&ctrl->lock);
+		sbdev->is_laddr_valid = false;
+		mutex_unlock(&ctrl->lock);
+	}
 
 	ret = sbdrv->probe(sbdev);
 	if (ret)
 		return ret;
 
 	/* try getting the logical address after probe */
-	ret = slim_get_logical_addr(sbdev);
+	if (!sbdev->is_laddr_valid)
+		ret = slim_device_alloc_laddr(sbdev, false);
 	if (!ret) {
 		slim_device_update_status(sbdev, SLIM_DEVICE_STATUS_UP);
 	} else {
@@ -91,6 +106,9 @@ static void slim_device_remove(struct device *dev)
 		if (sbdrv->remove)
 			sbdrv->remove(sbdev);
 	}
+
+	/* The next driver has to be told that the device is up. */
+	sbdev->status = SLIM_DEVICE_STATUS_DOWN;
 }
 
 static int slim_device_uevent(const struct device *dev, struct kobj_uevent_env *env)
@@ -324,7 +342,10 @@ void slim_report_absent(struct slim_device *sbdev)
 	mutex_unlock(&ctrl->lock);
 	if (!ctrl->get_laddr)
 		ida_free(&ctrl->laddr_ida, sbdev->laddr);
+
+	device_lock(&sbdev->dev);
 	slim_device_update_status(sbdev, SLIM_DEVICE_STATUS_DOWN);
+	device_unlock(&sbdev->dev);
 }
 EXPORT_SYMBOL_GPL(slim_report_absent);
 
@@ -417,6 +438,7 @@ struct slim_device *of_slim_get_device(struct slim_controller *ctrl,
 }
 EXPORT_SYMBOL_GPL(of_slim_get_device);
 
+/* The caller reports the device as up if this returns 0. */
 static int slim_device_alloc_laddr(struct slim_device *sbdev,
 				   bool report_present)
 {
@@ -452,8 +474,6 @@ static int slim_device_alloc_laddr(struct slim_device *sbdev,
 	sbdev->laddr = laddr;
 	sbdev->is_laddr_valid = true;
 	mutex_unlock(&ctrl->lock);
-
-	slim_device_update_status(sbdev, SLIM_DEVICE_STATUS_UP);
 
 	dev_dbg(ctrl->dev, "setting slimbus l-addr:%x, ea:%x,%x,%x,%x\n",
 		laddr, sbdev->e_addr.manf_id, sbdev->e_addr.prod_code,
@@ -499,12 +519,16 @@ int slim_device_report_present(struct slim_controller *ctrl,
 		goto out_put_rpm;
 	}
 
+	device_lock(&sbdev->dev);
 	if (sbdev->is_laddr_valid) {
 		*laddr = sbdev->laddr;
 		ret = 0;
 	} else {
 		ret = slim_device_alloc_laddr(sbdev, true);
+		if (!ret)
+			slim_device_update_status(sbdev, SLIM_DEVICE_STATUS_UP);
 	}
+	device_unlock(&sbdev->dev);
 
 	put_device(&sbdev->dev);
 out_put_rpm:
@@ -519,15 +543,24 @@ EXPORT_SYMBOL_GPL(slim_device_report_present);
  *
  * @sbdev: client handle requesting the address.
  *
+ * This takes the device lock of @sbdev.
+ *
  * Return: zero if a logical address is valid or a new logical address
  * has been assigned. error code in case of error.
  */
 int slim_get_logical_addr(struct slim_device *sbdev)
 {
-	if (!sbdev->is_laddr_valid)
-		return slim_device_alloc_laddr(sbdev, false);
+	int ret = 0;
 
-	return 0;
+	device_lock(&sbdev->dev);
+	if (!sbdev->is_laddr_valid) {
+		ret = slim_device_alloc_laddr(sbdev, false);
+		if (!ret)
+			slim_device_update_status(sbdev, SLIM_DEVICE_STATUS_UP);
+	}
+	device_unlock(&sbdev->dev);
+
+	return ret;
 }
 EXPORT_SYMBOL_GPL(slim_get_logical_addr);
 
