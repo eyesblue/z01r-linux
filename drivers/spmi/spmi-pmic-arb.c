@@ -723,9 +723,13 @@ static void cleanup_irq(struct spmi_pmic_arb_bus *bus, u16 apid, int id)
 	u8 per = ppid & 0xFF;
 	u8 irq_mask = BIT(id);
 
+	/*
+	 * Clear it before the slow print: a driver may request this interrupt
+	 * meanwhile, and its first event must not be lost.
+	 */
+	writel_relaxed(irq_mask, pmic_arb->ver_ops->irq_clear(bus, apid));
 	dev_info_ratelimited(&bus->spmic->dev, "cleared unmapped irq apid=%d sid=0x%x per=0x%x irq=%d\n",
 			     apid, sid, per, id);
-	writel_relaxed(irq_mask, pmic_arb->ver_ops->irq_clear(bus, apid));
 }
 
 static void pmic_arb_clear_stale_irqs(struct spmi_pmic_arb_bus *bus, u16 apid,
