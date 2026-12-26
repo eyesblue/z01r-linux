@@ -2225,7 +2225,8 @@ static struct clk *wcd934x_register_mclk_output(struct wcd934x_codec *wcd)
 	wcd->hw.init = &init;
 
 	hw = &wcd->hw;
-	ret = devm_clk_hw_register(wcd->dev->parent, hw);
+	/* hw is part of wcd, which is freed together with this device. */
+	ret = devm_clk_hw_register(dev, hw);
 	if (ret)
 		return ERR_PTR(ret);
 
