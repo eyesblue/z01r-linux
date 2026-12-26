@@ -93,6 +93,7 @@ struct labibb_regulator {
 	u8				soft_start_sel;
 	int				sc_irq;
 	int				sc_count;
+	unsigned long			sc_pending;
 	int				ocp_irq;
 	int				ocp_irq_count;
 	int				fatal_count;
@@ -543,6 +544,7 @@ static void qcom_labibb_sc_recovery_worker(struct work_struct *work)
 done:
 	/* Everything went fine: reset the SC count! */
 	vreg->sc_count = 0;
+	clear_bit(0, &vreg->sc_pending);
 	enable_irq(vreg->sc_irq);
 	return;
 
@@ -579,6 +581,13 @@ static irqreturn_t qcom_labibb_sc_isr(int irq, void *chip)
 
 	if (vreg->sc_count > LABIBB_MAX_SC_COUNT)
 		return IRQ_NONE;
+
+	/*
+	 * A second edge can come in before the interrupt is disabled below. It
+	 * would disable it once more, and the worker enables it only once.
+	 */
+	if (test_and_set_bit(0, &vreg->sc_pending))
+		return IRQ_HANDLED;
 
 	/* Warn the user for short circuit */
 	dev_warn(vreg->dev, "Short-Circuit interrupt fired!\n");
