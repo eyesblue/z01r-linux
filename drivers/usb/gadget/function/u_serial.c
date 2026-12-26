@@ -316,6 +316,16 @@ __acquires(&port->port_lock)
 		spin_lock(&port->port_lock);
 		port->write_busy = false;
 
+		/*
+		 * Disconnected meanwhile, the lists and counts are reset. A
+		 * queued request is freed by its completion.
+		 */
+		if (!port->port_usb) {
+			if (status)
+				gs_free_req(in, req);
+			break;
+		}
+
 		if (status) {
 			pr_debug("%s: %s %s err %d\n",
 					__func__, "queue", in->name, status);
@@ -324,10 +334,6 @@ __acquires(&port->port_lock)
 		}
 
 		port->write_started++;
-
-		/* abort immediately after disconnect */
-		if (!port->port_usb)
-			break;
 	}
 
 	if (do_tty_wake)
@@ -371,6 +377,13 @@ __acquires(&port->port_lock)
 		status = usb_ep_queue(out, req, GFP_ATOMIC);
 		spin_lock(&port->port_lock);
 
+		/* See gs_start_tx(). */
+		if (!port->port_usb) {
+			if (status)
+				gs_free_req(out, req);
+			break;
+		}
+
 		if (status) {
 			pr_debug("%s: %s %s err %d\n",
 					__func__, "queue", out->name, status);
@@ -378,10 +391,6 @@ __acquires(&port->port_lock)
 			break;
 		}
 		port->read_started++;
-
-		/* abort immediately after disconnect */
-		if (!port->port_usb)
-			break;
 	}
 	return port->read_started;
 }
@@ -496,6 +505,15 @@ static void gs_read_complete(struct usb_ep *ep, struct usb_request *req)
 
 	/* Queue all received data until the tty layer is ready for it. */
 	spin_lock(&port->port_lock);
+	/*
+	 * gserial_disconnect() may have emptied the lists already. The request
+	 * belongs to an endpoint that the next connection need not use.
+	 */
+	if (!port->port_usb) {
+		spin_unlock(&port->port_lock);
+		gs_free_req(ep, req);
+		return;
+	}
 	list_add_tail(&req->list, &port->read_queue);
 	schedule_delayed_work(&port->push, 0);
 	spin_unlock(&port->port_lock);
@@ -506,6 +524,12 @@ static void gs_write_complete(struct usb_ep *ep, struct usb_request *req)
 	struct gs_port	*port = ep->driver_data;
 
 	spin_lock(&port->port_lock);
+	/* See gs_read_complete(). */
+	if (!port->port_usb) {
+		spin_unlock(&port->port_lock);
+		gs_free_req(ep, req);
+		return;
+	}
 	list_add(&req->list, &port->write_pool);
 	port->write_started--;
 
@@ -686,6 +710,7 @@ static int gs_open(struct tty_struct *tty, struct file *file)
 {
 	int		port_num = tty->index;
 	struct gs_port	*port = tty->driver_data;
+	struct kfifo	write_buf;
 	int		status = 0;
 
 	mutex_lock(&ports[port_num].lock);
@@ -703,11 +728,12 @@ static int gs_open(struct tty_struct *tty, struct file *file)
 
 		/*
 		 * portmaster's mutex still protects from simultaneous open(),
-		 * and close() can't happen, yet.
+		 * and close() can't happen, yet. A disconnect can, and frees
+		 * the buffer of a port that is not open, so only publish it
+		 * with the lock held.
 		 */
 
-		status = kfifo_alloc(&port->port_write_buf,
-				     WRITE_BUF_SIZE, GFP_KERNEL);
+		status = kfifo_alloc(&write_buf, WRITE_BUF_SIZE, GFP_KERNEL);
 		if (status) {
 			pr_debug("gs_open: ttyGS%d (%p,%p) no buffer\n",
 				 port_num, tty, file);
@@ -715,6 +741,7 @@ static int gs_open(struct tty_struct *tty, struct file *file)
 		}
 
 		spin_lock_irq(&port->port_lock);
+		port->port_write_buf = write_buf;
 	}
 
 	/* already open?  Great. */
@@ -838,7 +865,6 @@ static ssize_t gs_write(struct tty_struct *tty, const u8 *buf, size_t count)
 	struct gs_port	*port = tty->driver_data;
 	unsigned long	flags;
 	int ret = 0;
-	struct gserial  *gser;
 
 	pr_vdebug("gs_write: ttyGS%d (%p) writing %zu bytes\n",
 			port->port_num, tty, count);
@@ -847,16 +873,14 @@ static ssize_t gs_write(struct tty_struct *tty, const u8 *buf, size_t count)
 	if (count)
 		count = kfifo_in(&port->port_write_buf, buf, count);
 
-	/* Read under port_lock: it is NULL after a disconnect. */
-	gser = port->port_usb;
-	if (port->suspended && gser) {
-		spin_unlock_irqrestore(&port->port_lock, flags);
-		ret = gserial_wakeup_host(gser);
+	/* Keep port_lock: the gadget can go away after a disconnect. */
+	if (port->suspended && port->port_usb) {
+		ret = gserial_wakeup_host(port->port_usb);
 		if (ret) {
+			spin_unlock_irqrestore(&port->port_lock, flags);
 			pr_debug("ttyGS%d: Remote wakeup failed:%d\n", port->port_num, ret);
 			return count;
 		}
-		spin_lock_irqsave(&port->port_lock, flags);
 	}
 
 	/* treat count == 0 as flush_chars() */
@@ -888,21 +912,18 @@ static void gs_flush_chars(struct tty_struct *tty)
 	struct gs_port	*port = tty->driver_data;
 	unsigned long	flags;
 	int ret = 0;
-	struct gserial  *gser;
 
 	pr_vdebug("gs_flush_chars: (%d,%p)\n", port->port_num, tty);
 
 	spin_lock_irqsave(&port->port_lock, flags);
-	/* Read under port_lock: it is NULL after a disconnect. */
-	gser = port->port_usb;
-	if (port->suspended && gser) {
-		spin_unlock_irqrestore(&port->port_lock, flags);
-		ret = gserial_wakeup_host(gser);
+	/* Keep port_lock: the gadget can go away after a disconnect. */
+	if (port->suspended && port->port_usb) {
+		ret = gserial_wakeup_host(port->port_usb);
 		if (ret) {
+			spin_unlock_irqrestore(&port->port_lock, flags);
 			pr_debug("ttyGS%d: Remote wakeup failed:%d\n", port->port_num, ret);
 			return;
 		}
-		spin_lock_irqsave(&port->port_lock, flags);
 	}
 
 	if (port->port_usb)
