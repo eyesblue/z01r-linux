@@ -221,21 +221,23 @@ int ath10k_thermal_register(struct ath10k *ar)
 	if (!(ar->wmi.ops->gen_pdev_get_temperature))
 		return 0;
 
-	/* Avoid linking error on devm_hwmon_device_register_with_groups, I
+	/* Avoid linking error on hwmon_device_register_with_groups, I
 	 * guess linux/hwmon.h is missing proper stubs.
 	 */
 	if (!IS_REACHABLE(CONFIG_HWMON))
 		return 0;
 
-	hwmon_dev = devm_hwmon_device_register_with_groups(ar->dev,
-							   "ath10k_hwmon", ar,
-							   ath10k_hwmon_groups);
+	/* Not devm: ar is freed before the managed resources are released. */
+	hwmon_dev = hwmon_device_register_with_groups(ar->dev,
+						      "ath10k_hwmon", ar,
+						      ath10k_hwmon_groups);
 	if (IS_ERR(hwmon_dev)) {
 		ath10k_err(ar, "failed to register hwmon device: %ld\n",
 			   PTR_ERR(hwmon_dev));
 		ret = -EINVAL;
 		goto err_remove_link;
 	}
+	ar->thermal.hwmon_dev = hwmon_dev;
 	return 0;
 
 err_remove_link:
@@ -251,6 +253,11 @@ void ath10k_thermal_unregister(struct ath10k *ar)
 	/* Do not check the service map: a failed start leaves it empty. */
 	if (!ar->thermal.cdev)
 		return;
+
+	if (IS_REACHABLE(CONFIG_HWMON) && ar->thermal.hwmon_dev) {
+		hwmon_device_unregister(ar->thermal.hwmon_dev);
+		ar->thermal.hwmon_dev = NULL;
+	}
 
 	sysfs_remove_link(&ar->dev->kobj, "cooling_device");
 	thermal_cooling_device_unregister(ar->thermal.cdev);

@@ -16,6 +16,7 @@
 
 struct ath10k_thermal {
 	struct thermal_cooling_device *cdev;
+	struct device *hwmon_dev;
 	struct completion wmi_sync;
 
 	/* protected by conf_mutex */
