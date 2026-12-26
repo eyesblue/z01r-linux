@@ -7873,6 +7873,11 @@ static int tcpm_spr_avs_activate(struct tcpm_port *port, bool activate)
 	mutex_lock(&port->swap_lock);
 	mutex_lock(&port->lock);
 
+	if (!port->registered) {
+		ret = -ENODEV;
+		goto port_unlock;
+	}
+
 	if (port->spr_avs_data.port_snk_status == SPR_AVS_NOT_SUPPORTED ||
 	    port->spr_avs_data.port_partner_src_status == SPR_AVS_NOT_SUPPORTED) {
 		tcpm_log(port, "SPR_AVS not supported");
