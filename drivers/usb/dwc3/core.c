@@ -2510,9 +2510,9 @@ void dwc3_core_remove(struct dwc3 *dwc)
 {
 	pm_runtime_get_sync(dwc->dev);
 
-	/* The debugfs mode file can queue drd_work, remove it first. */
-	dwc3_debugfs_exit(dwc);
+	/* The gadget removes its endpoint directories, keep their parent. */
 	dwc3_core_exit_mode(dwc);
+	dwc3_debugfs_exit(dwc);
 
 	dwc3_core_exit(dwc);
 	dwc3_ulpi_exit(dwc);

@@ -602,7 +602,8 @@ void dwc3_drd_exit(struct dwc3 *dwc)
 		extcon_unregister_notifier(dwc->edev, EXTCON_USB_HOST,
 					   &dwc->edev_nb);
 
-	cancel_work_sync(&dwc->drd_work);
+	/* The debugfs mode file is still there and can queue the work again. */
+	disable_work_sync(&dwc->drd_work);
 
 	/* debug user might have changed role, clean based on current role */
 	switch (dwc->current_dr_role) {

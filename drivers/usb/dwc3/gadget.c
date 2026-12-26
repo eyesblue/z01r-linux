@@ -3588,12 +3588,14 @@ static void dwc3_gadget_free_endpoints(struct dwc3 *dwc)
 		 * shouldn't do these two operations otherwise we would end up
 		 * with all sorts of bugs when removing dwc3.ko.
 		 */
+		/* Waits for readers, which access the TRB pool. */
+		dwc3_debugfs_remove_endpoint_dir(dep);
+
 		if (epnum != 0 && epnum != 1) {
 			dwc3_free_trb_pool(dep);
 			list_del(&dep->endpoint.ep_list);
 		}
 
-		dwc3_debugfs_remove_endpoint_dir(dep);
 		cancel_delayed_work_sync(&dep->nostream_work);
 		kfree(dep);
 	}
