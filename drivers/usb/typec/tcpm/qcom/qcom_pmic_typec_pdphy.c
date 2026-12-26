@@ -102,6 +102,8 @@ struct pmic_typec_pdphy {
 	struct regulator		*vdd_pdphy;
 	spinlock_t			lock;		/* Register atomicity */
 	bool				rx_on;		/* protected by lock */
+	/* Resume took a message, its interrupt may still come in. */
+	bool				rx_fetched;		/* protected by lock */
 };
 
 static void qcom_pmic_typec_pdphy_reset_on(struct pmic_typec_pdphy *pmic_typec_pdphy)
@@ -324,11 +326,12 @@ static int qcom_pmic_typec_pdphy_pd_transmit(struct tcpc_dev *tcpc,
 	return ret;
 }
 
-static void qcom_pmic_typec_pdphy_pd_receive(struct pmic_typec_pdphy *pmic_typec_pdphy)
+static void qcom_pmic_typec_pdphy_pd_receive(struct pmic_typec_pdphy *pmic_typec_pdphy,
+					     bool resume)
 {
 	struct device *dev = pmic_typec_pdphy->dev;
 	struct pd_message msg;
-	unsigned int size, rx_status;
+	unsigned int size, rx_status, pending;
 	unsigned long flags;
 	int ret;
 
@@ -338,6 +341,24 @@ static void qcom_pmic_typec_pdphy_pd_receive(struct pmic_typec_pdphy *pmic_typec
 	if (!pmic_typec_pdphy->rx_on) {
 		ret = -EAGAIN;
 		goto done;
+	}
+
+	/*
+	 * Resume does not know whether there is a message. After it took one,
+	 * the interrupt for that one can still come in: the buffer belongs to
+	 * the hardware again then, which may be filling it with the next one.
+	 */
+	if (resume || pmic_typec_pdphy->rx_fetched) {
+		pmic_typec_pdphy->rx_fetched = false;
+		ret = regmap_read(pmic_typec_pdphy->regmap,
+				  pmic_typec_pdphy->base + USB_PDPHY_RX_ACKNOWLEDGE_REG,
+				  &pending);
+		if (ret)
+			goto done;
+		if (!pending) {
+			ret = -EAGAIN;
+			goto done;
+		}
 	}
 
 	ret = regmap_read(pmic_typec_pdphy->regmap,
@@ -372,6 +393,8 @@ static void qcom_pmic_typec_pdphy_pd_receive(struct pmic_typec_pdphy *pmic_typec
 	/* Return ownership of RX buffer to hardware */
 	ret = regmap_write(pmic_typec_pdphy->regmap,
 			   pmic_typec_pdphy->base + USB_PDPHY_RX_ACKNOWLEDGE_REG, 0);
+	if (!ret && resume)
+		pmic_typec_pdphy->rx_fetched = true;
 
 done:
 	spin_unlock_irqrestore(&pmic_typec_pdphy->lock, flags);
@@ -400,7 +423,7 @@ static irqreturn_t qcom_pmic_typec_pdphy_isr(int irq, void *dev_id)
 					  TCPC_TX_SUCCESS);
 		break;
 	case PMIC_PDPHY_MSG_RX_IRQ:
-		qcom_pmic_typec_pdphy_pd_receive(pmic_typec_pdphy);
+		qcom_pmic_typec_pdphy_pd_receive(pmic_typec_pdphy, false);
 		break;
 	case PMIC_PDPHY_MSG_TX_FAIL_IRQ:
 		tcpm_pd_transmit_complete(pmic_typec_pdphy->tcpm_port,
@@ -466,6 +489,7 @@ static int qcom_pmic_typec_pdphy_set_roles(struct tcpc_dev *tcpc, bool attached,
 static int qcom_pmic_typec_pdphy_enable(struct pmic_typec_pdphy *pmic_typec_pdphy)
 {
 	struct device *dev = pmic_typec_pdphy->dev;
+	unsigned long flags;
 	int ret;
 
 	/* PD 2.0, DR=TYPEC_DEVICE, PR=TYPEC_SINK */
@@ -489,15 +513,17 @@ static int qcom_pmic_typec_pdphy_enable(struct pmic_typec_pdphy *pmic_typec_pdph
 	qcom_pmic_typec_pdphy_reset_off(pmic_typec_pdphy);
 
 	/*
-	 * Initialize RX buffer ownership to PDPHY HW.
+	 * Bring RX buffer ownership in line with what TCPM asked for so far.
 	 *
-	 * Without this the PHY can still treat the RX buffer as owned by
-	 * software from a previous session and capture no messages, which
-	 * shows as VDM (DP Alt Mode) timeouts.
+	 * Do not turn reception on here: TCPM runs already and does so once a
+	 * partner is attached. The PHY answers a message by itself, but TCPM
+	 * drops it before that point, and the source ends up in a hard reset.
 	 */
-	pmic_typec_pdphy->rx_on = true;
+	spin_lock_irqsave(&pmic_typec_pdphy->lock, flags);
 	ret = regmap_write(pmic_typec_pdphy->regmap,
-			   pmic_typec_pdphy->base + USB_PDPHY_RX_ACKNOWLEDGE_REG, 0);
+			   pmic_typec_pdphy->base + USB_PDPHY_RX_ACKNOWLEDGE_REG,
+			   !pmic_typec_pdphy->rx_on);
+	spin_unlock_irqrestore(&pmic_typec_pdphy->lock, flags);
 	if (ret)
 		goto done;
 done:
@@ -559,6 +585,12 @@ err_disable_vdd_pdhy:
 	regulator_disable(pmic_typec_pdphy->vdd_pdphy);
 
 	return ret;
+}
+
+/* Fetch a message that came in while the interrupt was masked for suspend. */
+static void qcom_pmic_typec_pdphy_resume(struct pmic_typec *tcpm)
+{
+	qcom_pmic_typec_pdphy_pd_receive(tcpm->pmic_typec_pdphy, true);
 }
 
 static void qcom_pmic_typec_pdphy_stop(struct pmic_typec *tcpm)
@@ -637,6 +669,7 @@ int qcom_pmic_typec_pdphy_probe(struct platform_device *pdev,
 
 	tcpm->pdphy_start = qcom_pmic_typec_pdphy_start;
 	tcpm->pdphy_stop = qcom_pmic_typec_pdphy_stop;
+	tcpm->pdphy_resume = qcom_pmic_typec_pdphy_resume;
 
 	return 0;
 }

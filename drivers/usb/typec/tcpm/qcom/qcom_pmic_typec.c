@@ -35,6 +35,20 @@ static int qcom_pmic_typec_init(struct tcpc_dev *tcpc)
 	return 0;
 }
 
+/*
+ * The Type-C and PD interrupts are masked during a system suspend and what they
+ * latch meanwhile is dropped when they are unmasked. Look at the current state.
+ */
+static void qcom_pmic_typec_resume_work(struct work_struct *work)
+{
+	struct pmic_typec *tcpm = container_of(work, struct pmic_typec, resume_work);
+
+	if (tcpm->port_resume)
+		tcpm->port_resume(tcpm);
+	if (tcpm->pdphy_resume)
+		tcpm->pdphy_resume(tcpm);
+}
+
 static int qcom_pmic_typec_probe(struct platform_device *pdev)
 {
 	struct pmic_typec *tcpm;
@@ -56,6 +70,7 @@ static int qcom_pmic_typec_probe(struct platform_device *pdev)
 
 	tcpm->dev = dev;
 	tcpm->tcpc.init = qcom_pmic_typec_init;
+	INIT_WORK(&tcpm->resume_work, qcom_pmic_typec_resume_work);
 
 	regmap = dev_get_regmap(dev->parent, NULL);
 	if (!regmap) {
@@ -134,11 +149,27 @@ static void qcom_pmic_typec_remove(struct platform_device *pdev)
 {
 	struct pmic_typec *tcpm = platform_get_drvdata(pdev);
 
+	cancel_work_sync(&tcpm->resume_work);
 	tcpm->pdphy_stop(tcpm);
 	tcpm->port_stop(tcpm);
 	tcpm_unregister_port(tcpm->tcpm_port);
 	fwnode_handle_put(tcpm->tcpc.fwnode);
 }
+
+static int qcom_pmic_typec_resume(struct device *dev)
+{
+	struct pmic_typec *tcpm = dev_get_drvdata(dev);
+
+	/*
+	 * Not before every device is up again: the VBUS regulator refuses to
+	 * supply a partner until its complete() callback has run.
+	 */
+	queue_work(system_freezable_wq, &tcpm->resume_work);
+
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(qcom_pmic_typec_pm_ops, NULL, qcom_pmic_typec_resume);
 
 /*
  * GEN1 (PMI8998, PM660) has its own Type-C register block, hence its own
@@ -175,6 +206,7 @@ static struct platform_driver qcom_pmic_typec_driver = {
 	.driver = {
 		.name = "qcom,pmic-typec",
 		.of_match_table = qcom_pmic_typec_table,
+		.pm = pm_sleep_ptr(&qcom_pmic_typec_pm_ops),
 	},
 	.probe = qcom_pmic_typec_probe,
 	.remove = qcom_pmic_typec_remove,

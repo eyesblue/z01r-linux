@@ -621,9 +621,8 @@ out:
 	return ret;
 }
 
-static irqreturn_t gen1_typec_irq(int irq, void *data)
+static void gen1_typec_check_state(struct gen1_typec_port *port, bool force)
 {
-	struct gen1_typec_port *port = data;
 	unsigned int status4;
 	bool vbus;
 	bool vbus_changed = false;
@@ -654,7 +653,7 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 
 		vbus = !!(status4 & TYPEC_VBUS_STATUS);
 
-		if (!port->vbus_valid || vbus != port->vbus_present) {
+		if (force || !port->vbus_valid || vbus != port->vbus_present) {
 			port->vbus_present = vbus;
 			port->vbus_valid = true;
 			vbus_changed = true;
@@ -664,8 +663,8 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 	mutex_unlock(&port->lock);
 
 	/*
-	 * No lock needed: port_stop() disables this IRQ before it clears
-	 * tcpm_port.
+	 * No lock needed: before port_stop() clears tcpm_port, the IRQ is
+	 * disabled and the resume work cancelled.
 	 */
 	if (port->tcpm_port) {
 		if (vbus_changed)
@@ -673,8 +672,18 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 
 		tcpm_cc_change(port->tcpm_port);
 	}
+}
+
+static irqreturn_t gen1_typec_irq(int irq, void *data)
+{
+	gen1_typec_check_state(data, false);
 
 	return IRQ_HANDLED;
+}
+
+static void gen1_typec_port_resume(struct pmic_typec *tcpm)
+{
+	gen1_typec_check_state(tcpm->pmic_typec_port, true);
 }
 
 static int gen1_typec_vbus_fault(struct notifier_block *nb,
@@ -839,6 +848,7 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 
 	tcpm->port_start = gen1_typec_port_start;
 	tcpm->port_stop = gen1_typec_port_stop;
+	tcpm->port_resume = gen1_typec_port_resume;
 
 	return 0;
 }
