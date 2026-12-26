@@ -144,6 +144,7 @@ struct gsi {
 	u32 evt_ring_count;
 	u32 event_bitmap;		/* allocated event rings */
 	u32 modem_channel_bitmap;	/* modem channels to allocate */
+	spinlock_t irq_lock;		/* protects the two bitmaps below */
 	u32 type_enabled_bitmap;	/* GSI IRQ types enabled */
 	u32 ieob_enabled_bitmap;	/* IEOB IRQ enabled (event rings) */
 	int result;			/* Negative errno (generic commands) */

@@ -191,10 +191,15 @@ static u32 ch_c_cntxt_0_type_encode(enum ipa_version version,
 	return val | reg_encode(reg, CHTYPE_PROTOCOL_MSB, type);
 }
 
-/* Update the GSI IRQ type register with the cached value */
+/* Update the GSI IRQ type register with the cached value.  Commands, NAPI
+ * polling and the interrupt handler do this on different CPUs, so irq_lock
+ * must be held.  Without it one could undo what another has just enabled.
+ */
 static void gsi_irq_type_update(struct gsi *gsi, u32 val)
 {
 	const struct reg *reg = gsi_reg(gsi, CNTXT_TYPE_IRQ_MSK);
+
+	lockdep_assert_held(&gsi->irq_lock);
 
 	gsi->type_enabled_bitmap = val;
 	iowrite32(val, gsi->virt + reg_offset(reg));
@@ -202,12 +207,23 @@ static void gsi_irq_type_update(struct gsi *gsi, u32 val)
 
 static void gsi_irq_type_enable(struct gsi *gsi, enum gsi_irq_type_id type_id)
 {
+	guard(spinlock_irqsave)(&gsi->irq_lock);
+
 	gsi_irq_type_update(gsi, gsi->type_enabled_bitmap | type_id);
 }
 
 static void gsi_irq_type_disable(struct gsi *gsi, enum gsi_irq_type_id type_id)
 {
+	guard(spinlock_irqsave)(&gsi->irq_lock);
+
 	gsi_irq_type_update(gsi, gsi->type_enabled_bitmap & ~type_id);
+}
+
+static void gsi_irq_type_disable_all(struct gsi *gsi)
+{
+	guard(spinlock_irqsave)(&gsi->irq_lock);
+
+	gsi_irq_type_update(gsi, 0);
 }
 
 /* Event ring commands are performed one at a time.  Their completion
@@ -279,10 +295,13 @@ static void gsi_irq_ch_ctrl_disable(struct gsi *gsi)
 
 static void gsi_irq_ieob_enable_one(struct gsi *gsi, u32 evt_ring_id)
 {
-	bool enable_ieob = !gsi->ieob_enabled_bitmap;
 	const struct reg *reg;
+	bool enable_ieob;
 	u32 val;
 
+	guard(spinlock_irqsave)(&gsi->irq_lock);
+
+	enable_ieob = !gsi->ieob_enabled_bitmap;
 	gsi->ieob_enabled_bitmap |= BIT(evt_ring_id);
 
 	reg = gsi_reg(gsi, CNTXT_SRC_IEOB_IRQ_MSK);
@@ -291,7 +310,7 @@ static void gsi_irq_ieob_enable_one(struct gsi *gsi, u32 evt_ring_id)
 
 	/* Enable the interrupt type if this is the first channel enabled */
 	if (enable_ieob)
-		gsi_irq_type_enable(gsi, GSI_IEOB);
+		gsi_irq_type_update(gsi, gsi->type_enabled_bitmap | GSI_IEOB);
 }
 
 static void gsi_irq_ieob_disable(struct gsi *gsi, u32 event_mask)
@@ -299,11 +318,13 @@ static void gsi_irq_ieob_disable(struct gsi *gsi, u32 event_mask)
 	const struct reg *reg;
 	u32 val;
 
+	guard(spinlock_irqsave)(&gsi->irq_lock);
+
 	gsi->ieob_enabled_bitmap &= ~event_mask;
 
 	/* Disable the interrupt type if this was the last enabled channel */
 	if (!gsi->ieob_enabled_bitmap)
-		gsi_irq_type_disable(gsi, GSI_IEOB);
+		gsi_irq_type_update(gsi, gsi->type_enabled_bitmap & ~GSI_IEOB);
 
 	reg = gsi_reg(gsi, CNTXT_SRC_IEOB_IRQ_MSK);
 	val = gsi->ieob_enabled_bitmap;
@@ -327,7 +348,7 @@ static void gsi_irq_enable(struct gsi *gsi)
 	reg = gsi_reg(gsi, CNTXT_GLOB_IRQ_EN);
 	iowrite32(ERROR_INT, gsi->virt + reg_offset(reg));
 
-	gsi_irq_type_update(gsi, gsi->type_enabled_bitmap | GSI_GLOB_EE);
+	gsi_irq_type_enable(gsi, GSI_GLOB_EE);
 
 	/* General GSI interrupts are reported to all EEs; if they occur
 	 * they are unrecoverable (without reset).  A breakpoint interrupt
@@ -340,7 +361,7 @@ static void gsi_irq_enable(struct gsi *gsi)
 	val |= MCS_STACK_OVRFLOW;
 	iowrite32(val, gsi->virt + reg_offset(reg));
 
-	gsi_irq_type_update(gsi, gsi->type_enabled_bitmap | GSI_GENERAL);
+	gsi_irq_type_enable(gsi, GSI_GENERAL);
 }
 
 /* Disable all GSI interrupt types */
@@ -348,7 +369,7 @@ static void gsi_irq_disable(struct gsi *gsi)
 {
 	const struct reg *reg;
 
-	gsi_irq_type_update(gsi, 0);
+	gsi_irq_type_disable_all(gsi);
 
 	/* Clear the type-specific interrupt masks set by gsi_irq_enable() */
 	reg = gsi_reg(gsi, CNTXT_GSI_IRQ_EN);
@@ -1970,7 +1991,7 @@ static int gsi_irq_setup(struct gsi *gsi)
 	iowrite32(reg_bit(reg, INTYPE), gsi->virt + reg_offset(reg));
 
 	/* Disable all interrupt types */
-	gsi_irq_type_update(gsi, 0);
+	gsi_irq_type_disable_all(gsi);
 
 	/* Clear all type-specific interrupt masks */
 	reg = gsi_reg(gsi, CNTXT_SRC_CH_IRQ_MSK);
@@ -2386,6 +2407,7 @@ int gsi_init(struct gsi *gsi, struct platform_device *pdev,
 		goto err_reg_exit;
 
 	mutex_init(&gsi->mutex);
+	spin_lock_init(&gsi->irq_lock);
 
 	return 0;
 
