@@ -500,6 +500,7 @@ static void recover_worker(struct kthread_work *work)
 	unsigned int noreclaim_flag;
 	struct task_struct *task;
 	bool dump = false;
+	bool powered;
 	int i;
 
 	mutex_lock(&gpu->lock);
@@ -558,9 +559,18 @@ static void recover_worker(struct kthread_work *work)
 		msm_rd_dump_submit(priv->hangrd, submit, NULL);
 	}
 
+	/*
+	 * The hang can be that the GPU does not power up. There are no
+	 * registers to read or to reset then.
+	 */
+	powered = pm_runtime_get_sync(&gpu->pdev->dev) >= 0;
+
 	/* Record the crash state */
-	pm_runtime_get_sync(&gpu->pdev->dev);
-	dump = msm_gpu_crashstate_capture(gpu, submit, NULL, comm, cmd);
+	if (powered)
+		dump = msm_gpu_crashstate_capture(gpu, submit, NULL, comm, cmd);
+	else
+		DRM_DEV_ERROR(dev->dev, "%s: no power, dropping all pending work\n",
+			      gpu->name);
 
 	memalloc_noreclaim_restore(noreclaim_flag);
 
@@ -579,9 +589,12 @@ static void recover_worker(struct kthread_work *work)
 
 		/*
 		 * For the current (faulting?) ring/submit advance the fence by
-		 * one more to clear the faulting submit
+		 * one more to clear the faulting submit. Without power nothing
+		 * can run the other ones either.
 		 */
-		if (ring == cur_ring)
+		if (!powered)
+			ring->memptrs->fence = fence = ring->fctx->last_fence;
+		else if (ring == cur_ring)
 			ring->memptrs->fence = ++fence;
 
 		msm_update_fence(ring->fctx, fence);
@@ -592,7 +605,8 @@ static void recover_worker(struct kthread_work *work)
 	/* It reads GPU registers, and recovery turns the GPU off. */
 	timer_delete_sync(&gpu->hangcheck_timer);
 
-	gpu->funcs->recover(gpu);
+	if (powered)
+		gpu->funcs->recover(gpu);
 
 	/* Whatever was reported until now is about the GPU before the reset. */
 	WRITE_ONCE(gpu->recover_pending, false);
