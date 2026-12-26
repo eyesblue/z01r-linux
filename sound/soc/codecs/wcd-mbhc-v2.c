@@ -196,9 +196,11 @@ int wcd_mbhc_event_notify(struct wcd_mbhc *mbhc, unsigned long event)
 		/*
 		 * Before MICBIAS_2 is turned off, if FSM is enabled,
 		 * make sure current source is enabled so as to detect
-		 * button press/release events
+		 * button press/release events. This also has to happen if only
+		 * the recording used MICBIAS_2: nothing else turns the current
+		 * source on again and the buttons would stay dead.
 		 */
-		if (mbhc->mbhc_cb->mbhc_micbias_control && mbhc->micbias_enabled) {
+		if (mbhc->mbhc_cb->mbhc_micbias_control) {
 			if (wcd_mbhc_read_field(mbhc, WCD_MBHC_FSM_EN))
 				wcd_mbhc_write_field(mbhc, WCD_MBHC_BTN_ISRC_CTL, 3);
 		}
