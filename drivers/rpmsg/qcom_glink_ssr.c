@@ -6,6 +6,7 @@
 
 #include <linux/completion.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/notifier.h>
 #include <linux/rpmsg.h>
 #include <linux/rpmsg/qcom_glink.h>
@@ -51,6 +52,8 @@ struct glink_ssr {
 
 	struct notifier_block nb;
 
+	/* One cleanup at a time: several remoteprocs can stop at once */
+	struct mutex lock;
 	u32 seq_num;
 	struct completion completion;
 };
@@ -104,6 +107,8 @@ static int qcom_glink_ssr_notifier_call(struct notifier_block *nb,
 	char *ssr_name = data;
 	int ret;
 
+	guard(mutex)(&ssr->lock);
+
 	ssr->seq_num++;
 	reinit_completion(&ssr->completion);
 
@@ -114,8 +119,11 @@ static int qcom_glink_ssr_notifier_call(struct notifier_block *nb,
 	strscpy(msg.name, ssr_name, sizeof(msg.name));
 
 	ret = rpmsg_send(ssr->ept, &msg, sizeof(msg));
-	if (ret < 0)
+	if (ret < 0) {
+		/* This remoteproc is stopping, too. There will be no answer. */
 		dev_err(ssr->dev, "failed to send cleanup message\n");
+		return NOTIFY_DONE;
+	}
 
 	ret = wait_for_completion_timeout(&ssr->completion, HZ);
 	if (!ret)
@@ -132,6 +140,7 @@ static int qcom_glink_ssr_probe(struct rpmsg_device *rpdev)
 	if (!ssr)
 		return -ENOMEM;
 
+	mutex_init(&ssr->lock);
 	init_completion(&ssr->completion);
 
 	ssr->dev = &rpdev->dev;
