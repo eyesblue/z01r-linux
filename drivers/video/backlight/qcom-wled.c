@@ -1815,12 +1815,11 @@ static int wled_probe(struct platform_device *pdev)
 
 	wled->brightness = rc;
 
-	/* The short circuit handler disables and enables the OVP interrupt. */
-	rc = wled_configure_ovp_irq(wled, pdev);
+	rc = wled_configure_short_irq(wled, pdev);
 	if (rc < 0)
 		return rc;
 
-	rc = wled_configure_short_irq(wled, pdev);
+	rc = wled_configure_ovp_irq(wled, pdev);
 	if (rc < 0)
 		return rc;
 
