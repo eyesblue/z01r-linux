@@ -591,8 +591,15 @@ static irqreturn_t wled_short_irq_handler(int irq, void *_wled)
 	int rc;
 	s64 elapsed_time;
 
-	wled->short_count++;
 	mutex_lock(&wled->lock);
+	/*
+	 * The backlight may have been turned off while this handler waited for
+	 * the lock. Cycling the module would then light it up again.
+	 */
+	if (!wled->brightness)
+		goto unlock_mutex;
+
+	wled->short_count++;
 	rc = wled_module_enable(wled, false);
 	if (rc < 0) {
 		dev_err(wled->dev, "wled disable failed rc:%d\n", rc);
