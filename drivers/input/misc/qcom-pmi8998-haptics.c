@@ -1019,7 +1019,8 @@ static void spmi_haptics_shutdown(struct platform_device *pdev)
 {
 	struct spmi_haptics *haptics = dev_get_drvdata(&pdev->dev);
 
-	cancel_work_sync(&haptics->work);
+	/* The input device is still there and could start an effect again. */
+	disable_work_sync(&haptics->work);
 
 	spmi_haptics_disable(haptics);
 }
