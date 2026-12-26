@@ -503,6 +503,10 @@ void ipa_modem_deconfig(struct ipa *ipa)
 	struct device *dev = ipa->dev;
 	int ret;
 
+	/* ipa_remove() has done it already */
+	if (!ipa->notifier)
+		return;
+
 	ret = qcom_unregister_ssr_notifier(ipa->notifier, &ipa->nb);
 	if (ret)
 		dev_err(dev, "error %d unregistering notifier", ret);

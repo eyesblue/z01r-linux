@@ -959,6 +959,11 @@ static void ipa_remove(struct platform_device *pdev)
 	 */
 	ipa_smp2p_irq_disable_setup(ipa);
 
+	/* A crash of the modem must not be handled while the channels are torn
+	 * down.  This waits for one that is.
+	 */
+	ipa_modem_deconfig(ipa);
+
 	ret = pm_runtime_get_sync(dev);
 	if (WARN_ON(ret < 0))
 		goto out_power_put;
