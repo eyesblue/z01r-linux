@@ -1854,6 +1854,17 @@ static int dpu_crtc_late_register(struct drm_crtc *crtc)
 	return _dpu_crtc_init_debugfs(crtc);
 }
 
+/*
+ * Vblank is switched by queued work. It must run before the encoder is detached
+ * from the CRTC, or the disable is skipped and the reference leaks.
+ */
+static void dpu_crtc_sync_vblank(struct drm_crtc *crtc)
+{
+	struct msm_drm_private *priv = crtc->dev->dev_private;
+
+	flush_workqueue(priv->kms->wq);
+}
+
 static const struct drm_crtc_funcs dpu_crtc_funcs = {
 	.set_config = drm_atomic_helper_set_config,
 	.page_flip = drm_atomic_helper_page_flip,
@@ -1866,6 +1877,7 @@ static const struct drm_crtc_funcs dpu_crtc_funcs = {
 	.set_crc_source = dpu_crtc_set_crc_source,
 	.enable_vblank  = msm_crtc_enable_vblank,
 	.disable_vblank = msm_crtc_disable_vblank,
+	.sync_vblank = dpu_crtc_sync_vblank,
 	.get_vblank_timestamp = drm_crtc_vblank_helper_get_vblank_timestamp,
 	.get_vblank_counter = dpu_crtc_get_vblank_counter,
 };
