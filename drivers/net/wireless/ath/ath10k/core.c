@@ -2605,6 +2605,7 @@ EXPORT_SYMBOL(ath10k_core_napi_sync_disable);
 static void ath10k_core_restart(struct work_struct *work)
 {
 	struct ath10k *ar = container_of(work, struct ath10k, restart_work);
+	struct ath10k_vif *arvif;
 	int ret;
 
 	reinit_completion(&ar->driver_recovery);
@@ -2618,6 +2619,15 @@ static void ath10k_core_restart(struct work_struct *work)
 
 	ieee80211_stop_queues(ar->hw);
 	ath10k_drain_tx(ar);
+
+	/* A tx completion that was running while the queues were stopped can
+	 * have woken them again. It is finished now and new ones are ignored,
+	 * so stop the queues for good: a frame sent while the pending ones are
+	 * released would be freed twice.
+	 */
+	ieee80211_stop_queues(ar->hw);
+	ath10k_drain_tx(ar);
+
 	complete(&ar->scan.started);
 	complete(&ar->scan.completed);
 	complete(&ar->scan.on_channel);
@@ -2658,9 +2668,20 @@ static void ath10k_core_restart(struct work_struct *work)
 		 * the reconfiguration needs.
 		 */
 		set_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags);
+		/* It also cleared this one. The recovery is only starting: a
+		 * further request must wait for it instead of wedging the device.
+		 */
+		atomic_set(&ar->pending_recovery, 1);
 		ar->state = ATH10K_STATE_RESTARTING;
 		ath10k_halt(ar);
 		ath10k_scan_finish(ar);
+
+		/* mac80211 adds the interfaces again without removing them first,
+		 * which initializes this work anew. Its timer must not run then.
+		 */
+		list_for_each_entry(arvif, &ar->arvifs, list)
+			cancel_delayed_work_sync(&arvif->connection_loss_work);
+
 		ieee80211_restart_hw(ar->hw);
 		break;
 	case ATH10K_STATE_OFF:

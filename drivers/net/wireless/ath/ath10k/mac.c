@@ -8191,6 +8191,7 @@ static void ath10k_reconfig_complete(struct ieee80211_hw *hw,
 {
 	struct ath10k *ar = hw->priv;
 	struct ath10k_vif *arvif;
+	bool rx_confused;
 
 	if (reconfig_type != IEEE80211_RECONFIG_TYPE_RESTART)
 		return;
@@ -8209,6 +8210,16 @@ static void ath10k_reconfig_complete(struct ieee80211_hw *hw,
 		complete(&ar->driver_recovery);
 		atomic_set(&ar->fail_cont_count, 0);
 		atomic_set(&ar->pending_recovery, 0);
+
+		/* A request made before this point is dropped. If the rx ring got
+		 * out of sync, it is made only once and no data is received
+		 * until the next restart, so repeat it.
+		 */
+		spin_lock_bh(&ar->htt.rx_ring.lock);
+		rx_confused = ar->htt.rx_confused;
+		spin_unlock_bh(&ar->htt.rx_ring.lock);
+		if (rx_confused)
+			ath10k_core_start_recovery(ar);
 
 		if (ar->hw_params.hw_restart_disconnect) {
 			list_for_each_entry(arvif, &ar->arvifs, list) {
