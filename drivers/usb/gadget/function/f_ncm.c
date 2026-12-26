@@ -935,10 +935,18 @@ static int ncm_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 				gadget_is_zlp_supported(cdev->gadget);
 			ncm->port.cdc_filter = DEFAULT_FILTER;
 			DBG(cdev, "activate ncm\n");
+			/*
+			 * Packets can come as soon as this connects the port.
+			 * Without netdev the timer that sends an incomplete NTB
+			 * stops for good.
+			 */
+			ncm->netdev = container_of(f->fi, struct f_ncm_opts,
+						   func_inst)->net;
 			net = gether_connect(&ncm->port);
-			if (IS_ERR(net))
+			if (IS_ERR(net)) {
+				ncm->netdev = NULL;
 				return PTR_ERR(net);
-			ncm->netdev = net;
+			}
 		}
 	} else
 		goto fail;
