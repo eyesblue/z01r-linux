@@ -78,6 +78,7 @@ enum qca_flags {
 	QCA_HW_ERROR_EVENT,
 	QCA_SSR_TRIGGERED,
 	QCA_BT_OFF,
+	QCA_DUMP_STOPPED,
 	QCA_ROM_FW,
 	QCA_DEBUGFS_CREATED,
 };
@@ -250,6 +251,13 @@ static void qca_ibs_enable(struct qca_data *qca)
 static void qca_set_bt_off(struct qca_data *qca)
 {
 	set_bit(QCA_BT_OFF, &qca->flags);
+	wake_up(&qca->suspend_wait_q);
+}
+
+/* The controller stays off, so qca_suspend() has no error to wait for. */
+static void qca_ssr_end(struct qca_data *qca)
+{
+	clear_bit(QCA_SSR_TRIGGERED, &qca->flags);
 	wake_up(&qca->suspend_wait_q);
 }
 
@@ -1227,10 +1235,18 @@ static int qca_controller_memdump_event(struct hci_dev *hdev,
 {
 	struct hci_uart *hu = hci_get_drvdata(hdev);
 	struct qca_data *qca = hu->priv;
+	unsigned long flags;
 
-	set_bit(QCA_SSR_TRIGGERED, &qca->flags);
-	skb_queue_tail(&qca->rx_memdump_q, skb);
-	queue_work(qca->workqueue, &qca->ctrl_memdump_evt);
+	/* qca_power_off() ends a dump. Do not start another one behind it. */
+	spin_lock_irqsave(&qca->hci_ibs_lock, flags);
+	if (test_bit(QCA_DUMP_STOPPED, &qca->flags)) {
+		kfree_skb(skb);
+	} else {
+		set_bit(QCA_SSR_TRIGGERED, &qca->flags);
+		skb_queue_tail(&qca->rx_memdump_q, skb);
+		queue_work(qca->workqueue, &qca->ctrl_memdump_evt);
+	}
+	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
 
 	return 0;
 }
@@ -1727,6 +1743,10 @@ static void qca_hw_error(struct hci_dev *hdev, u8 code)
 	}
 
 	clear_bit(QCA_HW_ERROR_EVENT, &qca->flags);
+
+	/* Turned off meanwhile: nothing turns it on again. */
+	if (test_bit(QCA_BT_OFF, &qca->flags))
+		qca_ssr_end(qca);
 }
 
 static void qca_reset(struct hci_dev *hdev)
@@ -1911,6 +1931,8 @@ static int qca_power_on(struct hci_dev *hdev)
 	struct qca_serdev *qcadev;
 	struct qca_data *qca = hu->priv;
 	int ret = 0;
+
+	clear_bit(QCA_DUMP_STOPPED, &qca->flags);
 
 	/* Non-serdev device usually is powered by external power
 	 * and don't need additional action in driver for power on
@@ -2137,12 +2159,15 @@ out:
 				ret = qca_port_open(hu);
 				if (ret) {
 					bt_dev_err(hdev, "failed to open port");
+					qca_ssr_end(qca);
 					return ret;
 				}
 			}
 			retries++;
 			goto retry;
 		}
+		/* It stays off, also if this was the error handling. */
+		qca_ssr_end(qca);
 		return ret;
 	}
 
@@ -2306,7 +2331,16 @@ static void qca_power_off(struct hci_uart *hu)
 	 */
 	spin_lock_irqsave(&qca->hci_ibs_lock, flags);
 	set_bit(QCA_IBS_DISABLED, &qca->flags);
+	/* qca_controller_memdump_event() drops what still comes in. */
+	set_bit(QCA_DUMP_STOPPED, &qca->flags);
 	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
+
+	/*
+	 * The error handling turns the controller on again. Anyone else leaves
+	 * it off, and then there is no error left for qca_suspend() to wait for.
+	 */
+	if (current_work() != &hu->hdev->error_reset)
+		qca_ssr_end(qca);
 
 	/* The controller loses the IBS state with its power and comes back
 	 * with both sides asleep, as qca_open() assumes. Stop the IBS work and
@@ -2854,6 +2888,14 @@ static int __maybe_unused qca_suspend(struct device *dev)
 			return 0;
 
 		if (test_bit(QCA_IBS_DISABLED, &qca->flags)) {
+			/*
+			 * Still off: what was to turn it on again after an error
+			 * has not done so, rfkill can prevent it for one.
+			 */
+			if (test_bit(QCA_BT_OFF, &qca->flags)) {
+				qca_ssr_end(qca);
+				return 0;
+			}
 			bt_dev_err(hu->hdev, "SSR or FW download time out");
 			ret = -ETIMEDOUT;
 			goto error;
