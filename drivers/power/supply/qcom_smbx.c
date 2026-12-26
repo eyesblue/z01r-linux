@@ -383,6 +383,8 @@ enum smb_generation {
 
 #define SDP_CURRENT_UA					500000
 #define SMB_APSD_RERUNS_MAX				2
+/* How often to look, once per second, for a result that comes after that */
+#define SMB_APSD_LATE_CHECKS_MAX			10
 #define CDP_CURRENT_UA					1500000
 #define DCP_CURRENT_UA					1500000
 #define CURRENT_MAX_UA					DCP_CURRENT_UA
@@ -479,6 +481,9 @@ struct smb_chip {
 	struct notifier_block psy_nb;
 	unsigned int icl_set_ua;
 	unsigned int apsd_reruns;
+	unsigned int apsd_late_checks;
+	/* The plug interrupt fired, the three fields above are outdated */
+	bool replugged;
 	int cable_irq;
 	bool wakeup_enabled;
 
@@ -871,22 +876,26 @@ static void smb_status_change_work(struct work_struct *work)
 	unsigned int charger_type, current_ua;
 	int usb_online = 0;
 	int count, rc;
+	bool late_check = false;
 	struct smb_chip *chip;
 
 	chip = container_of(work, struct smb_chip, status_change_work.work);
 	if (READ_ONCE(chip->pm_sleeping))
 		return;
 
-	smb_get_prop_usb_online(chip, &usb_online);
 	/*
 	 * Reset the per-attach state, so the next attach gets its own
-	 * detection reruns and logs its input limit again.
+	 * detection reruns and logs its input limit again. A replug can be
+	 * over before this runs, so VBUS alone does not tell.
 	 */
-	if (!usb_online) {
+	smb_get_prop_usb_online(chip, &usb_online);
+	if (xchg(&chip->replugged, false) || !usb_online) {
 		chip->apsd_reruns = 0;
+		chip->apsd_late_checks = 0;
 		chip->icl_set_ua = 0;
-		return;
 	}
+	if (!usb_online)
+		return;
 
 	for (count = 0; count < 3; count++) {
 		dev_dbg(chip->dev, "get charger type retry %d\n", count);
@@ -924,6 +933,17 @@ static void smb_status_change_work(struct work_struct *work)
 				 typec.pd ? " under PD" : "");
 		chip->apsd_reruns = SMB_APSD_RERUNS_MAX + 1;
 		charger_type = POWER_SUPPLY_USB_TYPE_SDP;
+
+		/*
+		 * The detection goes on and there is no interrupt for its end.
+		 * Look again without restarting it, or a CDP or DCP that is
+		 * found late stays at the SDP limit until the next attach.
+		 */
+		if (!typec.pd && chip->apsd_late_checks < SMB_APSD_LATE_CHECKS_MAX) {
+			late_check = chip->apsd_late_checks++ > 0;
+			schedule_delayed_work(&chip->status_change_work,
+					      msecs_to_jiffies(1000));
+		}
 	}
 
 	switch (charger_type) {
@@ -960,6 +980,9 @@ static void smb_status_change_work(struct work_struct *work)
 			 current_ua / 1000, apsd_ua / 1000,
 			 typec.current_ua / 1000, typec.pd ? " PD" : "",
 			 typec.voltage_uv / 1000);
+	/* Still unfinished and nothing new: do not send an event every time. */
+	if (late_check && chip->icl_set_ua == current_ua)
+		return;
 	if (!smb_set_current_limit(chip, current_ua))
 		chip->icl_set_ua = current_ua;
 	power_supply_changed(chip->chg_psy);
@@ -1553,8 +1576,10 @@ static irqreturn_t smb_handle_usb_plugin(int irq, void *data)
 
 	power_supply_changed(chip->chg_psy);
 
-	schedule_delayed_work(&chip->status_change_work,
-			      msecs_to_jiffies(1500));
+	/* Let a new attach settle, also when a late check is pending. */
+	WRITE_ONCE(chip->replugged, true);
+	mod_delayed_work(system_percpu_wq, &chip->status_change_work,
+			 msecs_to_jiffies(1500));
 
 	return IRQ_HANDLED;
 }
