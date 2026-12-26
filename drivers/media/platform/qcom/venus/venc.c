@@ -574,6 +574,8 @@ venc_encoder_cmd(struct file *file, void *fh, struct v4l2_encoder_cmd *cmd)
 		fdata.flags |= HFI_BUFFERFLAG_EOS;
 		fdata.device_addr = inst->eos_da;
 		fdata.alloc_len = inst->eos_size;
+		/* No buffer has this index, or its reply would complete that one. */
+		fdata.clnt_data = VB2_MAX_FRAME;
 
 		/* The last buffer can return before process_buf() does. */
 		state = inst->enc_state;
@@ -629,7 +631,7 @@ static const struct v4l2_ioctl_ops venc_ioctl_ops = {
 	.vidioc_encoder_cmd = venc_encoder_cmd,
 };
 
-static int venc_pm_get(struct venus_inst *inst)
+int venc_pm_get(struct venus_inst *inst)
 {
 	struct venus_core *core = inst->core;
 	struct device *dev = core->dev_enc;
@@ -642,7 +644,7 @@ static int venc_pm_get(struct venus_inst *inst)
 	return ret < 0 ? ret : 0;
 }
 
-static int venc_pm_put(struct venus_inst *inst, bool autosuspend)
+int venc_pm_put(struct venus_inst *inst, bool autosuspend)
 {
 	struct venus_core *core = inst->core;
 	struct device *dev = core->dev_enc;
@@ -1655,10 +1657,6 @@ static int venc_probe(struct platform_device *pdev)
 	vdev->v4l2_dev = &core->v4l2_dev;
 	vdev->device_caps = V4L2_CAP_VIDEO_M2M_MPLANE | V4L2_CAP_STREAMING;
 
-	ret = video_register_device(vdev, VFL_TYPE_VIDEO, -1);
-	if (ret)
-		goto err_vdev_release;
-
 	core->vdev_enc = vdev;
 	core->dev_enc = dev;
 
@@ -1667,9 +1665,17 @@ static int venc_probe(struct platform_device *pdev)
 	pm_runtime_use_autosuspend(dev);
 	pm_runtime_enable(dev);
 
+	/* Last, udev opens the device right away. */
+	ret = video_register_device(vdev, VFL_TYPE_VIDEO, -1);
+	if (ret)
+		goto err_pm_disable;
+
 	return 0;
 
-err_vdev_release:
+err_pm_disable:
+	pm_runtime_dont_use_autosuspend(dev);
+	pm_runtime_disable(dev);
+	core->vdev_enc = NULL;
 	video_device_release(vdev);
 	return ret;
 }

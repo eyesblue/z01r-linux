@@ -411,9 +411,18 @@ static int venc_op_g_volatile_ctrl(struct v4l2_ctrl *ctrl)
 
 	switch (ctrl->id) {
 	case V4L2_CID_MIN_BUFFERS_FOR_OUTPUT:
+		/* Without a session the firmware is not asked. */
+		if (inst->state < INST_INIT)
+			break;
+
+		ret = venc_pm_get(inst);
+		if (ret)
+			return ret;
+
 		ret = venus_helper_get_bufreq(inst, HFI_BUFFER_INPUT, &bufreq);
 		if (!ret)
 			ctrl->val = hfi_bufreq_get_count_min(&bufreq, ver);
+		venc_pm_put(inst, true);
 		break;
 	default:
 		return -EINVAL;

@@ -291,15 +291,14 @@ static int vdec_g_fmt(struct file *file, void *fh, struct v4l2_format *f)
 	struct v4l2_pix_format_mplane *pixmp = &f->fmt.pix_mp;
 	int ret;
 
-	if (f->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)
-		fmt = inst->fmt_cap;
-	else if (f->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE)
-		fmt = inst->fmt_out;
-
 	if (f->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
+		/* This waits for the event that sets the format and the size. */
 		ret = vdec_check_src_change(inst);
 		if (ret)
 			return ret;
+		fmt = inst->fmt_cap;
+	} else if (f->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE) {
+		fmt = inst->fmt_out;
 	}
 
 	pixmp->pixelformat = fmt->pixfmt;
@@ -561,6 +560,13 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 	if (ret)
 		return ret;
 
+	/* The core turns off after 2 s without buffers. */
+	if (cmd->cmd == V4L2_DEC_CMD_STOP) {
+		ret = vdec_pm_get(inst);
+		if (ret)
+			return ret;
+	}
+
 	/*
 	 * ctx_q_lock as well as lock: stop_streaming drops lock while it
 	 * waits for a flush, and this command must not slip in then.
@@ -578,6 +584,8 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 
 		fdata.buffer_type = HFI_BUFFER_INPUT;
 		fdata.flags |= HFI_BUFFERFLAG_EOS;
+		/* No buffer has this index, or its reply would complete that one. */
+		fdata.clnt_data = VB2_MAX_FRAME;
 
 		/* Send NULL EOS addr for only IRIS2 (SM8250),for firmware <= 1.0.87.
 		 * SC7280 also reports "1.0.<hash>" parsed as 1.0.0; restricting to IRIS2
@@ -631,6 +639,10 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 unlock:
 	mutex_unlock(&inst->lock);
 	mutex_unlock(&inst->ctx_q_lock);
+
+	if (cmd->cmd == V4L2_DEC_CMD_STOP)
+		vdec_pm_put(inst, true);
+
 	return ret;
 }
 
@@ -662,7 +674,7 @@ static const struct v4l2_ioctl_ops vdec_ioctl_ops = {
 	.vidioc_decoder_cmd = vdec_decoder_cmd,
 };
 
-static int vdec_pm_get(struct venus_inst *inst)
+int vdec_pm_get(struct venus_inst *inst)
 {
 	struct venus_core *core = inst->core;
 	struct device *dev = core->dev_dec;
@@ -675,7 +687,7 @@ static int vdec_pm_get(struct venus_inst *inst)
 	return ret;
 }
 
-static int vdec_pm_put(struct venus_inst *inst, bool autosuspend)
+int vdec_pm_put(struct venus_inst *inst, bool autosuspend)
 {
 	struct venus_core *core = inst->core;
 	struct device *dev = core->dev_dec;
@@ -688,28 +700,6 @@ static int vdec_pm_put(struct venus_inst *inst, bool autosuspend)
 	else
 		ret = pm_runtime_put_sync(dev);
 
-	mutex_unlock(&core->pm_lock);
-
-	return ret < 0 ? ret : 0;
-}
-
-static int vdec_pm_get_put(struct venus_inst *inst)
-{
-	struct venus_core *core = inst->core;
-	struct device *dev = core->dev_dec;
-	int ret = 0;
-
-	mutex_lock(&core->pm_lock);
-
-	if (pm_runtime_suspended(dev)) {
-		ret = pm_runtime_resume_and_get(dev);
-		if (ret < 0)
-			goto error;
-
-		ret = pm_runtime_put_autosuspend(dev);
-	}
-
-error:
 	mutex_unlock(&core->pm_lock);
 
 	return ret < 0 ? ret : 0;
@@ -1242,23 +1232,19 @@ static int vdec_start_streaming(struct vb2_queue *q, unsigned int count)
 
 	mutex_lock(&inst->lock);
 
+	ret = vdec_pm_get(inst);
+	if (ret)
+		goto error;
+
 	if (q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
 		ret = vdec_start_capture(inst);
 	} else {
-		ret = vdec_pm_get(inst);
-		if (ret)
-			goto error;
-
 		ret = venus_pm_acquire_core(inst);
-		if (ret)
-			goto put_power;
-
-		ret = vdec_pm_put(inst, true);
-		if (ret)
-			goto error;
-
-		ret = vdec_start_output(inst);
+		if (!ret)
+			ret = vdec_start_output(inst);
 	}
+
+	vdec_pm_put(inst, true);
 
 	if (ret)
 		goto error;
@@ -1266,8 +1252,6 @@ static int vdec_start_streaming(struct vb2_queue *q, unsigned int count)
 	mutex_unlock(&inst->lock);
 	return 0;
 
-put_power:
-	vdec_pm_put(inst, false);
 error:
 	venus_helper_buffers_done(inst, q->type, VB2_BUF_STATE_QUEUED);
 	mutex_unlock(&inst->lock);
@@ -1352,9 +1336,8 @@ static int vdec_stop_output(struct venus_inst *inst)
 static void vdec_stop_streaming(struct vb2_queue *q)
 {
 	struct venus_inst *inst = vb2_get_drv_priv(q);
+	bool powered = !vdec_pm_get(inst);
 	int ret = -EINVAL;
-
-	vdec_pm_get_put(inst);
 
 	mutex_lock(&inst->lock);
 
@@ -1377,6 +1360,9 @@ static void vdec_stop_streaming(struct vb2_queue *q)
 
 unlock:
 	mutex_unlock(&inst->lock);
+
+	if (powered)
+		vdec_pm_put(inst, true);
 }
 
 static void vdec_session_release(struct venus_inst *inst)
@@ -1448,7 +1434,18 @@ static void vdec_vb2_buf_queue(struct vb2_buffer *vb)
 	struct vb2_v4l2_buffer *vbuf = to_vb2_v4l2_buffer(vb);
 	static const struct v4l2_event eos = { .type = V4L2_EVENT_EOS };
 
-	vdec_pm_get_put(inst);
+	/* Until the buffer is sent: the core can be about to turn off. */
+	if (vdec_pm_get(inst)) {
+		/*
+		 * Before start_streaming there is nothing to send. It fails as
+		 * well then, and returns the buffers as queued.
+		 */
+		if (vb2_start_streaming_called(vb->vb2_queue))
+			v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_ERROR);
+		else
+			v4l2_m2m_buf_queue(inst->m2m_ctx, vbuf);
+		return;
+	}
 
 	mutex_lock(&inst->lock);
 
@@ -1461,12 +1458,12 @@ static void vdec_vb2_buf_queue(struct vb2_buffer *vb)
 		v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_DONE);
 		v4l2_event_queue_fh(&inst->fh, &eos);
 		inst->next_buf_last = false;
-		mutex_unlock(&inst->lock);
-		return;
+	} else {
+		venus_helper_vb2_buf_queue(vb);
 	}
 
-	venus_helper_vb2_buf_queue(vb);
 	mutex_unlock(&inst->lock);
+	vdec_pm_put(inst, true);
 }
 
 static const struct vb2_ops vdec_vb2_ops = {
@@ -1898,10 +1895,6 @@ static int vdec_probe(struct platform_device *pdev)
 	vdev->v4l2_dev = &core->v4l2_dev;
 	vdev->device_caps = V4L2_CAP_VIDEO_M2M_MPLANE | V4L2_CAP_STREAMING;
 
-	ret = video_register_device(vdev, VFL_TYPE_VIDEO, -1);
-	if (ret)
-		goto err_vdev_release;
-
 	core->vdev_dec = vdev;
 	core->dev_dec = dev;
 
@@ -1910,9 +1903,17 @@ static int vdec_probe(struct platform_device *pdev)
 	pm_runtime_use_autosuspend(dev);
 	pm_runtime_enable(dev);
 
+	/* Last, udev opens the device right away. */
+	ret = video_register_device(vdev, VFL_TYPE_VIDEO, -1);
+	if (ret)
+		goto err_pm_disable;
+
 	return 0;
 
-err_vdev_release:
+err_pm_disable:
+	pm_runtime_dont_use_autosuspend(dev);
+	pm_runtime_disable(dev);
+	core->vdev_dec = NULL;
 	video_device_release(vdev);
 	return ret;
 }

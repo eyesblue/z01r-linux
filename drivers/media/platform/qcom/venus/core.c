@@ -591,6 +591,9 @@ err_remove_dynamic_nodes:
 err_core_deinit:
 	hfi_core_deinit(core, false);
 err_venus_shutdown:
+	/* A firmware error queues the recovery, which must not outlive core. */
+	disable_irq(core->irq);
+	cancel_delayed_work_sync(&core->work);
 	venus_shutdown(core);
 err_firmware_deinit:
 	venus_firmware_deinit(core);
@@ -622,6 +625,10 @@ static void venus_remove(struct platform_device *pdev)
 
 	ret = hfi_core_deinit(core, true);
 	WARN_ON(ret);
+
+	/* The firmware ran until here and could still report an error. */
+	disable_irq(core->irq);
+	cancel_delayed_work_sync(&core->work);
 
 	venus_shutdown(core);
 	of_platform_depopulate(dev);
@@ -663,9 +670,13 @@ static __maybe_unused int venus_runtime_suspend(struct device *dev)
 	const struct venus_pm_ops *pm_ops = core->pm_ops;
 	int ret;
 
+	/*
+	 * It fails if the firmware is still busy or has crashed. Any other error
+	 * code sticks in runtime PM: no further resume, and thus no recovery.
+	 */
 	ret = hfi_core_suspend(core);
 	if (ret)
-		return ret;
+		return -EBUSY;
 
 	if (pm_ops->core_power) {
 		ret = pm_ops->core_power(core, POWER_OFF);
@@ -694,17 +705,26 @@ err_cpucfg_path:
 
 void venus_close_common(struct venus_inst *inst, struct file *filp)
 {
+	struct v4l2_m2m_ctx *m2m_ctx = inst->m2m_ctx;
+
 	/*
-	 * Make sure we don't have IRQ/IRQ-thread currently running
-	 * or pending execution, which would race with the inst destruction.
+	 * End the session first. The replies to that only reach the instance
+	 * while it is on the list.
 	 */
+	v4l2_m2m_streamoff(filp, m2m_ctx, V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE);
+	v4l2_m2m_streamoff(filp, m2m_ctx, V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE);
+	vb2_queue_release(v4l2_m2m_get_vq(m2m_ctx, V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE));
+	vb2_queue_release(v4l2_m2m_get_vq(m2m_ctx, V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE));
+
+	/*
+	 * Then take it off the list and wait for the IRQ thread, which may have
+	 * looked it up before. Only now nobody uses the m2m context any more.
+	 */
+	hfi_session_destroy(inst);
 	synchronize_irq(inst->core->irq);
 
-	v4l2_m2m_ctx_release(inst->m2m_ctx);
+	v4l2_m2m_ctx_release(m2m_ctx);
 	v4l2_m2m_release(inst->m2m_dev);
-	hfi_session_destroy(inst);
-	/* A handler may have looked the instance up before it was removed. */
-	synchronize_irq(inst->core->irq);
 	v4l2_fh_del(&inst->fh, filp);
 	v4l2_fh_exit(&inst->fh);
 	v4l2_ctrl_handler_free(&inst->ctrl_handler);
