@@ -20,6 +20,7 @@
 #include <linux/rwsem.h>
 #include <linux/scatterlist.h>
 #include <linux/slab.h>
+#include <linux/srcu.h>
 #include <linux/firmware/qcom/qcom_scm.h>
 #include <uapi/misc/fastrpc.h>
 #include <linux/of_reserved_mem.h>
@@ -226,6 +227,8 @@ struct fastrpc_buf {
 	struct fastrpc_channel_ctx *cctx;
 	struct dma_buf *dmabuf;
 	struct device *dev;
+	/* dma_addr is an IOVA of dev, see fastrpc_iova_gone() */
+	bool iommu;
 	void *virt;
 	dma_addr_t dma_addr;
 	u64 size;
@@ -250,6 +253,8 @@ struct fastrpc_map {
 	struct dma_buf *buf;
 	struct sg_table *table;
 	struct dma_buf_attachment *attach;
+	/* Mapped by the IOMMU of the session, see fastrpc_iova_gone() */
+	bool iommu;
 	dma_addr_t dma_addr;
 	u64 size;
 	void *va;
@@ -299,6 +304,11 @@ struct fastrpc_invoke_ctx {
 struct fastrpc_session_ctx {
 	struct device *dev;
 	int sid;
+	/*
+	 * Behind an IOMMU. Noted at probe: while the device is being removed,
+	 * device_iommu_mapped() is false before its DMA ops stop using one.
+	 */
+	bool iommu;
 	bool used;
 	bool valid;
 };
@@ -333,6 +343,8 @@ struct fastrpc_channel_ctx {
 	bool valid_attributes;
 	/* Flag if audio PD init mem was allocated */
 	bool audio_init_mem;
+	/* The session devices are removed. Read it in fastrpc_dev_srcu. */
+	bool devs_gone;
 	/* Audio PD reserved remote heap region */
 	phys_addr_t remote_heap_addr;
 	u64 remote_heap_size;
@@ -377,6 +389,22 @@ struct fastrpc_user {
 	/* Reference count */
 	struct kref refcount;
 };
+
+/*
+ * The session devices are removed when the DSP stops, but user space can still
+ * hold buffers and mappings then. Removing a device detaches it from the IOMMU
+ * and frees its domain. After that the DMA API takes an IOVA of the device for
+ * a physical address, and would free or map memory that belongs to others.
+ *
+ * Everything that passes an address of a session device to the DMA API does so
+ * in this SRCU section and checks first whether the device is still there.
+ */
+DEFINE_STATIC_SRCU(fastrpc_dev_srcu);
+
+static bool fastrpc_iova_gone(struct fastrpc_channel_ctx *cctx, bool iommu)
+{
+	return iommu && READ_ONCE(cctx->devs_gone);
+}
 
 /* Extract SMMU PA from consolidated IOVA */
 static inline dma_addr_t fastrpc_ipa_to_dma_addr(struct fastrpc_channel_ctx *cctx, dma_addr_t iova)
@@ -450,8 +478,13 @@ static void fastrpc_free_map(struct kref *ref)
 				return;
 			}
 		}
-		dma_buf_unmap_attachment_unlocked(map->attach, map->table,
-						  DMA_BIDIRECTIONAL);
+		scoped_guard(srcu, &fastrpc_dev_srcu) {
+			/* The mapping went away with the IOMMU domain */
+			if (!fastrpc_iova_gone(map->fl->cctx, map->iommu))
+				dma_buf_unmap_attachment_unlocked(map->attach,
+								  map->table,
+								  DMA_BIDIRECTIONAL);
+		}
 		dma_buf_detach(map->buf, map->attach);
 		dma_buf_put(map->buf);
 	}
@@ -519,8 +552,16 @@ static void fastrpc_buf_free(struct fastrpc_buf *buf)
 	if (!buf)
 		return;
 
-	dma_free_coherent(buf->dev, buf->size, buf->virt,
-			  fastrpc_ipa_to_dma_addr(buf->cctx, buf->dma_addr));
+	scoped_guard(srcu, &fastrpc_dev_srcu) {
+		/* There is no way to free only the pages. Better lose them. */
+		if (fastrpc_iova_gone(buf->cctx, buf->iommu))
+			dev_warn(buf->dev, "DSP stopped, leaking a buffer of %llu bytes\n",
+				 buf->size);
+		else
+			dma_free_coherent(buf->dev, buf->size, buf->virt,
+					  fastrpc_ipa_to_dma_addr(buf->cctx,
+								  buf->dma_addr));
+	}
 	fastrpc_channel_ctx_put(buf->cctx);
 	kfree(buf);
 }
@@ -545,8 +586,13 @@ static int __fastrpc_buf_alloc(struct fastrpc_user *fl, struct device *dev,
 	buf->dev = dev;
 	buf->raddr = 0;
 
-	buf->virt = dma_alloc_coherent(dev, buf->size, &buf->dma_addr,
-				       GFP_KERNEL);
+	scoped_guard(srcu, &fastrpc_dev_srcu) {
+		buf->iommu = dev != buf->cctx->rdev && fl->sctx->iommu;
+		if (!fastrpc_iova_gone(buf->cctx, buf->iommu))
+			buf->virt = dma_alloc_coherent(dev, buf->size,
+						       &buf->dma_addr,
+						       GFP_KERNEL);
+	}
 	if (!buf->virt) {
 		mutex_destroy(&buf->lock);
 		kfree(buf);
@@ -902,9 +948,15 @@ static int fastrpc_dma_buf_attach(struct dma_buf *dmabuf,
 	if (!a)
 		return -ENOMEM;
 
-	ret = dma_get_sgtable(buffer->dev, &a->sgt, buffer->virt,
-			      fastrpc_ipa_to_dma_addr(buffer->cctx, buffer->dma_addr),
-			      buffer->size);
+	scoped_guard(srcu, &fastrpc_dev_srcu) {
+		if (fastrpc_iova_gone(buffer->cctx, buffer->iommu))
+			ret = -ENODEV;
+		else
+			ret = dma_get_sgtable(buffer->dev, &a->sgt, buffer->virt,
+					      fastrpc_ipa_to_dma_addr(buffer->cctx,
+								      buffer->dma_addr),
+					      buffer->size);
+	}
 	if (ret < 0) {
 		dev_err(buffer->dev, "failed to get scatterlist from DMA API\n");
 		kfree(a);
@@ -951,6 +1003,11 @@ static int fastrpc_mmap(struct dma_buf *dmabuf,
 	size_t size = vma->vm_end - vma->vm_start;
 
 	dma_resv_assert_held(dmabuf->resv);
+
+	guard(srcu)(&fastrpc_dev_srcu);
+
+	if (fastrpc_iova_gone(buf->cctx, buf->iommu))
+		return -ENODEV;
 
 	return dma_mmap_coherent(buf->dev, vma, buf->virt,
 				 fastrpc_ipa_to_dma_addr(buf->cctx, buf->dma_addr), size);
@@ -1003,7 +1060,14 @@ static int fastrpc_map_attach(struct fastrpc_user *fl, int fd,
 		goto attach_err;
 	}
 
-	table = dma_buf_map_attachment_unlocked(map->attach, DMA_BIDIRECTIONAL);
+	scoped_guard(srcu, &fastrpc_dev_srcu) {
+		map->iommu = sess->iommu;
+		if (fastrpc_iova_gone(fl->cctx, map->iommu))
+			table = ERR_PTR(-EPIPE);
+		else
+			table = dma_buf_map_attachment_unlocked(map->attach,
+								DMA_BIDIRECTIONAL);
+	}
 	if (IS_ERR(table)) {
 		err = PTR_ERR(table);
 		goto map_err;
@@ -2520,6 +2584,7 @@ static int fastrpc_cb_probe(struct platform_device *pdev)
 	sess->dev = get_device(dev);
 	dev_set_drvdata(dev, sess);
 	sess->sid = sid;
+	sess->iommu = device_iommu_mapped(dev);
 
 	if (cctx->domain_id == CDSP_DOMAIN_ID)
 		dma_bits = cctx->soc_data->dma_addr_bits_cdsp;
@@ -2761,6 +2826,14 @@ static void fastrpc_notify_users(struct fastrpc_user *user)
 	spin_unlock(&user->lock);
 }
 
+static void fastrpc_remove_sessions(struct fastrpc_channel_ctx *cctx)
+{
+	WRITE_ONCE(cctx->devs_gone, true);
+	synchronize_srcu(&fastrpc_dev_srcu);
+
+	of_platform_depopulate(cctx->rdev);
+}
+
 static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
 {
 	struct device *rdev = &rpdev->dev;
@@ -2889,7 +2962,7 @@ err_depopulate:
 		fastrpc_notify_users(user);
 	spin_unlock_irqrestore(&data->lock, flags);
 
-	of_platform_depopulate(rdev);
+	fastrpc_remove_sessions(data);
 	fastrpc_channel_ctx_put(data);
 	return err;
 
@@ -2941,7 +3014,7 @@ static void fastrpc_rpmsg_remove(struct rpmsg_device *rpdev)
 				&cctx->remote_heap_addr, cctx->remote_heap_size, err);
 	}
 
-	of_platform_depopulate(&rpdev->dev);
+	fastrpc_remove_sessions(cctx);
 
 	fastrpc_channel_ctx_put(cctx);
 }
