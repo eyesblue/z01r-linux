@@ -1777,6 +1777,23 @@ static int rproc_attach_recovery(struct rproc *rproc)
 	return rproc_attach(rproc);
 }
 
+/* Release what a remote processor that is off does not need any more. */
+static void rproc_release_resources(struct rproc *rproc)
+{
+	/* clean up all acquired resources */
+	rproc_resource_cleanup(rproc);
+
+	/* release HW resources if needed */
+	rproc_unprepare_device(rproc);
+
+	rproc_disable_iommu(rproc);
+
+	/* Free the copy of the resource table */
+	kfree(rproc->cached_table);
+	rproc->cached_table = NULL;
+	rproc->table_ptr = NULL;
+}
+
 static int rproc_boot_recovery(struct rproc *rproc)
 {
 	const struct firmware *firmware_p;
@@ -1841,6 +1858,15 @@ int rproc_trigger_recovery(struct rproc *rproc)
 		ret = rproc_attach_recovery(rproc);
 	else
 		ret = rproc_boot_recovery(rproc);
+
+	/*
+	 * It is off now. Without this it would still count as in use, so that
+	 * starting it again does nothing but return 0.
+	 */
+	if (ret && rproc->state == RPROC_OFFLINE) {
+		rproc_release_resources(rproc);
+		atomic_set(&rproc->power, 0);
+	}
 
 unlock_mutex:
 	mutex_unlock(&rproc->lock);
@@ -1994,18 +2020,7 @@ static int __rproc_shutdown(struct rproc *rproc, bool force)
 		goto out;
 	}
 
-	/* clean up all acquired resources */
-	rproc_resource_cleanup(rproc);
-
-	/* release HW resources if needed */
-	rproc_unprepare_device(rproc);
-
-	rproc_disable_iommu(rproc);
-
-	/* Free the copy of the resource table */
-	kfree(rproc->cached_table);
-	rproc->cached_table = NULL;
-	rproc->table_ptr = NULL;
+	rproc_release_resources(rproc);
 out:
 	mutex_unlock(&rproc->lock);
 	return ret;
