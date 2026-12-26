@@ -231,6 +231,7 @@ struct qca_serdev {
 	bool bdaddr_property_broken;
 	bool support_hfp_hw_offload;
 	const char *firmware_name[2];
+	int (*hu_close)(struct hci_dev *hdev);
 };
 
 static int qca_regulator_enable(struct qca_serdev *qcadev);
@@ -238,6 +239,19 @@ static void qca_regulator_disable(struct qca_serdev *qcadev);
 static void qca_power_off(struct hci_uart *hu);
 static void qca_controller_memdump(struct work_struct *work);
 static void qca_dmp_hdr(struct hci_dev *hdev, struct sk_buff *skb);
+
+/* qca_suspend() waits for either of these two. */
+static void qca_ibs_enable(struct qca_data *qca)
+{
+	clear_bit(QCA_IBS_DISABLED, &qca->flags);
+	wake_up(&qca->suspend_wait_q);
+}
+
+static void qca_set_bt_off(struct qca_data *qca)
+{
+	set_bit(QCA_BT_OFF, &qca->flags);
+	wake_up(&qca->suspend_wait_q);
+}
 
 static enum qca_btsoc_type qca_soc_type(struct hci_uart *hu)
 {
@@ -1102,7 +1116,7 @@ static void qca_controller_memdump(struct work_struct *work)
 				qca->qca_memdump = NULL;
 				qca->memdump_state = QCA_MEMDUMP_COLLECTED;
 				clear_and_wake_up_bit(QCA_MEMDUMP_COLLECTION, &qca->flags);
-				clear_bit(QCA_IBS_DISABLED, &qca->flags);
+				qca_ibs_enable(qca);
 				kfree_skb(skb);
 				mutex_unlock(&qca->hci_memdump_lock);
 				return;
@@ -1123,7 +1137,7 @@ static void qca_controller_memdump(struct work_struct *work)
 				qca->memdump_state = QCA_MEMDUMP_COLLECTED;
 				cancel_delayed_work(&qca->ctrl_memdump_timeout);
 				clear_and_wake_up_bit(QCA_MEMDUMP_COLLECTION, &qca->flags);
-				clear_bit(QCA_IBS_DISABLED, &qca->flags);
+				qca_ibs_enable(qca);
 				kfree_skb(skb);
 				mutex_unlock(&qca->hci_memdump_lock);
 				return;
@@ -1384,9 +1398,12 @@ static int qca_set_baudrate(struct hci_dev *hdev, uint8_t baudrate)
 	while (!skb_queue_empty(&qca->txq))
 		usleep_range(100, 200);
 
-	if (hu->serdev)
+	if (hu->serdev) {
+		/* The work takes it off the queue before writing it. */
+		flush_work(&hu->write_work);
 		serdev_device_wait_until_sent(hu->serdev,
 		      CMD_TRANS_TIMEOUT);
+	}
 
 	/* Give the controller time to process the request */
 	switch (qca_soc_type(hu)) {
@@ -1706,7 +1723,7 @@ static void qca_hw_error(struct hci_dev *hdev, u8 code)
 		msleep(100);
 
 		clear_bit(QCA_SSR_TRIGGERED, &qca->flags);
-		clear_bit(QCA_IBS_DISABLED, &qca->flags);
+		qca_ibs_enable(qca);
 
 		qca->tx_ibs_state = HCI_IBS_TX_AWAKE;
 		qca->memdump_state = QCA_MEMDUMP_IDLE;
@@ -1904,6 +1921,13 @@ static int qca_power_on(struct hci_dev *hdev)
 	if (!hu->serdev)
 		return 0;
 
+	/*
+	 * Before the serial port is used: with this set qca_suspend() does not
+	 * wait, and the clocks of the port are turned off. IBS is disabled for
+	 * the whole setup, and that is what it waits for then.
+	 */
+	clear_bit(QCA_BT_OFF, &qca->flags);
+
 	switch (soc_type) {
 	case QCA_QCA6390:
 	case QCA_WCN3950:
@@ -1927,7 +1951,6 @@ static int qca_power_on(struct hci_dev *hdev)
 		}
 	}
 
-	clear_bit(QCA_BT_OFF, &qca->flags);
 	return ret;
 }
 
@@ -2085,7 +2108,7 @@ retry:
 	ret = qca_uart_setup(hdev, qca_baudrate, soc_type, ver,
 			firmware_name, rampatch_name);
 	if (!ret) {
-		clear_bit(QCA_IBS_DISABLED, &qca->flags);
+		qca_ibs_enable(qca);
 		qca_debugfs_init(hdev);
 		hu->hdev->hw_error = qca_hw_error;
 		hu->hdev->reset = qca_reset;
@@ -2293,6 +2316,22 @@ static void qca_power_off(struct hci_uart *hu)
 	cancel_work_sync(&qca->ws_awake_device);
 
 	/*
+	 * A dump that is being collected ends here. Otherwise its timeout would
+	 * reset the controller after it has been turned on again.
+	 */
+	cancel_work_sync(&qca->ctrl_memdump_evt);
+	cancel_delayed_work_sync(&qca->ctrl_memdump_timeout);
+	mutex_lock(&qca->hci_memdump_lock);
+	skb_queue_purge(&qca->rx_memdump_q);
+	if (qca->qca_memdump) {
+		hci_devcd_abort(hu->hdev);
+		kfree(qca->qca_memdump);
+		qca->qca_memdump = NULL;
+	}
+	clear_and_wake_up_bit(QCA_MEMDUMP_COLLECTION, &qca->flags);
+	mutex_unlock(&qca->hci_memdump_lock);
+
+	/*
 	 * The pre-shutdown command goes through IBS and arms the timers after
 	 * qca_hci_shutdown() deleted them. Left running, they queue IBS bytes
 	 * into the firmware download when the controller is powered on again
@@ -2335,7 +2374,7 @@ static void qca_power_off(struct hci_uart *hu)
 
 	if (power && power->pwrseq) {
 		pwrseq_disable(power->pwrseq);
-		set_bit(QCA_BT_OFF, &qca->flags);
+		qca_set_bt_off(qca);
 		return;
         }
 
@@ -2363,7 +2402,7 @@ static void qca_power_off(struct hci_uart *hu)
 		gpiod_set_value_cansleep(qcadev->bt_en, 0);
 	}
 
-	set_bit(QCA_BT_OFF, &qca->flags);
+	qca_set_bt_off(qca);
 }
 
 static int qca_hci_shutdown(struct hci_dev *hdev)
@@ -2387,6 +2426,26 @@ static int qca_hci_shutdown(struct hci_dev *hdev)
 
 	qca_power_off(hu);
 	return 0;
+}
+
+/*
+ * The core does not call qca_hci_shutdown() if the setup was fine, but the init
+ * sequence after it failed. The controller would stay on then, with the IBS
+ * timers running and the serial port closed.
+ */
+static int qca_hci_close(struct hci_dev *hdev)
+{
+	struct hci_uart *hu = hci_get_drvdata(hdev);
+	struct qca_serdev *qcadev = serdev_device_get_drvdata(hu->serdev);
+	struct qca_data *qca = hu->priv;
+
+	if (!test_bit(QCA_BT_OFF, &qca->flags)) {
+		hdev->hw_error = NULL;
+		hdev->reset = NULL;
+		qca_power_off(hu);
+	}
+
+	return qcadev->hu_close(hdev);
 }
 
 static int qca_regulator_enable(struct qca_serdev *qcadev)
@@ -2629,6 +2688,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
 	if (power_ctrl_enabled) {
 		hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
 		hdev->shutdown = qca_hci_shutdown;
+		qcadev->hu_close = hdev->close;
+		hdev->close = qca_hci_close;
 	}
 
 	if (data) {
@@ -2663,8 +2724,11 @@ static void qca_serdev_remove(struct serdev_device *serdev)
 	case QCA_QCA2066:
 	case QCA_WCN6855:
 	case QCA_WCN7850:
+		/* Wait for a setup in progress, it uses the serial port. */
+		hci_req_sync_lock(qcadev->serdev_hu.hdev);
 		if (power->vregs_on)
 			qca_power_off(&qcadev->serdev_hu);
+		hci_req_sync_unlock(qcadev->serdev_hu.hdev);
 		break;
 	default:
 		break;
@@ -2723,6 +2787,37 @@ static void qca_serdev_shutdown(struct serdev_device *serdev)
 	}
 }
 
+/* If BT is turned off, there is nothing to suspend. */
+static bool qca_is_off(struct qca_data *qca)
+{
+	/* During SSR after memory dump collection, controller will be
+	 * powered off and then powered on.If controller is powered off
+	 * during SSR then we should wait until SSR is completed.
+	 */
+	return test_bit(QCA_BT_OFF, &qca->flags) &&
+	       !test_bit(QCA_SSR_TRIGGERED, &qca->flags);
+}
+
+static void qca_suspend_end(struct qca_data *qca)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&qca->hci_ibs_lock, flags);
+	clear_bit(QCA_SUSPENDING, &qca->flags);
+
+	/*
+	 * Suspend may have stopped waking up the controller. What waits for that
+	 * would stay there until something else is sent.
+	 */
+	if (!skb_queue_empty(&qca->tx_wait_q) &&
+	    qca->tx_ibs_state == HCI_IBS_TX_ASLEEP &&
+	    !test_bit(QCA_IBS_DISABLED, &qca->flags)) {
+		qca->tx_ibs_state = HCI_IBS_TX_WAKING;
+		queue_work(qca->workqueue, &qca->ws_awake_device);
+	}
+	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
+}
+
 static int __maybe_unused qca_suspend(struct device *dev)
 {
 	struct serdev_device *serdev = to_serdev_device(dev);
@@ -2743,12 +2838,7 @@ static int __maybe_unused qca_suspend(struct device *dev)
 	if (test_bit(QCA_ROM_FW, &qca->flags))
 		return 0;
 
-	/* During SSR after memory dump collection, controller will be
-	 * powered off and then powered on.If controller is powered off
-	 * during SSR then we should wait until SSR is completed.
-	 */
-	if (test_bit(QCA_BT_OFF, &qca->flags) &&
-	    !test_bit(QCA_SSR_TRIGGERED, &qca->flags))
+	if (qca_is_off(qca))
 		return 0;
 
 	if (test_bit(QCA_IBS_DISABLED, &qca->flags) ||
@@ -2759,10 +2849,15 @@ static int __maybe_unused qca_suspend(struct device *dev)
 
 		/* QCA_IBS_DISABLED flag is set to true, During FW download
 		 * and during memory dump collection. It is reset to false,
-		 * After FW download complete.
+		 * After FW download complete. It stays set if the controller
+		 * is being turned off.
 		 */
-		wait_on_bit_timeout(&qca->flags, QCA_IBS_DISABLED,
-			    TASK_UNINTERRUPTIBLE, wait_timeout);
+		wait_event_timeout(qca->suspend_wait_q,
+				   !test_bit(QCA_IBS_DISABLED, &qca->flags) ||
+				   qca_is_off(qca), wait_timeout);
+
+		if (qca_is_off(qca))
+			return 0;
 
 		if (test_bit(QCA_IBS_DISABLED, &qca->flags)) {
 			bt_dev_err(hu->hdev, "SSR or FW download time out");
@@ -2832,7 +2927,7 @@ static int __maybe_unused qca_suspend(struct device *dev)
 	return 0;
 
 error:
-	clear_bit(QCA_SUSPENDING, &qca->flags);
+	qca_suspend_end(qca);
 
 	return ret;
 }
@@ -2844,7 +2939,7 @@ static int __maybe_unused qca_resume(struct device *dev)
 	struct hci_uart *hu = &qcadev->serdev_hu;
 	struct qca_data *qca = hu->priv;
 
-	clear_bit(QCA_SUSPENDING, &qca->flags);
+	qca_suspend_end(qca);
 
 	return 0;
 }
