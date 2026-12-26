@@ -182,6 +182,12 @@ struct qcom_slim_ngd_ctrl {
 	 * when remove runs; unregister only once.
 	 */
 	bool registered;
+	/*
+	 * Holding the runtime PM reference that keeps the device as it is until
+	 * the ADSP is up. Probe takes it, qcom_slim_ngd_enable() drops it, a
+	 * shutdown takes it again.
+	 */
+	bool pm_held;
 	dma_addr_t rx_phys_base;
 	dma_addr_t tx_phys_base;
 	void *rx_base;
@@ -1514,7 +1520,11 @@ static int qcom_slim_ngd_enable(struct qcom_slim_ngd_ctrl *ctrl, bool enable)
 			pm_runtime_resume(ctrl->ctrl.dev);
 
 		pm_runtime_mark_last_busy(ctrl->ctrl.dev);
-		pm_runtime_put(ctrl->ctrl.dev);
+		/* A retry after a failed registration has dropped it already. */
+		if (ctrl->pm_held) {
+			ctrl->pm_held = false;
+			pm_runtime_put(ctrl->ctrl.dev);
+		}
 
 		ret = slim_register_controller(&ctrl->ctrl);
 		if (ret) {
@@ -1637,11 +1647,14 @@ static void qcom_slim_ngd_up_worker(struct work_struct *work)
 
 	mutex_lock(&ctrl->ssr_lock);
 	/*
-	 * SSR and PDR may report the same controller power-up. The state alone
-	 * does not tell: it stays DOWN after a capability exchange timeout.
+	 * SSR and PDR may report the same controller power-up. The state does
+	 * not tell: it stays DOWN after a capability exchange timeout, and a
+	 * runtime resume that overlapped with the shutdown can leave it AWAKE.
 	 */
-	if (ctrl->state == QCOM_SLIM_NGD_CTRL_DOWN && !ctrl->registered)
+	if (!ctrl->registered) {
+		ctrl->state = QCOM_SLIM_NGD_CTRL_DOWN;
 		qcom_slim_ngd_enable(ctrl, true);
+	}
 	mutex_unlock(&ctrl->ssr_lock);
 }
 
@@ -1659,7 +1672,14 @@ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
 		 */
 		mutex_lock(&ctrl->ssr_lock);
 		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN || ctrl->registered) {
-			pm_runtime_get_noresume(ctrl->ctrl.dev);
+			/*
+			 * An overlapping runtime resume can change the state back
+			 * before the second report of this shutdown comes in.
+			 */
+			if (!ctrl->pm_held) {
+				pm_runtime_get_noresume(ctrl->ctrl.dev);
+				ctrl->pm_held = true;
+			}
 			pm_runtime_barrier(ctrl->ctrl.dev);
 			ctrl->state = QCOM_SLIM_NGD_CTRL_DOWN;
 			qcom_slim_ngd_down(ctrl);
@@ -1767,6 +1787,7 @@ static int qcom_slim_ngd_probe(struct platform_device *pdev)
 	pm_runtime_set_suspended(dev);
 	pm_runtime_enable(dev);
 	pm_runtime_get_noresume(dev);
+	ctrl->pm_held = true;
 	ret = qcom_slim_ngd_qmi_svc_event_init(ctrl);
 	if (ret) {
 		dev_err(&pdev->dev, "QMI service registration failed:%d", ret);
