@@ -575,12 +575,13 @@ void tfa98xx_key2(struct tfa_device *tfa, int lock)
 	if (!tfa->advance_keys_handling) /*artf65038*/
 		tfa_reg_write(tfa, 0x0F, 0);
 }
-static void tfa2_manual_mtp_cpy(struct tfa_device *tfa, uint16_t reg_row_to_keep,
-			 uint16_t reg_row_to_set, uint8_t row) /* /MCH_TO_TEST */
+static enum tfa_error tfa2_manual_mtp_cpy(struct tfa_device *tfa,
+		uint16_t reg_row_to_keep, uint16_t reg_row_to_set,
+		uint8_t row) /* /MCH_TO_TEST */
 {
 	uint16_t value;
 	int loop = 0;
-	enum tfa_error error;
+	enum tfa_error error, ret;
 	/* Assure FAIM is enabled (enable it when neccesery) */
 	if (tfa->is_probus_device) {
 		error = tfa->dev_ops.faim_protect(tfa, 1);
@@ -588,14 +589,19 @@ static void tfa2_manual_mtp_cpy(struct tfa_device *tfa, uint16_t reg_row_to_keep
 			pr_debug("FAIM enabled (err:%d).\n", error);
 		}
 	}
-	tfa_reg_read(tfa, (unsigned char)reg_row_to_keep, &value);
-	if (!row) {
-		tfa_reg_write(tfa, 0xA7, value);
-		tfa_reg_write(tfa, 0xA8, reg_row_to_set);
-	} else {
-		tfa_reg_write(tfa, 0xA7, reg_row_to_set);
-		tfa_reg_write(tfa, 0xA8, value);
-	}
+	/*
+	 * A row is programmed as a whole. Without the half that is to be kept,
+	 * or with stale data registers, do not program it at all.
+	 */
+	ret = tfa_reg_read(tfa, (unsigned char)reg_row_to_keep, &value);
+	if (ret != tfa_error_ok)
+		goto faim_off;
+	ret = tfa_reg_write(tfa, 0xA7, row ? reg_row_to_set : value);
+	if (ret != tfa_error_ok)
+		goto faim_off;
+	ret = tfa_reg_write(tfa, 0xA8, row ? value : reg_row_to_set);
+	if (ret != tfa_error_ok)
+		goto faim_off;
 	tfa_reg_write(tfa, 0xA3, 0x10 | row);
 	if (tfa->is_probus_device) {
 		/* Assure FAIM is enabled (enable it when neccesery) */
@@ -605,11 +611,16 @@ static void tfa2_manual_mtp_cpy(struct tfa_device *tfa, uint16_t reg_row_to_keep
 			if (tfa_dev_get_mtpb(tfa) == 0)
 				break;
 		}
+	}
+faim_off:
+	if (tfa->is_probus_device) {
 		error = tfa->dev_ops.faim_protect(tfa, 0);
 		if (tfa->verbose) {
 			pr_debug("FAIM disabled (err:%d).\n", error);
 		}
 	}
+
+	return ret;
 }
 
 enum tfa_error tfa98xx_set_mtp(struct tfa_device *tfa, uint16_t value,
