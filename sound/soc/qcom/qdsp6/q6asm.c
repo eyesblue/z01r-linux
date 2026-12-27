@@ -674,6 +674,9 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
 
 	switch (hdr->opcode) {
 	case APR_BASIC_RSP_RESULT:
+		if (data->payload_size < sizeof(*result))
+			goto done;
+
 		switch (result->opcode) {
 		case ASM_SESSION_CMD_PAUSE:
 			client_event = ASM_CLIENT_EVENT_CMD_PAUSE_DONE;
@@ -732,6 +735,10 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
 		goto done;
 
 	case ASM_DATA_EVENT_WRITE_DONE_V2:
+		/* the buffer address comes where a result would */
+		if (data->payload_size < sizeof(*result))
+			goto done;
+
 		client_event = ASM_CLIENT_EVENT_DATA_WRITE_DONE;
 		if (ac->io_mode & ASM_SYNC_IO_MODE) {
 			phys_addr_t phys;
@@ -760,6 +767,9 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
 		}
 		break;
 	case ASM_DATA_EVENT_READ_DONE_V2:
+		if (data->payload_size < sizeof(struct asm_data_cmd_read_v2_done))
+			goto done;
+
 		client_event = ASM_CLIENT_EVENT_DATA_READ_DONE;
 		if (ac->io_mode & ASM_SYNC_IO_MODE) {
 			struct asm_data_cmd_read_v2_done *done = data->payload;
@@ -826,11 +836,19 @@ static int q6asm_srvc_callback(struct apr_device *adev,
 
 	a = dev_get_drvdata(ac->dev->parent);
 	dir = (hdr->token & 0x0F);
+	if (dir >= ARRAY_SIZE(ac->port)) {
+		dev_err(&adev->dev, "Invalid direction %u in token 0x%x\n",
+			dir, hdr->token);
+		goto done;
+	}
 	port = &ac->port[dir];
 	result = data->payload;
 
 	switch (hdr->opcode) {
 	case APR_BASIC_RSP_RESULT:
+		if (data->payload_size < sizeof(*result))
+			goto done;
+
 		switch (result->opcode) {
 		case ASM_CMD_SHARED_MEM_MAP_REGIONS:
 		case ASM_CMD_SHARED_MEM_UNMAP_REGIONS:
@@ -844,6 +862,10 @@ static int q6asm_srvc_callback(struct apr_device *adev,
 		}
 		goto done;
 	case ASM_CMDRSP_SHARED_MEM_MAP_REGIONS:
+		/* only the memory map handle */
+		if (data->payload_size < sizeof(result->opcode))
+			goto done;
+
 		ac->result.status = 0;
 		ac->result.opcode = hdr->opcode;
 		port->mem_map_handle = result->opcode;
@@ -856,8 +878,9 @@ static int q6asm_srvc_callback(struct apr_device *adev,
 		wake_up(&a->mem_wait);
 		break;
 	default:
-		dev_dbg(&adev->dev, "command[0x%x]success [0x%x]\n",
-			result->opcode, result->status);
+		if (data->payload_size >= sizeof(*result))
+			dev_dbg(&adev->dev, "command[0x%x]success [0x%x]\n",
+				result->opcode, result->status);
 		break;
 	}
 

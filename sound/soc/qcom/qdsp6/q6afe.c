@@ -1046,6 +1046,9 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
 
 	switch (hdr->opcode) {
 	case APR_BASIC_RSP_RESULT: {
+		if (data->payload_size < sizeof(*res))
+			return 0;
+
 		res = data->payload;
 		if (res->status) {
 			dev_err(afe->dev, "cmd = 0x%x returned error = 0x%x\n",
@@ -1076,6 +1079,9 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
 	}
 		break;
 	case AFE_CMD_RSP_REMOTE_LPASS_CORE_HW_VOTE_REQUEST:
+		if (data->payload_size < sizeof(*vote_res))
+			return 0;
+
 		vote_res = data->payload;
 		afe->result.opcode = hdr->opcode;
 		afe->result.status = 0;

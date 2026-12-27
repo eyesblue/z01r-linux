@@ -247,6 +247,9 @@ static int q6adm_callback(struct apr_device *adev, const struct apr_resp_pkt *da
 
 	switch (hdr->opcode) {
 	case APR_BASIC_RSP_RESULT: {
+		if (data->payload_size < sizeof(*result))
+			return 0;
+
 		if (result->status != 0) {
 			dev_err(&adev->dev, "cmd = 0x%x return error = 0x%x\n",
 				result->opcode, result->status);
@@ -275,9 +278,12 @@ static int q6adm_callback(struct apr_device *adev, const struct apr_resp_pkt *da
 			u16 copp_id;
 			u16 reserved;
 		} __packed *open = data->payload;
+		u16 copp_id;
 
-		u16 copp_id = open->copp_id;
+		if (data->payload_size < sizeof(*open))
+			return 0;
 
+		copp_id = open->copp_id;
 		if (copp_id == INVALID_COPP_ID) {
 			dev_err(&adev->dev, "Invalid coppid rxed %d\n", copp_id);
 			q6adm_complete_copp(adm, port_idx, copp_idx, hdr->opcode,

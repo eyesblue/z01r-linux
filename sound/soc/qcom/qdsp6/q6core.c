@@ -93,6 +93,9 @@ static int q6core_callback(struct apr_device *adev, const struct apr_resp_pkt *d
 	result = data->payload;
 	switch (hdr->opcode) {
 	case APR_BASIC_RSP_RESULT:{
+		if (data->payload_size < sizeof(*result))
+			return -EINVAL;
+
 		result = data->payload;
 		switch (result->opcode) {
 		case AVCS_GET_VERSIONS:
@@ -118,6 +121,15 @@ static int q6core_callback(struct apr_device *adev, const struct apr_resp_pkt *d
 
 		fwk = data->payload;
 
+		/* num_services is only usable if the payload holds them all */
+		if (data->payload_size < sizeof(*fwk) ||
+		    data->payload_size < struct_size(fwk, svc_api_info,
+						     fwk->num_services)) {
+			dev_err(&adev->dev, "Invalid payload size %d\n",
+				data->payload_size);
+			return -EINVAL;
+		}
+
 		core->fwk_version = kmemdup(data->payload,
 					    struct_size(fwk, svc_api_info,
 							fwk->num_services),
@@ -135,6 +147,14 @@ static int q6core_callback(struct apr_device *adev, const struct apr_resp_pkt *d
 
 		v = data->payload;
 
+		if (data->payload_size < sizeof(*v) ||
+		    data->payload_size < struct_size(v, svc_api_info,
+						     v->num_services)) {
+			dev_err(&adev->dev, "Invalid payload size %d\n",
+				data->payload_size);
+			return -EINVAL;
+		}
+
 		core->svc_version = kmemdup(data->payload,
 					    struct_size(v, svc_api_info,
 							v->num_services),
@@ -148,6 +168,9 @@ static int q6core_callback(struct apr_device *adev, const struct apr_resp_pkt *d
 		break;
 	}
 	case AVCS_CMDRSP_ADSP_EVENT_GET_STATE:
+		if (data->payload_size < sizeof(result->opcode))
+			return -EINVAL;
+
 		core->get_state_supported = true;
 		core->avcs_state = result->opcode;
 
