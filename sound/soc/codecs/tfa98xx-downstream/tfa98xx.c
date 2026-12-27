@@ -632,6 +632,8 @@ static int tfa98xx_set_stop_ctl(struct snd_kcontrol *kcontrol,
 			 */
 			disable_delayed_work_sync(&tfa98xx->monitor_work);
 			cancel_delayed_work_sync(&tfa98xx->init_work);
+			/* the retries of the cancelled start are not spent */
+			tfa98xx->init_count = 0;
 			if (tfa98xx->dsp_fw_state != TFA98XX_DSP_FW_OK) {
 				enable_delayed_work(&tfa98xx->monitor_work);
 				continue;
@@ -1797,6 +1799,8 @@ static int tfa98xx_mute(struct snd_soc_dai *dai, int mute, int stream)
 		 */
 		disable_delayed_work_sync(&tfa98xx->monitor_work);
 		cancel_delayed_work_sync(&tfa98xx->init_work);
+		/* the next start gets all its retries again */
+		tfa98xx->init_count = 0;
 
 		/*
 		 * init_work counts the amplifiers that are ready, so reset that
