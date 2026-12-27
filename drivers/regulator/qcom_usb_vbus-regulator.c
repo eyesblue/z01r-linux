@@ -86,6 +86,15 @@ static const struct regulator_ops qcom_usb_vbus_reg_ops = {
 #define PMI8998_OTG_SS_SLOW		0x3
 
 /*
+ * A sensor that cannot be read says nothing about the connector, so one failed
+ * access does not latch the guard; this many polls in a row do. The retries are
+ * faster than the 1 s poll, so that the third failure still comes within one
+ * poll period of the first.
+ */
+#define PMI8998_READ_FAIL_LIMIT		3
+#define PMI8998_READ_RETRY_MS		300
+
+/*
  * State of the Z01R guard. The flags are deliberately separate:
  *  faulted - Source (OTG) is latched off; never cleared until reboot
  *  oc_latched - an OTG fault IRQ was already reported
@@ -94,6 +103,8 @@ static const struct regulator_ops qcom_usb_vbus_reg_ops = {
  *  sink_suspend_pending - that vote has not reached the charger yet
  *  charger_resume_pending - the system sleep vote still has to be dropped
  *  armed - callbacks may act; cleared before teardown
+ *  read_failures - polls in a row that could not read a sensor; only the poll
+ *      writes it
  */
 struct pmi8998_vbus_safety {
 	struct device *dev;
@@ -119,6 +130,7 @@ struct pmi8998_vbus_safety {
 	bool sink_suspend_pending;
 	bool thermal_ready;
 	bool charger_resume_pending;
+	unsigned int read_failures;
 };
 
 /* Serialize hardware writes with enable, disable and fault IRQs. */
@@ -193,6 +205,13 @@ static int pmi8998_stop_otg(struct pmi8998_vbus_safety *s)
 	return ret;
 }
 
+/* Tell a failed sensor access apart from a verdict on what was read. */
+static int pmi8998_read_error(int err, bool *read_failed)
+{
+	*read_failed = true;
+	return err;
+}
+
 /* ASUS ZS620KL: ASP1690 2DM settings from the stock board driver. */
 #define ASP1690_ADDR		0x39
 #define ASP1690_MODE		0x31
@@ -210,8 +229,10 @@ static int pmi8998_stop_otg(struct pmi8998_vbus_safety *s)
  * Fail closed: on boards that describe the ASP1690, anything other than a
  * readable, still-configured and quiet comparator is an error. Its mode and
  * thresholds are read back to catch a chip that lost its setup.
+ * *read_failed is set, and never cleared, if the error is from the access.
  */
-static int pmi8998_thermal_check(struct pmi8998_vbus_safety *s)
+static int pmi8998_thermal_check(struct pmi8998_vbus_safety *s,
+				 bool *read_failed)
 {
 	struct i2c_client *client = s->thermal;
 	int val;
@@ -222,25 +243,33 @@ static int pmi8998_thermal_check(struct pmi8998_vbus_safety *s)
 		return -ENODEV;
 
 	val = gpiod_get_value_cansleep(s->alert);
+	if (val < 0)
+		return pmi8998_read_error(val, read_failed);
 	if (val)
-		return val < 0 ? val : -EOVERFLOW;
+		return -EOVERFLOW;
 
 	val = i2c_smbus_read_byte_data(client, ASP1690_MODE);
-	if (val < 0 || !(val & ASP1690_2DM))
-		return val < 0 ? val : -EIO;
+	if (val < 0)
+		return pmi8998_read_error(val, read_failed);
+	if (!(val & ASP1690_2DM))
+		return -EIO;
 
 	val = i2c_smbus_read_byte_data(client, ASP1690_HIGH);
+	if (val < 0)
+		return pmi8998_read_error(val, read_failed);
 	if (val != 0xff)
-		return val < 0 ? val : -EIO;
+		return -EIO;
 
 	val = i2c_smbus_read_byte_data(client, ASP1690_LOW);
+	if (val < 0)
+		return pmi8998_read_error(val, read_failed);
 	if (val != ASP1690_HOT)
-		return val < 0 ? val : -EIO;
+		return -EIO;
 
 	/* Do not acknowledge an alert in the health check. */
 	val = i2c_smbus_read_byte_data(client, ASP1690_FLAGS);
 	if (val < 0)
-		return val;
+		return pmi8998_read_error(val, read_failed);
 	return val & ASP1690_THERM_FLAGS ? -EOVERFLOW : 0;
 }
 
@@ -261,6 +290,7 @@ static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
 	struct device_node *bus;
 	struct device_link *link;
 	struct gpio_desc *enable;
+	bool read_failed = false;
 	int ret, mode, rev;
 
 	bus = of_parse_phandle(dev->of_node, "asus,asp1690-bus", 0);
@@ -322,13 +352,14 @@ static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
 	if (ret < 0)
 		return ret;
 	s->thermal_ready = true;
-	ret = pmi8998_thermal_check(s);
+	ret = pmi8998_thermal_check(s, &read_failed);
 	if (!ret)
 		dev_dbg(dev, "ASP1690 revision %#x, connector comparator verified\n", rev);
 	return ret;
 }
 #else
-static int pmi8998_thermal_check(struct pmi8998_vbus_safety *s)
+static int pmi8998_thermal_check(struct pmi8998_vbus_safety *s,
+				 bool *read_failed)
 {
 	return of_property_present(s->dev->of_node, "asus,asp1690-bus") ?
 		-EOPNOTSUPP : 0;
@@ -407,20 +438,43 @@ static irqreturn_t pmi8998_thermal_irq(int irq, void *data)
 #define Z01R_MOISTURE_LOW_UV 200000
 #define Z01R_MOISTURE_HIGH_UV 1300000
 
-static int pmi8998_moisture_check(struct pmi8998_vbus_safety *s)
+static int pmi8998_moisture_check(struct pmi8998_vbus_safety *s,
+				  bool *read_failed)
 {
 	int i, uv, ret;
 
 	for (i = 0; s->moisture && i < 10; i++) {
 		ret = iio_read_channel_processed(s->moisture, &uv);
 		if (ret < 0)
-			return ret;
+			return pmi8998_read_error(ret, read_failed);
 		if (uv < Z01R_MOISTURE_LOW_UV || uv > Z01R_MOISTURE_HIGH_UV)
 			return 0;
 		if (i != 9)
 			msleep(300);
 	}
 	return s->moisture ? -ENOMSG : 0;
+}
+
+/*
+ * Both sensors, for the poll and resume. A comparator that cannot be read must
+ * not hide a wet connector, so the ADC is sampled then too. *read_failed is
+ * only returned set if neither sensor reported against the connector.
+ */
+static int pmi8998_connector_check(struct pmi8998_vbus_safety *s,
+				   bool *read_failed)
+{
+	bool thermal_unread = false, wet_unread = false;
+	int ret, wet;
+
+	*read_failed = false;
+	ret = pmi8998_thermal_check(s, &thermal_unread);
+	if (ret && !thermal_unread)
+		return ret;
+	wet = pmi8998_moisture_check(s, &wet_unread);
+	if (wet && !wet_unread)
+		return wet;
+	*read_failed = thermal_unread || wet_unread;
+	return ret ? ret : wet;
 }
 
 static int z01r_charger_sleep(struct pmi8998_vbus_safety *s, bool sleep);
@@ -451,6 +505,7 @@ static void pmi8998_thermal_poll(struct work_struct *work)
 {
 	struct pmi8998_vbus_safety *s =
 		container_of(to_delayed_work(work), struct pmi8998_vbus_safety, thermal_poll);
+	bool read_failed, unverified;
 	int ret;
 
 	mutex_lock(&s->lock);
@@ -465,13 +520,17 @@ static void pmi8998_thermal_poll(struct work_struct *work)
 		s->sink_suspend_pending = false;
 		mutex_unlock(&s->lock);
 	}
-	ret = pmi8998_thermal_check(s);
-	if (!ret)
-		ret = pmi8998_moisture_check(s);
+	ret = pmi8998_connector_check(s, &read_failed);
+	s->read_failures = read_failed ? s->read_failures + 1 : 0;
+	unverified = read_failed && s->read_failures < PMI8998_READ_FAIL_LIMIT;
 
-	if (ret)
+	if (unverified) {
+		dev_warn_ratelimited(s->dev,
+				     "connector sensor read failed (%d), retrying\n",
+				     ret);
+	} else if (ret) {
 		pmi8998_thermal_fault(s, ret);
-	else if (s->moisture && READ_ONCE(s->connector_recovery)) {
+	} else if (s->moisture && READ_ONCE(s->connector_recovery)) {
 		int uv, i, rc;
 		struct device_node *charger;
 
@@ -490,7 +549,7 @@ static void pmi8998_thermal_poll(struct work_struct *work)
 				/* Serialize the final check with the thermal IRQ. */
 				if (s->armed && !s->suspended && s->connector_recovery &&
 				    s->faulted && !s->sink_suspend_pending &&
-				    !pmi8998_thermal_check(s)) {
+				    !pmi8998_thermal_check(s, &read_failed)) {
 					rc = qcom_smbx_set_thermal_suspend(charger, false);
 					if (!rc) {
 						s->connector_recovery = false;
@@ -502,18 +561,23 @@ static void pmi8998_thermal_poll(struct work_struct *work)
 			}
 		}
 	}
-	pmi8998_retry_charger_resume(s);
+	/* Keep the PM vote until the sensors have answered or latched. */
+	if (!unverified)
+		pmi8998_retry_charger_resume(s);
 	if (READ_ONCE(s->armed) && !READ_ONCE(s->suspended) &&
 	    (READ_ONCE(s->sink_suspend_pending) ||
 	     READ_ONCE(s->charger_resume_pending) ||
 	     s->moisture || (READ_ONCE(s->sourcing) &&
 			     !READ_ONCE(s->faulted))))
-		schedule_delayed_work(&s->thermal_poll, msecs_to_jiffies(1000));
+		schedule_delayed_work(&s->thermal_poll,
+				      msecs_to_jiffies(unverified ?
+						PMI8998_READ_RETRY_MS : 1000));
 }
 
 static int pmi8998_safe_enable(struct regulator_dev *rdev)
 {
 	struct pmi8998_vbus_safety *s = rdev_get_drvdata(rdev);
+	bool read_failed = false;
 	unsigned int val;
 	int ret = -EIO;
 
@@ -529,7 +593,14 @@ static int pmi8998_safe_enable(struct regulator_dev *rdev)
 	mutex_unlock(&s->lock);
 
 	/* Sample before energizing VBUS; the ten-sample wet test may sleep. */
-	ret = pmi8998_moisture_check(s);
+	ret = pmi8998_moisture_check(s, &read_failed);
+	if (read_failed) {
+		/* Stay off. Type-C retries; the poll latches if it persists. */
+		dev_warn_ratelimited(s->dev,
+				     "connector ADC read failed, OTG not enabled: %d\n",
+				     ret);
+		return ret;
+	}
 	if (ret) {
 		mutex_lock(&s->lock);
 		/*
@@ -554,7 +625,13 @@ static int pmi8998_safe_enable(struct regulator_dev *rdev)
 		goto out;
 	}
 
-	ret = pmi8998_thermal_check(s);
+	ret = pmi8998_thermal_check(s, &read_failed);
+	if (read_failed) {
+		dev_warn_ratelimited(s->dev,
+				     "comparator read failed, OTG not enabled: %d\n",
+				     ret);
+		goto out;
+	}
 	if (ret)
 		goto fault;
 
@@ -960,6 +1037,7 @@ static int z01r_charger_sleep(struct pmi8998_vbus_safety *s, bool sleep)
 static void qcom_usb_vbus_complete(struct device *dev)
 {
 	struct pmi8998_vbus_safety *s = dev_get_drvdata(dev);
+	bool read_failed;
 	int ret;
 
 	if (!s || !s->pm_prepared)
@@ -967,15 +1045,18 @@ static void qcom_usb_vbus_complete(struct device *dev)
 	/* All device resume callbacks have finished: I2C and ADC are usable.
 	 * No source enable or connector recovery can race this check.
 	 */
-	ret = pmi8998_thermal_check(s);
-	if (!ret)
-		ret = pmi8998_moisture_check(s);
-	if (ret)
+	ret = pmi8998_connector_check(s, &read_failed);
+	if (read_failed)
+		dev_warn(dev, "resume: connector sensor read failed (%d); PM vote retained\n",
+			 ret);
+	else if (ret)
 		pmi8998_thermal_fault(s, ret);
 	/* If a fault vote could not reach the charger, retain the PM vote. */
 	if (READ_ONCE(s->sink_suspend_pending))
 		dev_err(dev, "resume: connector shutdown unconfirmed; PM vote retained\n");
-	pmi8998_retry_charger_resume(s);
+	/* After a failed read, the poll queued below decides. */
+	if (!read_failed)
+		pmi8998_retry_charger_resume(s);
 	mutex_lock(&s->lock);
 	s->suspended = false;
 	s->pm_prepared = false;
