@@ -11,6 +11,7 @@
 #include <linux/bitfield.h>
 #include <linux/delay.h>
 #include <linux/errno.h>
+#include <linux/hrtimer.h>
 #include <linux/input.h>
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
@@ -127,6 +128,8 @@
 #define HAP_WAVE_PLAY_RATE_MIN_US	0
 #define HAP_WAVE_PLAY_RATE_MAX_US	20475
 #define HAP_WAVE_PLAY_TIME_MAX_MS	15000
+/* A shorter off time does not restart the play time limit. */
+#define HAP_REST_MIN_MS			100
 
 #define AUTO_RES_ERR_POLL_TIME_NS	(20 * NSEC_PER_MSEC)
 #define HAPTICS_BACK_EMF_DELAY_US	20000
@@ -157,6 +160,9 @@ enum hap_play_control {
  * @regmap: Register map for the hardware block.
  * @input_dev: The input device used to receive events.
  * @work: Work to play effects and to retry a failed stop.
+ * @limit_timer: Queues the work when the play time limit is reached.
+ * @deadline: When the motor has to be stopped at the latest.
+ * @off_time: When the last effect was switched off.
  * @base: Base address of the regmap.
  * @active: Atomic value used to track if haptics are currently playing.
  * @play_irq: Fired to load the next wave pattern.
@@ -181,6 +187,9 @@ struct spmi_haptics {
 	struct regmap *regmap;
 	struct input_dev *haptics_input_dev;
 	struct delayed_work work;
+	struct hrtimer limit_timer;
+	ktime_t deadline;
+	ktime_t off_time;
 	u32 base;
 
 	atomic_t active;
@@ -763,6 +772,17 @@ static int spmi_haptics_stop(struct spmi_haptics *haptics)
 	return ret;
 }
 
+/* The play time limit is up: let the work stop the motor. */
+static enum hrtimer_restart spmi_haptics_limit_timer(struct hrtimer *timer)
+{
+	struct spmi_haptics *haptics = container_of(timer, struct spmi_haptics,
+						    limit_timer);
+
+	mod_delayed_work(system_freezable_wq, &haptics->work, 0);
+
+	return HRTIMER_NORESTART;
+}
+
 /*
  * Threaded function to update the haptics state.
  */
@@ -773,14 +793,29 @@ static void spmi_haptics_work(struct work_struct *work)
 
 	int ret;
 	bool enable;
+	ktime_t deadline;
 
 	enable = atomic_read(&haptics->active);
+	deadline = READ_ONCE(haptics->deadline);
 	dev_dbg(haptics->dev, "%s: state: %d\n", __func__, enable);
 
-	if (enable)
+	/* No effect, however long or endless, drives the motor past this. */
+	if (enable && !ktime_before(ktime_get(), deadline)) {
+		dev_warn_ratelimited(haptics->dev,
+				     "Effect stopped, limit is %d ms\n",
+				     HAP_WAVE_PLAY_TIME_MAX_MS);
+		enable = false;
+	}
+
+	if (enable) {
+		/* Armed first, so that a partly failed start is limited too. */
+		hrtimer_start(&haptics->limit_timer, deadline,
+			      HRTIMER_MODE_ABS);
 		ret = spmi_haptics_enable(haptics);
-	else
+	} else {
+		hrtimer_cancel(&haptics->limit_timer);
 		ret = spmi_haptics_stop(haptics);
+	}
 	if (ret < 0)
 		dev_err(haptics->dev, "Error setting haptics, ret=%d", ret);
 }
@@ -820,7 +855,8 @@ static int spmi_haptics_play_effect(struct input_dev *dev, void *data,
 				   effect->u.rumble.weak_magnitude / 2);
 
 	if (!haptics->magnitude) {
-		atomic_set(&haptics->active, 0);
+		if (atomic_xchg(&haptics->active, 0))
+			haptics->off_time = ktime_get();
 		goto end;
 	}
 
@@ -831,6 +867,16 @@ static int spmi_haptics_play_effect(struct input_dev *dev, void *data,
 
 	dev_dbg(haptics->dev, "%s: magnitude: %d, vmax: %d", __func__,
 		haptics->magnitude, haptics->vmax);
+
+	/*
+	 * The play time limit counts from the start of the motor. Strength
+	 * updates do not restart it, nor does the momentary off which
+	 * ff-memless puts between back-to-back repetitions of an effect.
+	 */
+	if (!atomic_read(&haptics->active) &&
+	    ktime_ms_delta(ktime_get(), haptics->off_time) >= HAP_REST_MIN_MS)
+		WRITE_ONCE(haptics->deadline,
+			   ktime_add_ms(ktime_get(), HAP_WAVE_PLAY_TIME_MAX_MS));
 
 	atomic_set(&haptics->active, 1);
 
@@ -868,6 +914,8 @@ static int spmi_haptics_probe(struct platform_device *pdev)
 		return ret;
 
 	INIT_DELAYED_WORK(&haptics->work, spmi_haptics_work);
+	hrtimer_setup(&haptics->limit_timer, spmi_haptics_limit_timer,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_ABS);
 
 	ret = of_property_read_u32(node, "reg", &haptics->base);
 	if (ret < 0) {
@@ -1048,6 +1096,7 @@ static void spmi_haptics_remove(struct platform_device *pdev)
 	 */
 	input_unregister_device(haptics->haptics_input_dev);
 	disable_delayed_work_sync(&haptics->work);
+	hrtimer_cancel(&haptics->limit_timer);
 	spmi_haptics_stop(haptics);
 }
 
