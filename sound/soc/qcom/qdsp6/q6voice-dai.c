@@ -125,6 +125,20 @@ static int q6voice_dai_open(struct snd_soc_component *component,
 	return 0;
 }
 
+static int q6voice_dai_pcm_new(struct snd_soc_component *component,
+			       struct snd_soc_pcm_runtime *rtd)
+{
+	size_t size = q6voice_dai_hardware.buffer_bytes_max;
+
+	/*
+	 * Voice audio never passes through the PCM, opening it only sets up the
+	 * call. The PCM core still writes to the buffer, e.g. when filling
+	 * silence, so there has to be one.
+	 */
+	return snd_pcm_set_fixed_buffer_all(rtd->pcm, SNDRV_DMA_TYPE_VMALLOC,
+					    NULL, size);
+}
+
 static int q6voice_get_mixer(struct snd_kcontrol *kcontrol,
 			     struct snd_ctl_elem_value *ucontrol, bool capture)
 {
@@ -1408,6 +1422,7 @@ static int q6voice_reg_write(struct snd_soc_component *component,
 static const struct snd_soc_component_driver q6voice_dai_component = {
 	.name = DRV_NAME,
 	.open = q6voice_dai_open,
+	.pcm_new = q6voice_dai_pcm_new,
 
 	.controls = q6voice_kcontrols,
 	.num_controls = ARRAY_SIZE(q6voice_kcontrols),
