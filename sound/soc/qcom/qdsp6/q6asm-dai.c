@@ -272,6 +272,14 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
 
 	if (ret < 0) {
 		dev_err(dev, "%s: q6asm_open_write failed\n", __func__);
+		/*
+		 * The DSP may still carry out an open it did not answer in
+		 * time, and close() only closes a running stream. Do not wait
+		 * for the answer, a dead DSP would hold us for another timeout.
+		 */
+		if (ret == -ETIMEDOUT)
+			q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
+					 CMD_CLOSE);
 		goto open_err;
 	}
 
