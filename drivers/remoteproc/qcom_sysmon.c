@@ -316,7 +316,8 @@ static bool ssctl_request_shutdown_wait(struct qcom_sysmon *sysmon)
 {
 	int ret;
 
-	ret = wait_for_completion_timeout(&sysmon->shutdown_comp, 10 * HZ);
+	/* 15 s from the request: what the response and the ack had between them */
+	ret = wait_for_completion_timeout(&sysmon->shutdown_comp, 15 * HZ);
 	if (ret)
 		return true;
 
@@ -357,6 +358,20 @@ static bool ssctl_request_shutdown(struct qcom_sysmon *sysmon)
 		return false;
 	}
 
+	/*
+	 * shutdown-ack decides the result where there is one. Some firmware
+	 * raises it and never answers the request (SDM845 SLPI with its sensors
+	 * in use), so do not sit out the response timeout first. A response, if
+	 * one is sent, comes ahead of the interrupt.
+	 */
+	if (sysmon->shutdown_irq > 0) {
+		acked = ssctl_request_shutdown_wait(sysmon);
+		if (try_wait_for_completion(&txn.completion) && resp.resp.result)
+			dev_err(sysmon->dev, "shutdown request rejected\n");
+		qmi_txn_cancel(&txn);
+		return acked;
+	}
+
 	ret = qmi_txn_wait(&txn, 5 * HZ);
 	if (ret < 0) {
 		dev_err(sysmon->dev, "timeout waiting for shutdown response\n");
@@ -366,9 +381,6 @@ static bool ssctl_request_shutdown(struct qcom_sysmon *sysmon)
 		dev_dbg(sysmon->dev, "shutdown request completed\n");
 		acked = true;
 	}
-
-	if (sysmon->shutdown_irq > 0)
-		return ssctl_request_shutdown_wait(sysmon);
 
 	return acked;
 }
