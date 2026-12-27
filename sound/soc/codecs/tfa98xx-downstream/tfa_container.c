@@ -1876,8 +1876,7 @@ enum tfa_error tfaContWriteProfile(struct tfa_device *tfa, int prof_idx,
 					manstate = TFA_GET_BF(tfa, MANSTATE);
 				if (manstate == 6) {
 					TFA_SET_BF_VOLATILE(tfa, SBSL, 1);
-					msleep_interruptible(
-						10); /* wait 10ms to avoid busload */
+					msleep(10); /* wait 10ms to avoid busload */
 					err = tfa98xx_powerdown(tfa, 1);
 					if (err)
 						return err;
@@ -1889,8 +1888,7 @@ enum tfa_error tfaContWriteProfile(struct tfa_device *tfa, int prof_idx,
 				if (!ready)
 					break;
 				else
-					msleep_interruptible(
-						10); /* wait 10ms to avoid busload */
+					msleep(10); /* wait 10ms to avoid busload */
 				tries++;
 			} while (tries <= 100);
 
@@ -1988,8 +1986,7 @@ enum tfa_error tfaContWriteProfile(struct tfa_device *tfa, int prof_idx,
 			if (!ready)
 				break;
 			else
-				msleep_interruptible(
-					10); /* wait 10ms to avoid busload */
+				msleep(10); /* wait 10ms to avoid busload */
 			tries++;
 		} while (tries <= 100);
 

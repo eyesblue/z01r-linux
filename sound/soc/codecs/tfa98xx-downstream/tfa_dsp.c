@@ -2047,8 +2047,7 @@ enum tfa_error tfa_cf_powerup(struct tfa_device *tfa)
 		if (status)
 			break;
 		else
-			msleep_interruptible(
-				10); /* wait 10ms to avoid busload */
+			msleep(10); /* wait 10ms to avoid busload */
 	}
 	if (tries == 0) { /* timedout */
 		pr_err("DSP subsystem start timed out\n");
