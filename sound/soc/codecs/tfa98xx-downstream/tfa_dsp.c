@@ -686,6 +686,8 @@ enum tfa_error tfa98xx_set_mtp(struct tfa_device *tfa, uint16_t value,
 	/* MTP setting failed due to timeout ?*/
 	if (error) {
 		tfa->dev_ops.faim_protect(tfa, 0);
+		/* a refused copy command ends up here too */
+		tfa98xx_update_lpm(tfa, 0);
 		return error;
 	}
 
