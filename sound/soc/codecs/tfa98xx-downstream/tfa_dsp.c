@@ -2207,8 +2207,15 @@ enum tfa_error tfaRunSpeakerBoost(struct tfa_device *tfa, int force,
 			return err;
 	}
 
+	/* after a failed write start over from reset */
+	if (tfa->cfg_incomplete && tfa_reset(tfa))
+		return tfa_error_fail;
+
 	/* Returns 1 when device is "cold" and 0 when device is warm */
 	value = tfa_is_cold(tfa);
+	/* taking it for warm would leave a cold chip unconfigured */
+	if (value < 0)
+		return tfa_error_fail;
 
 	pr_debug("Startup of device [%s] is a %sstart\n",
 		 tfaContDeviceName(tfa->cnt, tfa->dev_idx),
@@ -2224,6 +2231,7 @@ enum tfa_error tfaRunSpeakerBoost(struct tfa_device *tfa, int force,
 		/* This needs to be overwritten even in CF bypass */
 		tfa_dev_set_swprof(tfa, (unsigned short)profile);
 		tfa_dev_set_swvstep(tfa, 0);
+		tfa->cfg_incomplete = 0;
 	}
 
 	return err;
@@ -2348,6 +2356,7 @@ enum tfa_error tfaRunStartup(struct tfa_device *tfa, int profile)
 	enum tfa_error err = tfa_error_ok;
 	struct TfaDeviceList *dev = tfaContDevice(tfa->cnt, tfa->dev_idx);
 	int i, noinit = 0, audfs = 0, fractdel = 0;
+	unsigned int i2c_errors = tfa->i2c_errors;
 
 	if (dev == NULL)
 		return tfa_error_fail;
@@ -2367,9 +2376,14 @@ enum tfa_error tfaRunStartup(struct tfa_device *tfa, int profile)
 		/* Read AUDFS & FRACTDEL prior to (re)init. */
 		audfs = TFA_GET_BF(tfa, AUDFS);
 		fractdel = TFA_GET_BF(tfa, FRACTDEL);
+		/* an error code must not be written back as their value */
+		if (audfs < 0 || fractdel < 0)
+			goto incomplete;
 		/* load the optimal TFA98XX in HW settings */
 		err = tfa98xx_init(tfa);
 		WARN_ON(err);
+		if (err)
+			goto incomplete;
 
 		/* Restore audfs & fractdel after coldboot, so we can calibrate with correct fs setting.
 		 * in case something else was given in cnt file, profile below will apply this. */
@@ -2378,7 +2392,7 @@ enum tfa_error tfaRunStartup(struct tfa_device *tfa, int profile)
 #ifdef __KERNEL__
 		if ((tfa->dynamicTDMmode == 3) &&
 		    tfa_dev_set_tdm_bitwidth(tfa, tfa->bitwidth))
-			return tfa_error_fail;
+			goto incomplete;
 #endif
 	} else {
 		pr_debug(
@@ -2390,13 +2404,20 @@ enum tfa_error tfaRunStartup(struct tfa_device *tfa, int profile)
 /* this will run the list until a non-register item is encountered */
 	err = tfaContWriteRegsDev(tfa); /* write device register settings */
 	WARN_ON(err);
+	if (err)
+		goto incomplete;
 /* also write register the settings from the default profile */
 /* NOTE we may still have ACS=1 so we can switch sample rate here */
 	err = tfaContWriteRegsProf(tfa, profile);
 	WARN_ON(err);
+	if (err)
+		goto incomplete;
 
 	/* Factory trimming for the Boost converter */
 	tfa->dev_ops.factory_trimmer(tfa);
+	/* also catches the writes above whose result nobody looks at */
+	if (tfa->i2c_errors != i2c_errors)
+		goto incomplete;
 	/* Go to the initCF state */
 	tfa_dev_set_state(
 		tfa, TFA_STATE_INIT_CF,
@@ -2406,6 +2427,18 @@ enum tfa_error tfaRunStartup(struct tfa_device *tfa, int profile)
 	err = tfa_show_current_state(tfa);
 
 	return err;
+
+incomplete:
+	/*
+	 * Parts of the chip still hold reset values. MANSCONF must stay clear:
+	 * it marks the chip as configured, which would get it unmuted as it is
+	 * and never written again.
+	 */
+	pr_err("tfa98xx: 0x%02x: configuration failed, amplifier left off\n",
+	       tfa->slave_address);
+	tfa->cfg_incomplete = 1;
+	tfa98xx_powerdown(tfa, 1);
+	return tfa_error_fail;
 }
 
 /*
@@ -2444,6 +2477,7 @@ enum tfa_error tfa_dev_start(struct tfa_device *tfa, int next_profile,
 {
 	enum tfa_error err = tfa_error_ok;
 	int active_profile = -1;
+	unsigned int i2c_errors = tfa->i2c_errors;
 
 	/* Get currentprofile */
 	active_profile = tfa_dev_get_swprof(tfa);
@@ -2526,6 +2560,18 @@ enum tfa_error tfa_dev_start(struct tfa_device *tfa, int next_profile,
 	}
 
 error_exit:
+	/*
+	 * After a failed access the chip may hold half a profile, or a profile
+	 * number that does not match what was written. Turn it off and have the
+	 * next start reset it: asking for the profile it claims to have would
+	 * otherwise write nothing.
+	 */
+	if (err == tfa_error_ok && tfa->i2c_errors != i2c_errors)
+		err = tfa_error_fail;
+	if (err != tfa_error_ok) {
+		tfa->cfg_incomplete = 1;
+		tfa98xx_powerdown(tfa, 1);
+	}
 	tfa_show_current_state(tfa);
 
 	return err;
@@ -2719,7 +2765,9 @@ int tfa_is_cold(struct tfa_device *tfa)
 			else /* no dsp or cold */
 				value = 1; /* cold */
 		} else {
-			value = (TFA_GET_BF(tfa, MANSCONF) == 0);
+			value = TFA_GET_BF(tfa, MANSCONF);
+			if (value >= 0)
+				value = (value == 0);
 		}
 	} else {
 		value = TFA_GET_BF(tfa, ACS);
@@ -3064,7 +3112,8 @@ enum tfa_error tfa_dev_set_state(struct tfa_device *tfa, enum tfa_state state,
 	if (state & TFA_STATE_MUTE)
 		tfa98xx_set_mute(tfa, Tfa98xx_Mute_Amplifier);
 
-	if (state & TFA_STATE_UNMUTE)
+	/* stays muted until a cold start has written everything */
+	if ((state & TFA_STATE_UNMUTE) && !tfa->cfg_incomplete)
 		tfa98xx_set_mute(tfa, Tfa98xx_Mute_Off);
 
 	tfa->state = state;

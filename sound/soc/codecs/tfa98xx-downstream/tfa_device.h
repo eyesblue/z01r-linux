@@ -236,6 +236,8 @@ struct tfa_device {
 	struct kmem_cache *cachep; /**< Memory allocator handle */
 	struct tfa_bf_mapping bf; /**< per-device bitfield addresses */
 	char fw_itf_ver[4]; /* Firmware ITF version */
+	unsigned int i2c_errors; /**< register accesses that ran out of retries */
+	int cfg_incomplete; /**< set after a failed write: stay muted, reset */
 };
 
 /**

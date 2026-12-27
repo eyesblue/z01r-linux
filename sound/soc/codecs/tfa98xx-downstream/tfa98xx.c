@@ -141,15 +141,24 @@ static enum tfa_error tfa98xx_tfa_start(struct tfa98xx *tfa98xx,
 	if (err == tfa_error_ok && tfa98xx->tfa->is_probus_device &&
 	    tfa98xx->audio_mode == SND_SOC_DAIFMT_I2S &&
 	    tfa98xx->tfa->bitwidth > 0) {
+		unsigned int i2c_errors = tfa98xx->tfa->i2c_errors;
+
 		if (tfa_dev_set_tdm_bitwidth(tfa98xx->tfa,
 					   tfa98xx->tfa->bitwidth)) {
+			/* half a frame setting: stay muted, reset next time */
+			tfa98xx->tfa->cfg_incomplete = 1;
 			tfa_dev_stop(tfa98xx->tfa);
 			return tfa_error_fail;
 		}
 		/* Disabling TDM invalidates the source settings on Probus. */
 		err = tfa_dev_set_state(tfa98xx->tfa,
 					TFA_STATE_OPERATING | TFA_STATE_MUTE, 0);
+		/* tfa_dev_set_state() does not report failed writes */
+		if (err == tfa_error_ok &&
+		    tfa98xx->tfa->i2c_errors != i2c_errors)
+			err = tfa_error_fail;
 		if (err != tfa_error_ok) {
+			tfa98xx->tfa->cfg_incomplete = 1;
 			tfa_dev_stop(tfa98xx->tfa);
 			return err;
 		}
@@ -1030,6 +1039,7 @@ retry:
 			msleep(I2C_RETRY_DELAY);
 			goto retry;
 		}
+		tfa->i2c_errors++;
 		return tfa_error_fail;
 	}
 		dev_dbg(&tfa98xx->i2c->dev, "	WR reg=0x%02x, val=0x%04x %s\n",
@@ -1068,6 +1078,7 @@ retry:
 			msleep(I2C_RETRY_DELAY);
 			goto retry;
 		}
+		tfa->i2c_errors++;
 		return tfa_error_fail;
 	}
 	*val = value & 0xffff;
@@ -1360,7 +1371,8 @@ static void tfa98xx_process_container(const struct firmware *cont, void *context
 			return;
 		}
 	}
-	if (tfa_is_cold(tfa98xx->tfa) == 0)
+	/* reset a warm chip, also when it cannot tell */
+	if (tfa_is_cold(tfa98xx->tfa) <= 0)
 		tfa_reset(tfa98xx->tfa);
 
 	/* Preload settings using internal clock on TFA2 */
