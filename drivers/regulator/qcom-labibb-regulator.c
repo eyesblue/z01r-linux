@@ -98,8 +98,9 @@ struct labibb_regulator {
 	int				ocp_irq;
 	int				ocp_irq_count;
 	int				fatal_count;
-	struct mutex			enable_lock;	/* Protects wanted */
+	struct mutex			enable_lock;	/* Protects wanted, sc_gave_up */
 	bool				wanted;
+	bool				sc_gave_up;
 };
 
 struct labibb_regulator_data {
@@ -130,8 +131,23 @@ static int qcom_labibb_disable(struct regulator_dev *rdev)
 
 	mutex_lock(&vreg->enable_lock);
 	ret = regulator_disable_regmap(rdev);
-	if (!ret)
+	if (!ret) {
 		vreg->wanted = false;
+
+		/*
+		 * The short circuit worker gave up and left its interrupt
+		 * disabled. Watch the rail again before it is next powered.
+		 */
+		if (vreg->sc_gave_up) {
+			vreg->sc_gave_up = false;
+			vreg->sc_count = 0;
+			vreg->sc_fatal_count = 0;
+			clear_bit(0, &vreg->sc_pending);
+			enable_irq(vreg->sc_irq);
+			dev_info(vreg->dev, "%s: short circuit monitoring restored\n",
+				 vreg->desc.name);
+		}
+	}
 	mutex_unlock(&vreg->enable_lock);
 
 	return ret;
@@ -476,19 +492,24 @@ static void qcom_labibb_sc_recovery_worker(struct work_struct *work)
 		mutex_unlock(&vreg->enable_lock);
 		goto done;
 	}
-	mutex_unlock(&vreg->enable_lock);
 
 	/*
 	 * If we tried to check the regulator status multiple times but we
-	 * kept failing, then just bail out, as the Portable Batch System
-	 * (PBS) will disable the vregs for us, preventing hardware damage.
+	 * kept failing, or there were too many short-circuit events, then
+	 * throw in the towel: the Portable Batch System (PBS) will disable
+	 * the vregs for us, preventing hardware damage. The interrupt stays
+	 * disabled until the consumer turns the regulator off.
 	 */
-	if (vreg->sc_fatal_count > LABIBB_MAX_FATAL_COUNT)
+	if (vreg->sc_fatal_count > LABIBB_MAX_FATAL_COUNT ||
+	    vreg->sc_count > LABIBB_MAX_SC_COUNT) {
+		vreg->sc_gave_up = true;
+		dev_err(vreg->dev,
+			"%s: giving up on short circuit, not monitored until turned off\n",
+			vreg->desc.name);
+		mutex_unlock(&vreg->enable_lock);
 		return;
-
-	/* Too many short-circuit events. Throw in the towel. */
-	if (vreg->sc_count > LABIBB_MAX_SC_COUNT)
-		return;
+	}
+	mutex_unlock(&vreg->enable_lock);
 
 	/*
 	 * The Portable Batch System (PBS) automatically disables LAB
