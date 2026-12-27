@@ -299,6 +299,15 @@ static int add_sr_to_profile(struct tfa98xx *tfa98xx, char *basename, int len,
 	return 0;
 }
 
+/*
+ * The controls walk every probed amplifier. One whose container callback did
+ * not get through has no register ops and no valid dev_idx: leave it alone.
+ */
+static bool tfa98xx_usable(struct tfa98xx *tfa98xx)
+{
+	return tfa98xx->dsp_fw_state == TFA98XX_DSP_FW_OK;
+}
+
 static int tfa98xx_get_vstep(struct snd_kcontrol *kcontrol,
 			     struct snd_ctl_elem_value *ucontrol)
 {
@@ -317,8 +326,12 @@ static int tfa98xx_get_vstep(struct snd_kcontrol *kcontrol,
 
 	mutex_lock(&tfa98xx_mutex);
 	list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
-		int vstep = tfa98xx->prof_vsteps[profile];
+		int vstep;
 
+		if (!tfa98xx_usable(tfa98xx))
+			continue;
+
+		vstep = tfa98xx->prof_vsteps[profile];
 		ucontrol->value.integer.value[tfa98xx->tfa->dev_idx] =
 			tfacont_get_max_vstep(tfa98xx->tfa, profile) - vstep -
 			1;
@@ -350,9 +363,12 @@ static int tfa98xx_set_vstep(struct snd_kcontrol *kcontrol,
 		int vstep, vsteps;
 		int ready = 0;
 		int new_vstep;
-		int value =
-			ucontrol->value.integer.value[tfa98xx->tfa->dev_idx];
+		int value;
 
+		if (!tfa98xx_usable(tfa98xx))
+			continue;
+
+		value = ucontrol->value.integer.value[tfa98xx->tfa->dev_idx];
 		vstep = tfa98xx->prof_vsteps[profile];
 		vsteps = tfacont_get_max_vstep(tfa98xx->tfa, profile);
 
@@ -392,6 +408,8 @@ static int tfa98xx_set_vstep(struct snd_kcontrol *kcontrol,
 
 	if (change) {
 		list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
+			if (!tfa98xx_usable(tfa98xx))
+				continue;
 			mutex_lock(&tfa98xx->dsp_lock);
 			tfa_dev_set_state(tfa98xx->tfa, TFA_STATE_UNMUTE, 0);
 			mutex_unlock(&tfa98xx->dsp_lock);
@@ -475,6 +493,9 @@ static int tfa98xx_set_profile(struct snd_kcontrol *kcontrol,
 		int err;
 		int ready = 0;
 
+		if (!tfa98xx_usable(tfa98xx))
+			continue;
+
 		/* update 'real' profile (container profile) */
 		tfa98xx->profile = prof_idx;
 		tfa98xx->vstep = tfa98xx->prof_vsteps[prof_idx];
@@ -508,6 +529,8 @@ static int tfa98xx_set_profile(struct snd_kcontrol *kcontrol,
 
 	if (change) {
 		list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
+			if (!tfa98xx_usable(tfa98xx))
+				continue;
 			mutex_lock(&tfa98xx->dsp_lock);
 			tfa_dev_set_state(tfa98xx->tfa, TFA_STATE_UNMUTE, 0);
 			mutex_unlock(&tfa98xx->dsp_lock);
@@ -562,6 +585,8 @@ static int tfa98xx_get_stop_ctl(struct snd_kcontrol *kcontrol,
 
 	mutex_lock(&tfa98xx_mutex);
 	list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
+		if (!tfa98xx_usable(tfa98xx))
+			continue;
 		ucontrol->value.integer.value[tfa98xx->tfa->dev_idx] = 0;
 	}
 	mutex_unlock(&tfa98xx_mutex);
@@ -577,8 +602,12 @@ static int tfa98xx_set_stop_ctl(struct snd_kcontrol *kcontrol,
 	mutex_lock(&tfa98xx_mutex);
 	list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
 		int ready = 0;
-		int i = tfa98xx->tfa->dev_idx;
+		int i;
 
+		if (!tfa98xx_usable(tfa98xx))
+			continue;
+
+		i = tfa98xx->tfa->dev_idx;
 		tfa98xx_dsp_system_stable(tfa98xx->tfa, &ready);
 
 		if ((ucontrol->value.integer.value[i] != 0) && ready) {
@@ -630,8 +659,12 @@ static int tfa98xx_set_cal_ctl(struct snd_kcontrol *kcontrol,
 	mutex_lock(&tfa98xx_mutex);
 	list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
 		enum tfa_error err;
-		int i = tfa98xx->tfa->dev_idx;
+		int i;
 
+		if (!tfa98xx_usable(tfa98xx))
+			continue;
+
+		i = tfa98xx->tfa->dev_idx;
 		tfa98xx->cal_data = (uint16_t)ucontrol->value.integer.value[i];
 
 		mutex_lock(&tfa98xx->dsp_lock);
@@ -652,9 +685,18 @@ static int tfa98xx_get_cal_ctl(struct snd_kcontrol *kcontrol,
 			       struct snd_ctl_elem_value *ucontrol)
 {
 	struct tfa98xx *tfa98xx;
+	int ret = 0;
 
 	mutex_lock(&tfa98xx_mutex);
 	list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
+		/*
+		 * No made up value for a missing amplifier: a saved mixer
+		 * state would write it back as calibration.
+		 */
+		if (!tfa98xx_usable(tfa98xx)) {
+			ret = -ENODEV;
+			continue;
+		}
 		mutex_lock(&tfa98xx->dsp_lock);
 		ucontrol->value.integer.value[tfa98xx->tfa->dev_idx] =
 			tfa_dev_mtp_get(tfa98xx->tfa, TFA_MTP_RE25_PRIM);
@@ -662,7 +704,7 @@ static int tfa98xx_get_cal_ctl(struct snd_kcontrol *kcontrol,
 	}
 	mutex_unlock(&tfa98xx_mutex);
 
-	return 0;
+	return ret;
 }
 
 static int tfa98xx_create_controls(struct tfa98xx *tfa98xx)
@@ -1303,7 +1345,13 @@ static void tfa98xx_process_container(const struct firmware *cont, void *context
 	/* set default profile/vstep */
 	tfa98xx->profile = 0;
 	tfa98xx->vstep = 0;
+	/*
+	 * Under tfa98xx_mutex: the control walkers hold it, so one that sees
+	 * FW_OK also sees everything set up above.
+	 */
+	mutex_lock(&tfa98xx_mutex);
 	tfa98xx->dsp_fw_state = TFA98XX_DSP_FW_OK;
+	mutex_unlock(&tfa98xx_mutex);
 	/* Only controls for master device */
 	if (tfa98xx->tfa->dev_idx == 0) {
 		ret = tfa98xx_attach_controls(tfa98xx);
