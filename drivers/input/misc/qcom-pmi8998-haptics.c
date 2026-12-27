@@ -143,6 +143,9 @@
 #define SC_MAX_COUNT			5
 #define SC_COUNT_RST_DELAY_US		1000000
 
+#define HAP_BUSY_POLL_US		1000
+#define HAP_BUSY_TIMEOUT_US		100000
+
 #define HAP_STOP_TRIES			3
 #define HAP_STOP_RETRY_MS		20
 #define HAP_STOP_RETRY_LATER_MS		1000
@@ -566,6 +569,7 @@ static int spmi_haptics_init(struct spmi_haptics *haptics)
 	int ret;
 	u8 val, mask;
 	u16 play_rate;
+	unsigned int status;
 
 	/* A crash or forced reboot can leave the previous effect playing. */
 	ret = spmi_haptics_write_play_control(haptics, HAP_STOP);
@@ -575,6 +579,17 @@ static int spmi_haptics_init(struct spmi_haptics *haptics)
 	ret = spmi_haptics_module_enable(haptics, false);
 	if (ret < 0)
 		return ret;
+
+	/*
+	 * BUSY may stay set for a while if that cut an effect short, and the
+	 * play mode cannot be set until it clears. That check still decides.
+	 */
+	ret = regmap_read_poll_timeout(haptics->regmap,
+				       haptics->base + HAP_STATUS_1_REG,
+				       status, !(status & HAP_BUSY_BIT),
+				       HAP_BUSY_POLL_US, HAP_BUSY_TIMEOUT_US);
+	if (ret < 0)
+		dev_warn(haptics->dev, "Not idle after stopping, ret=%d\n", ret);
 
 	ret = spmi_haptics_write_masked(haptics, haptics->base + HAP_CFG1_REG,
 		HAP_ACT_TYPE_MASK, haptics->actuator_type);
