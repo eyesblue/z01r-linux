@@ -2,6 +2,7 @@
 #include <linux/kernel.h>
 #include <linux/delay.h>
 #include <linux/slab.h>
+#include <linux/string.h>
 #include <linux/crc32.h>
 #include <linux/ctype.h>
 /*
@@ -17,6 +18,271 @@
 #define MODULE_BIQUADFILTERBANK 2
 #define BIQUAD_COEFF_SIZE 6
 
+
+/* TfaProfileList.length counts the name as well, list[] holds one less */
+static int tfa_cnt_prof_nitems(const struct TfaProfileList *prof)
+{
+	return prof->length - 1;
+}
+
+/*
+ * The CRC only shows that the file arrived as it was written, not that it is
+ * well formed: the parser follows the offsets and lengths stored in the file
+ * without looking at them again. Check them all once, when the file is loaded,
+ * so that a damaged or hand made container is refused instead of sending the
+ * parser out of bounds.
+ */
+static bool tfa_cnt_span_ok(const struct TfaContainer *cont, u32 offset,
+			    u32 len)
+{
+	return offset <= cont->size && len <= cont->size - offset;
+}
+
+/* the string behind a dscString descriptor ends inside the file */
+static bool tfa_cnt_string_ok(const struct TfaContainer *cont,
+			      const struct TfaDescPtr *dsc)
+{
+	if (dsc->type != dscString)
+		return true; /* tfaContGetString() does not follow it */
+
+	return dsc->offset < cont->size &&
+	       memchr((const u8 *)cont + dsc->offset, '\0',
+		      cont->size - dsc->offset);
+}
+
+/*
+ * A volume step file holds, for each step, a count of register pairs (4 bytes
+ * each), a count of messages and then per message a type, a 24 bit length and
+ * the payload: length bytes for the info type 3, length 3 byte words for the
+ * rest. Messages are copied into objects of tfa->cachep, PAGE_SIZE each.
+ */
+static bool tfa_cnt_vstep_ok(const struct TfaHeader *hdr)
+{
+	const struct TfaVolumeStepMax2File *vp = (const void *)hdr;
+	const u8 *p = vp->vstepsBin;
+	const u8 *end = (const u8 *)hdr + hdr->size;
+	int i, j, nr;
+	u32 len;
+
+	for (i = 0; i < vp->NrOfVsteps; i++) {
+		/* both counts and the registers between them */
+		if (end - p < 1 || end - p < 2 + p[0] * 4)
+			return false;
+		p += 1 + p[0] * 4;
+		nr = *p++;
+
+		for (j = 0; j < nr; j++) {
+			if (end - p < 4)
+				return false;
+			len = p[1] << 16 | p[2] << 8 | p[3];
+			if (p[0] != 3) {
+				/* the command id is the first word */
+				if (len == 0 || len > PAGE_SIZE / 3)
+					return false;
+				len *= 3;
+			}
+			if (len > end - p - 4)
+				return false;
+			p += 4 + len;
+		}
+	}
+
+	return true;
+}
+
+/* TfaFileDsc: name, length, then a file that starts with a TfaHeader */
+static bool tfa_cnt_file_ok(const struct TfaContainer *cont,
+			    const struct TfaDescPtr *dsc)
+{
+	const struct TfaFileDsc *file;
+	const struct TfaHeader *hdr;
+	u32 offset = dsc->offset;
+	u32 min = sizeof(*hdr);
+
+	if (!tfa_cnt_span_ok(cont, offset, sizeof(*file)))
+		return false;
+
+	file = (const struct TfaFileDsc *)((const u8 *)cont + offset);
+	if (file->size < sizeof(*hdr) ||
+	    !tfa_cnt_span_ok(cont, offset + sizeof(*file), file->size))
+		return false;
+
+	hdr = (const struct TfaHeader *)file->data;
+
+	/* tfa_cnt_get_patch_version() reads the last 3 bytes of a patch */
+	if (dsc->type == dscPatch)
+		min += 3;
+
+	/* what tfaContWriteFile() takes for granted for each file type */
+	switch (hdr->id) {
+	case volstepHdr:
+		min = max_t(u32, min, sizeof(struct TfaVolumeStepMax2File));
+		break;
+	case speakerHdr:
+		min = max_t(u32, min, sizeof(struct TfaSpkHeader) +
+					      sizeof(struct TfaFWVer));
+		break;
+	case equalizerHdr:
+		min = max_t(u32, min, sizeof(struct TfaEqualizerFile));
+		break;
+	case drcHdr:
+		if (hdr->version[0] == TFA_DR3_VERSION)
+			min = max_t(u32, min, sizeof(struct TfaDrcFile2));
+		else /* two blocks of 381 bytes */
+			min = max_t(u32, min,
+				    sizeof(struct TfaDrcFile) + 2 * 381);
+		break;
+	default:
+		break;
+	}
+
+	if (hdr->size < min || hdr->size > file->size)
+		return false;
+
+	/* a DR3 payload is copied into an object of tfa->cachep */
+	if (hdr->id == drcHdr && hdr->version[0] == TFA_DR3_VERSION &&
+	    hdr->size - sizeof(struct TfaDrcFile2) > PAGE_SIZE)
+		return false;
+
+	return hdr->id != volstepHdr || tfa_cnt_vstep_ok(hdr);
+}
+
+/* a list entry and whatever it points at */
+static bool tfa_cnt_item_ok(const struct TfaContainer *cont,
+			    const struct TfaDescPtr *dsc)
+{
+	u32 offset = dsc->offset;
+	const u8 *data = (const u8 *)cont + offset;
+	u32 len;
+
+	switch (dsc->type) {
+	case dscBitfield:
+		len = sizeof(struct TfaBitfield);
+		break;
+	case dscRegister:
+		len = sizeof(struct TfaRegpatch);
+		break;
+	case dscString:
+		return tfa_cnt_string_ok(cont, dsc);
+	case dscFile:
+	case dscPatch:
+		return tfa_cnt_file_ok(cont, dsc);
+	case dscMode:
+		len = sizeof(struct TfaUseCase);
+		break;
+	case dscFeatures:
+		len = sizeof(struct TfaFeatures);
+		break;
+	case dscFilter:
+		len = sizeof(union TfaContBiquad);
+		break;
+	case dscCfMem:
+		/* TfaDspMem: type, address, size in words, words */
+		if (!tfa_cnt_span_ok(cont, offset, sizeof(struct TfaDspMem)))
+			return false;
+		len = sizeof(struct TfaDspMem) +
+		      ((const struct TfaDspMem *)data)->size * sizeof(int);
+		break;
+	case dscCmd:
+		/* 16 bit length, then a command starting with a 3 byte id */
+		if (!tfa_cnt_span_ok(cont, offset, 2))
+			return false;
+		len = 2 + max(data[0] | data[1] << 8, 3);
+		break;
+	case dscSetInputSelect:
+	case dscSetOutputSelect:
+	case dscSetProgramConfig:
+	case dscSetLagW:
+	case dscSetGains:
+	case dscSetvBatFactors:
+	case dscSetSensesCal:
+	case dscSetSensesDelay:
+	case dscSetMBDrc:
+	case dscSetFwkUseCase:
+	case dscSetVddpConfig:
+		/*
+		 * TfaMsg: size in words, command id, words. The words go
+		 * into buffers of MEMTRACK_MAX_WORDS.
+		 */
+		if (!tfa_cnt_span_ok(cont, offset, 4) ||
+		    data[0] > MEMTRACK_MAX_WORDS)
+			return false;
+		len = 4 + data[0] * sizeof(int);
+		break;
+	default:
+		return true; /* the offset of other types is not followed */
+	}
+
+	return tfa_cnt_span_ok(cont, offset, len);
+}
+
+static bool tfa_cnt_prof_ok(const struct TfaContainer *cont, u32 offset)
+{
+	const struct TfaProfileList *prof;
+	int i;
+
+	if (!tfa_cnt_span_ok(cont, offset, sizeof(*prof)))
+		return false;
+
+	prof = (const struct TfaProfileList *)((const u8 *)cont + offset);
+	/* length counts the name too, so it is at least 1 */
+	if (prof->length == 0 ||
+	    !tfa_cnt_span_ok(cont, offset + sizeof(*prof),
+			     tfa_cnt_prof_nitems(prof) * sizeof(prof->list[0])) ||
+	    !tfa_cnt_string_ok(cont, &prof->name))
+		return false;
+
+	for (i = 0; i < tfa_cnt_prof_nitems(prof); i++)
+		if (!tfa_cnt_item_ok(cont, &prof->list[i]))
+			return false;
+
+	return true;
+}
+
+static bool tfa_cnt_dev_ok(const struct TfaContainer *cont, u32 offset)
+{
+	const struct TfaDeviceList *dev;
+	int i, nprof = 0;
+
+	if (!tfa_cnt_span_ok(cont, offset, sizeof(*dev)))
+		return false;
+
+	dev = (const struct TfaDeviceList *)((const u8 *)cont + offset);
+	if (!tfa_cnt_span_ok(cont, offset + sizeof(*dev),
+			     dev->length * sizeof(dev->list[0])) ||
+	    !tfa_cnt_string_ok(cont, &dev->name))
+		return false;
+
+	for (i = 0; i < dev->length; i++) {
+		if (dev->list[i].type == dscProfile) {
+			/* profile numbers index prof_vsteps[] */
+			if (++nprof > TFACONT_MAXPROFS ||
+			    !tfa_cnt_prof_ok(cont, dev->list[i].offset))
+				return false;
+		} else if (!tfa_cnt_item_ok(cont, &dev->list[i])) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+static bool tfa_cnt_layout_ok(const struct TfaContainer *cont)
+{
+	int i;
+
+	/* the device lists come first in the index table */
+	if (!tfa_cnt_span_ok(cont, offsetof(struct TfaContainer, index),
+			     cont->ndev * sizeof(cont->index[0])))
+		return false;
+
+	for (i = 0; i < cont->ndev; i++)
+		if (cont->index[i].type != dscDevice ||
+		    !tfa_cnt_dev_ok(cont, cont->index[i].offset))
+			return false;
+
+	return true;
+}
 
 /*
  * check the container file
@@ -63,6 +329,11 @@ enum tfa_error tfa_load_cnt(void *cnt, int length)
 	    (cntbuf->subversion[0] != '0')) {
 		pr_err("container sub-version not supported: %c%c\n",
 		       cntbuf->subversion[0], cntbuf->subversion[1]);
+		return tfa_error_container;
+	}
+
+	if (!tfa_cnt_layout_ok(cntbuf)) {
+		pr_err("offset or length out of bounds in container\n");
 		return tfa_error_container;
 	}
 
@@ -255,7 +526,7 @@ struct TfaFileDsc *tfacont_getfiledata(struct tfa_device *tfa, int prof_idx,
 		return NULL;
 	}
 
-	for (i = 0; i < prof->length; i++) {
+	for (i = 0; i < tfa_cnt_prof_nitems(prof); i++) {
 		if (prof->list[i].type == dscFile) {
 			file = (struct TfaFileDsc *)(prof->list[i].offset +
 						(uint8_t *)tfa->cnt);
@@ -804,6 +1075,8 @@ int tfa_cnt_get_patch_version(struct tfa_device *tfa)
 		return -1;
 
 	patchdsc = tfa_cnt_get_dsc(tfa->cnt, dscPatch, tfa->dev_idx);
+	if (patchdsc == NULL)
+		return -1;
 	patchdsc += 2; /* first the filename dsc and filesize, so skip them */
 	patchfile = (struct TfaPatchFile *)patchdsc;
 
@@ -1035,7 +1308,7 @@ enum tfa_error tfaContWriteRegsProf(struct tfa_device *tfa, int prof_idx)
 			 tfaContGetString(tfa->cnt, &prof->name), prof_idx);
 
 	/* process the list until the end of the profile or the default section */
-	for (i = 0; i < prof->length; i++) {
+	for (i = 0; i < tfa_cnt_prof_nitems(prof); i++) {
 		/* We only want to write the values before the default section when we switch profile */
 		if (prof->list[i].type == dscDefault)
 			break;
@@ -1220,7 +1493,7 @@ enum tfa_error tfaContWriteFilesProf(struct tfa_device *tfa, int prof_idx,
 	}
 
 	/* process the list and write all files	*/
-	for (i = 0; i < prof->length; i++) {
+	for (i = 0; i < tfa_cnt_prof_nitems(prof); i++) {
 		switch (prof->list[i].type) {
 		case dscFile:
 			file = (struct TfaFileDsc *)(prof->list[i].offset +
@@ -1396,7 +1669,7 @@ unsigned int tfa98xx_get_profile_sr(struct tfa_device *tfa,
 		return 0;
 
 	/* Check profile fields first */
-	for (i = 0; i < prof->length; i++) {
+	for (i = 0; i < tfa_cnt_prof_nitems(prof); i++) {
 		if (prof->list[i].type == dscDefault)
 			break;
 
@@ -1461,18 +1734,18 @@ static enum tfa_error get_sample_rate_info(struct tfa_device *tfa,
 	int fs_next_profile = 8; /* default is 48kHz */
 
 	/* ---------- default settings previous profile ---------- */
-	for (i = 0; i < previous_prof->length; i++) {
+	for (i = 0; i < tfa_cnt_prof_nitems(previous_prof); i++) {
 		/* Search for the default section */
 		if (i == 0) {
-			while (previous_prof->list[i].type != dscDefault &&
-			       i < previous_prof->length) {
+			while (i < tfa_cnt_prof_nitems(previous_prof) &&
+			       previous_prof->list[i].type != dscDefault) {
 				i++;
 			}
 			i++;
 		}
 
 		/* Only if we found the default section search for AUDFS */
-		if (i < previous_prof->length) {
+		if (i < tfa_cnt_prof_nitems(previous_prof)) {
 			if (previous_prof->list[i].type == dscBitfield) {
 				bitf = (struct TfaBitfield *)(previous_prof->list[i]
 								 .offset +
@@ -1486,7 +1759,7 @@ static enum tfa_error get_sample_rate_info(struct tfa_device *tfa,
 	}
 
 	/* ---------- settings next profile ---------- */
-	for (i = 0; i < prof->length; i++) {
+	for (i = 0; i < tfa_cnt_prof_nitems(prof); i++) {
 		/* We only want to write the values before the default section */
 		if (prof->list[i].type == dscDefault)
 			break;
@@ -1642,18 +1915,18 @@ enum tfa_error tfaContWriteProfile(struct tfa_device *tfa, int prof_idx,
 	err = tfa_show_current_state(tfa);
 
 	/* Loop profile length */
-	for (i = 0; i < previous_prof->length; i++) {
+	for (i = 0; i < tfa_cnt_prof_nitems(previous_prof); i++) {
 		/* Search for the default section */
 		if (i == 0) {
-			while (previous_prof->list[i].type != dscDefault &&
-			       i < previous_prof->length) {
+			while (i < tfa_cnt_prof_nitems(previous_prof) &&
+			       previous_prof->list[i].type != dscDefault) {
 				i++;
 			}
 			i++;
 		}
 
 		/* Only if we found the default section try writing the items */
-		if (i < previous_prof->length) {
+		if (i < tfa_cnt_prof_nitems(previous_prof)) {
 			if (tfaContWriteItem(tfa, &previous_prof->list[i]) !=
 			    tfa_error_ok)
 				return tfa_error_bad_param;
@@ -1666,10 +1939,9 @@ enum tfa_error tfaContWriteProfile(struct tfa_device *tfa, int prof_idx,
 			tfaContGetString(tfa->cnt, &prof->name), prof_idx);
 
 	/* set new settings */
-	for (i = 0; i < prof->length; i++) {
-		/* Remember where we currently are with writing items*/
-		j = i;
-
+	/* j: where the pass after the files resumes, the end if none stops us */
+	j = tfa_cnt_prof_nitems(prof);
+	for (i = 0; i < tfa_cnt_prof_nitems(prof); i++) {
 		/* We only want to write the values before the default section when we switch profile */
 		/* process and write all non-file items */
 		switch (prof->list[i].type) {
@@ -1690,7 +1962,8 @@ enum tfa_error tfaContWriteProfile(struct tfa_device *tfa, int prof_idx,
 		case dscFilter:
 		case dscDefault:
 			/* When one of these files are found, we exit */
-			i = prof->length;
+			j = i;
+			i = tfa_cnt_prof_nitems(prof);
 			break;
 		default:
 			err = tfaContWriteItem(tfa, &prof->list[i]);
@@ -1756,19 +2029,19 @@ enum tfa_error tfaContWriteProfile(struct tfa_device *tfa, int prof_idx,
 	 * Should only be used for the patch&trap patch (file)
 	 */
 	if (tfa->ext_dsp != 0) {
-		for (i = 0; i < previous_prof->length; i++) {
+		for (i = 0; i < tfa_cnt_prof_nitems(previous_prof); i++) {
 			/* Search for the default section */
 			if (i == 0) {
-				while (previous_prof->list[i].type !=
-					       dscDefault &&
-				       i < previous_prof->length) {
+				while (i < tfa_cnt_prof_nitems(previous_prof) &&
+				       previous_prof->list[i].type !=
+					       dscDefault) {
 					i++;
 				}
 				i++;
 			}
 
 			/* Only if we found the default section try writing the file */
-			if (i < previous_prof->length) {
+			if (i < tfa_cnt_prof_nitems(previous_prof)) {
 				if (previous_prof->list[i].type == dscFile ||
 				    previous_prof->list[i].type == dscPatch) {
 					/* Only write this once */
@@ -1804,7 +2077,7 @@ enum tfa_error tfaContWriteProfile(struct tfa_device *tfa, int prof_idx,
 
 	/* write everything until end or the default section starts
 	 * Start where we currently left */
-	for (i = j; i < prof->length; i++) {
+	for (i = j; i < tfa_cnt_prof_nitems(prof); i++) {
 		/* We only want to write the values before the default section when we switch profile */
 
 		if (prof->list[i].type == dscDefault) {
@@ -1917,7 +2190,7 @@ enum tfa_error tfaContWriteFilesVstep(struct tfa_device *tfa, int prof_idx,
 		return tfa_error_bad_param;
 
 	/* write vstep file only! */
-	for (i = 0; i < prof->length; i++) {
+	for (i = 0; i < tfa_cnt_prof_nitems(prof); i++) {
 		if (prof->list[i].type == dscFile) {
 			file = (struct TfaFileDsc *)(prof->list[i].offset +
 						(uint8_t *)tfa->cnt);
@@ -2236,7 +2509,7 @@ enum tfa_error tfa_set_filters(struct tfa_device *tfa, int prof_idx)
 		return tfa_error_ok;
 
 	/* loop the profile to find filter settings */
-	for (i = 0; i < prof->length; i++) {
+	for (i = 0; i < tfa_cnt_prof_nitems(prof); i++) {
 		/* We only want to write the values before the default section */
 		if (prof->list[i].type == dscDefault)
 			break;

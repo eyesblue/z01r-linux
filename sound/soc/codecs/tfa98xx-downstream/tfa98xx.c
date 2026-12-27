@@ -191,6 +191,8 @@ static void get_profile_basename(char *buf, char *profile)
 	pch = strchr(profile, '.');
 	idx = pch - profile;
 	cp_len = (pch != NULL) ? idx : (int)strlen(profile);
+	/* buf holds MAX_CONTROL_NAME, the name in the container may not fit */
+	cp_len = min(cp_len, MAX_CONTROL_NAME - 1);
 	memcpy(buf, profile, cp_len);
 	buf[cp_len] = 0;
 }
