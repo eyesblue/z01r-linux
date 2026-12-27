@@ -486,8 +486,8 @@ static irqreturn_t spmi_haptics_play_irq_handler(int irq, void *data)
 
 /*
  * Short-circuit interrupt. SC_FLAG_BIT in STATUS_1 means the hardware saw
- * a short circuit; clear it and count it. If it keeps firing within
- * SC_COUNT_RST_DELAY_US, disable the haptics until the next boot.
+ * a short circuit; clear it, count it and stop playing. If it keeps firing
+ * within SC_COUNT_RST_DELAY_US, disable the haptics until the next boot.
  */
 static irqreturn_t spmi_haptics_sc_irq_handler(int irq, void *data)
 {
@@ -532,12 +532,22 @@ static irqreturn_t spmi_haptics_sc_irq_handler(int irq, void *data)
 	if (haptics->sc_count >= SC_MAX_COUNT) {
 		dev_crit(haptics->dev, "Short circuit persists, disabling haptics\n");
 		haptics->perm_disable = true;
-		ret = spmi_haptics_write_play_control(haptics, HAP_STOP);
-		if (ret < 0)
-			dev_err(haptics->dev, "Error stopping play, rc=%d\n", ret);
-		ret = spmi_haptics_module_enable(haptics, false);
-		if (ret < 0)
-			dev_err(haptics->dev, "Error disabling module, rc=%d\n", ret);
+	}
+
+	/*
+	 * Do not wait for the count: the hardware may not raise the flag
+	 * again while the short circuit lasts. The next play request switches
+	 * the module on again.
+	 */
+	ret = spmi_haptics_write_play_control(haptics, HAP_STOP);
+	if (ret < 0)
+		dev_err(haptics->dev, "Error stopping play, rc=%d\n", ret);
+	ret = spmi_haptics_module_enable(haptics, false);
+	if (ret < 0) {
+		dev_err(haptics->dev, "Error disabling module, rc=%d\n", ret);
+		/* Let the work retry the stop. */
+		atomic_set(&haptics->active, 0);
+		queue_delayed_work(system_freezable_wq, &haptics->work, 0);
 	}
 
 out:
@@ -1034,8 +1044,10 @@ static int spmi_haptics_probe(struct platform_device *pdev)
 	platform_set_drvdata(pdev, haptics);
 
 	input_dev = devm_input_allocate_device(&pdev->dev);
-	if (!input_dev)
-		return -ENOMEM;
+	if (!input_dev) {
+		ret = -ENOMEM;
+		goto register_fail;
+	}
 
 	haptics->haptics_input_dev = input_dev;
 
@@ -1063,7 +1075,8 @@ static int spmi_haptics_probe(struct platform_device *pdev)
 	return 0;
 
 register_fail:
-	cancel_delayed_work_sync(&haptics->work);
+	/* The interrupts stay requested until devres releases them. */
+	disable_delayed_work_sync(&haptics->work);
 
 	return ret;
 }
