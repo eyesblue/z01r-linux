@@ -1351,14 +1351,7 @@ int q6afe_port_set_sysclk(struct q6afe_port *port, int clk_id,
 }
 EXPORT_SYMBOL_GPL(q6afe_port_set_sysclk);
 
-/**
- * q6afe_port_stop() - Stop a afe port
- *
- * @port: Instance of port to stop
- *
- * Return: Will be an negative on packet size on success.
- */
-int q6afe_port_stop(struct q6afe_port *port)
+static int __q6afe_port_stop(struct q6afe_port *port, bool wait)
 {
 	struct afe_port_cmd_device_stop *stop;
 	struct q6afe *afe = port->afe;
@@ -1392,13 +1385,44 @@ int q6afe_port_stop(struct q6afe_port *port)
 	stop->port_id = port_id;
 	stop->reserved = 0;
 
-	ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_DEVICE_STOP);
+	if (wait) {
+		ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_DEVICE_STOP);
+	} else {
+		ret = apr_send_pkt(afe->apr, pkt);
+		if (ret == pkt_size)
+			ret = 0;
+	}
 	if (ret)
 		dev_err(afe->dev, "AFE close failed %d\n", ret);
 
 	return ret;
 }
+
+/**
+ * q6afe_port_stop() - Stop a afe port
+ *
+ * @port: Instance of port to stop
+ *
+ * Return: Will be an negative on packet size on success.
+ */
+int q6afe_port_stop(struct q6afe_port *port)
+{
+	return __q6afe_port_stop(port, true);
+}
 EXPORT_SYMBOL_GPL(q6afe_port_stop);
+
+/**
+ * q6afe_port_stop_nowait() - Ask for a afe port to be stopped, do not wait
+ *
+ * @port: Instance of port to stop
+ *
+ * Return: Will be an negative value if the command could not be sent.
+ */
+int q6afe_port_stop_nowait(struct q6afe_port *port)
+{
+	return __q6afe_port_stop(port, false);
+}
+EXPORT_SYMBOL_GPL(q6afe_port_stop_nowait);
 
 /**
  * q6afe_slim_port_prepare() - Prepare slim afe port.

@@ -445,6 +445,14 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
 	rc = q6afe_port_start(dai_data->port[dai->id]);
 	if (rc < 0) {
 		dev_err(dai->dev, "fail to start AFE port %x\n", dai->id);
+		/*
+		 * The DSP may run the port all the same: it answered too late
+		 * or not at all, or an earlier stop did not get through and it
+		 * refused this start. Shutdown will not stop a port that is not
+		 * marked as started, so do it here. Do not wait for the answer,
+		 * a dead DSP would hold us for another timeout.
+		 */
+		q6afe_port_stop_nowait(dai_data->port[dai->id]);
 		return rc;
 	}
 	dai_data->is_port_started[dai->id] = true;
