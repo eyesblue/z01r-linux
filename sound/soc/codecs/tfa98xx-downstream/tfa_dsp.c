@@ -602,7 +602,10 @@ static enum tfa_error tfa2_manual_mtp_cpy(struct tfa_device *tfa,
 	ret = tfa_reg_write(tfa, 0xA8, row ? value : reg_row_to_set);
 	if (ret != tfa_error_ok)
 		goto faim_off;
-	tfa_reg_write(tfa, 0xA3, 0x10 | row);
+	/* refused with tfa_error_not_supported while MTP is write protected */
+	ret = tfa_reg_write(tfa, 0xA3, 0x10 | row);
+	if (ret != tfa_error_ok)
+		goto faim_off;
 	if (tfa->is_probus_device) {
 		/* Assure FAIM is enabled (enable it when neccesery) */
 		for (loop = 0; loop < 100 /*x10ms*/; loop++) {
@@ -667,14 +670,16 @@ enum tfa_error tfa98xx_set_mtp(struct tfa_device *tfa, uint16_t value,
 	tfa98xx_key2(tfa, 0); /* unlock */
 	TFA_WRITE_REG(tfa, MTP0, mtp_new); /* write to i2c shadow reg */
 	/* CIMTP=1 start copying all the data from i2c regs_mtp to mtp*/
-	tfa2_manual_mtp_cpy(tfa, 0xF1, mtp_new, 0);
+	error = tfa2_manual_mtp_cpy(tfa, 0xF1, mtp_new, 0);
 	/* wait until MTP write is done */
-	error = tfa_error_timeout;
-	for (loop = 0; loop < 100 /*x10ms*/; loop++) {
-		msleep_interruptible(10); /* wait 10ms to avoid busload */
-		if (tfa_dev_get_mtpb(tfa) == 0) {
-			error = tfa_error_ok;
-			break;
+	if (error == tfa_error_ok) {
+		error = tfa_error_timeout;
+		for (loop = 0; loop < 100 /*x10ms*/; loop++) {
+			msleep_interruptible(10); /* wait 10ms to avoid busload */
+			if (tfa_dev_get_mtpb(tfa) == 0) {
+				error = tfa_error_ok;
+				break;
+			}
 		}
 	}
 	tfa98xx_key2(tfa, 1); /* lock */
@@ -3217,7 +3222,7 @@ enum tfa_error tfa_dev_mtp_set(struct tfa_device *tfa, enum tfa_mtp item,
 		else {
 			if (tfa->is_probus_device == 1 &&
 			    TFA_GET_BF(tfa, MTPOTC) == 1)
-				tfa2_manual_mtp_cpy(tfa, 0xF4, value, 2);
+				err = tfa2_manual_mtp_cpy(tfa, 0xF4, value, 2);
 			TFA_SET_BF(tfa, R25C, (uint16_t)value);
 		}
 		tfa98xx_key2(tfa, 1); /* lock */

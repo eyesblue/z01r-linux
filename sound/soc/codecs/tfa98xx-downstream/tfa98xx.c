@@ -171,6 +171,9 @@ static enum tfa_error tfa98xx_tfa_start(struct tfa98xx *tfa98xx,
 		if (err_cal != tfa_error_ok) {
 			pr_err("Error, setting calibration value in mtp, err=%d\n",
 			       err_cal);
+			/* refused by the write protection, do not keep trying */
+			if (err_cal == tfa_error_not_supported)
+				tfa98xx->set_mtp_cal = false;
 		} else {
 			tfa98xx->set_mtp_cal = false;
 			pr_info("Calibration value (%d) set in mtp\n",
@@ -664,6 +667,7 @@ static int tfa98xx_set_cal_ctl(struct snd_kcontrol *kcontrol,
 			       struct snd_ctl_elem_value *ucontrol)
 {
 	struct tfa98xx *tfa98xx;
+	int ret = 1;
 
 	mutex_lock(&tfa98xx_mutex);
 	list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
@@ -678,16 +682,25 @@ static int tfa98xx_set_cal_ctl(struct snd_kcontrol *kcontrol,
 
 		mutex_lock(&tfa98xx->dsp_lock);
 		err = tfa98xx_write_re25(tfa98xx->tfa, tfa98xx->cal_data);
-		tfa98xx->set_mtp_cal = (err != tfa_error_ok);
-		if (tfa98xx->set_mtp_cal == false) {
+		/*
+		 * Try again at the next start, except when the write
+		 * protection refused: that does not go away.
+		 */
+		tfa98xx->set_mtp_cal = err != tfa_error_ok &&
+				       err != tfa_error_not_supported;
+		if (err == tfa_error_ok) {
 			pr_info("Calibration value (%d) set in mtp\n",
 				tfa98xx->cal_data);
+		} else {
+			pr_err("Error, setting calibration value in mtp, err=%d\n",
+			       err);
+			ret = err == tfa_error_not_supported ? -EPERM : -EIO;
 		}
 		mutex_unlock(&tfa98xx->dsp_lock);
 	}
 	mutex_unlock(&tfa98xx_mutex);
 
-	return 1;
+	return ret;
 }
 
 static int tfa98xx_get_cal_ctl(struct snd_kcontrol *kcontrol,
@@ -698,6 +711,8 @@ static int tfa98xx_get_cal_ctl(struct snd_kcontrol *kcontrol,
 
 	mutex_lock(&tfa98xx_mutex);
 	list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
+		int value;
+
 		/*
 		 * No made up value for a missing amplifier: a saved mixer
 		 * state would write it back as calibration.
@@ -707,9 +722,14 @@ static int tfa98xx_get_cal_ctl(struct snd_kcontrol *kcontrol,
 			continue;
 		}
 		mutex_lock(&tfa98xx->dsp_lock);
-		ucontrol->value.integer.value[tfa98xx->tfa->dev_idx] =
-			tfa_dev_mtp_get(tfa98xx->tfa, TFA_MTP_RE25_PRIM);
+		value = tfa_dev_mtp_get(tfa98xx->tfa, TFA_MTP_RE25_PRIM);
 		mutex_unlock(&tfa98xx->dsp_lock);
+		/* negative: the read failed, the same reason as above */
+		if (value < 0)
+			ret = -EIO;
+		else
+			ucontrol->value.integer.value[tfa98xx->tfa->dev_idx] =
+				value;
 	}
 	mutex_unlock(&tfa98xx_mutex);
 
