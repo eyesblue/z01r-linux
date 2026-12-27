@@ -285,6 +285,8 @@ static void gdsc_retain_ff_on(struct gdsc *sc)
 static int gdsc_enable(struct generic_pm_domain *domain)
 {
 	struct gdsc *sc = domain_to_gdsc(domain);
+	bool hw_mode = false;
+	u32 val;
 	int ret;
 
 	if (sc->pwrsts == PWRSTS_ON)
@@ -300,6 +302,25 @@ static int gdsc_enable(struct generic_pm_domain *domain)
 		if (sc->flags & AON_RESET)
 			gdsc_assert_reset_aon(sc);
 		gdsc_deassert_clamp_io(sc);
+	}
+
+	/*
+	 * genpd turns the domains back on after system sleep, even while a
+	 * consumer has one of them in HW mode. The firmware behind HW mode is
+	 * not running yet then, so the domain never reports on. Power it up
+	 * under SW control and hand it back afterwards.
+	 */
+	if (sc->flags & HW_CTRL_TRIGGER) {
+		ret = regmap_read(sc->regmap, sc->gdscr, &val);
+		if (ret)
+			return ret;
+
+		hw_mode = val & HW_CONTROL_MASK;
+		if (hw_mode) {
+			ret = gdsc_hwctrl(sc, false);
+			if (ret)
+				return ret;
+		}
 	}
 
 	ret = gdsc_toggle_logic(sc, GDSC_ON, false);
@@ -322,7 +343,7 @@ static int gdsc_enable(struct generic_pm_domain *domain)
 		gdsc_retain_ff_on(sc);
 
 	/* Turn on HW trigger mode if supported */
-	if (sc->flags & HW_CTRL) {
+	if (hw_mode || (sc->flags & HW_CTRL)) {
 		ret = gdsc_hwctrl(sc, true);
 		if (ret)
 			return ret;
