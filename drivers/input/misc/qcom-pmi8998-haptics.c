@@ -9,6 +9,7 @@
 #include <linux/atomic.h>
 #include <linux/bits.h>
 #include <linux/bitfield.h>
+#include <linux/delay.h>
 #include <linux/errno.h>
 #include <linux/input.h>
 #include <linux/interrupt.h>
@@ -23,6 +24,7 @@
 #include <linux/slab.h>
 #include <linux/time.h>
 #include <linux/types.h>
+#include <linux/workqueue.h>
 
 #define HAP_STATUS_1_REG		0x0A
 #define HAP_BUSY_BIT			BIT(1)
@@ -138,6 +140,10 @@
 #define SC_MAX_COUNT			5
 #define SC_COUNT_RST_DELAY_US		1000000
 
+#define HAP_STOP_TRIES			3
+#define HAP_STOP_RETRY_MS		20
+#define HAP_STOP_RETRY_LATER_MS		1000
+
 enum hap_play_control {
 	HAP_STOP,
 	HAP_PAUSE,
@@ -150,7 +156,7 @@ enum hap_play_control {
  * @dev: Our device parent.
  * @regmap: Register map for the hardware block.
  * @input_dev: The input device used to receive events.
- * @work: Work struct to play effects.
+ * @work: Work to play effects and to retry a failed stop.
  * @base: Base address of the regmap.
  * @active: Atomic value used to track if haptics are currently playing.
  * @play_irq: Fired to load the next wave pattern.
@@ -174,7 +180,7 @@ struct spmi_haptics {
 	struct device *dev;
 	struct regmap *regmap;
 	struct input_dev *haptics_input_dev;
-	struct work_struct work;
+	struct delayed_work work;
 	u32 base;
 
 	atomic_t active;
@@ -711,11 +717,11 @@ out:
 /**
  * spmi_haptics_disable - stop playing and switch the module off
  * @haptics: pointer to haptics struct
- * Returns: 0 on success, < 0 on failure
+ * Returns: 0 if the module is off, < 0 if it could not be switched off
  */
 static int spmi_haptics_disable(struct spmi_haptics *haptics)
 {
-	int ret, err;
+	int ret;
 
 	mutex_lock(&haptics->play_lock);
 
@@ -724,13 +730,36 @@ static int spmi_haptics_disable(struct spmi_haptics *haptics)
 		dev_err(haptics->dev, "Error disabling play, ret=%d\n", ret);
 
 	/* Cut the module even if the stop command failed. */
-	err = spmi_haptics_module_enable(haptics, false);
-	if (err < 0) {
-		dev_err(haptics->dev, "Error disabling module, ret=%d\n", err);
-		ret = err;
-	}
+	ret = spmi_haptics_module_enable(haptics, false);
+	if (ret < 0)
+		dev_err(haptics->dev, "Error disabling module, ret=%d\n", ret);
 
 	mutex_unlock(&haptics->play_lock);
+	return ret;
+}
+
+/*
+ * Switch the module off and keep at it: after a failed write nothing else
+ * would stop a running motor. Try a few times now, then leave it to the work
+ * for as long as it takes.
+ */
+static int spmi_haptics_stop(struct spmi_haptics *haptics)
+{
+	int ret, i;
+
+	for (i = 0; i < HAP_STOP_TRIES; i++) {
+		if (i)
+			msleep(HAP_STOP_RETRY_MS);
+
+		ret = spmi_haptics_disable(haptics);
+		if (!ret)
+			return 0;
+	}
+
+	/* Does not delay a play request which is already queued. */
+	queue_delayed_work(system_freezable_wq, &haptics->work,
+			   msecs_to_jiffies(HAP_STOP_RETRY_LATER_MS));
+
 	return ret;
 }
 
@@ -739,7 +768,8 @@ static int spmi_haptics_disable(struct spmi_haptics *haptics)
  */
 static void spmi_haptics_work(struct work_struct *work)
 {
-	struct spmi_haptics *haptics = container_of(work, struct spmi_haptics, work);
+	struct spmi_haptics *haptics = container_of(to_delayed_work(work),
+						    struct spmi_haptics, work);
 
 	int ret;
 	bool enable;
@@ -750,7 +780,7 @@ static void spmi_haptics_work(struct work_struct *work)
 	if (enable)
 		ret = spmi_haptics_enable(haptics);
 	else
-		ret = spmi_haptics_disable(haptics);
+		ret = spmi_haptics_stop(haptics);
 	if (ret < 0)
 		dev_err(haptics->dev, "Error setting haptics, ret=%d", ret);
 }
@@ -766,9 +796,9 @@ static void spmi_haptics_close(struct input_dev *dev)
 	struct spmi_haptics *haptics = input_get_drvdata(dev);
 
 	/* The cancelled work may have been a pending stop: stop here. */
-	cancel_work_sync(&haptics->work);
+	cancel_delayed_work_sync(&haptics->work);
 	atomic_set(&haptics->active, 0);
-	spmi_haptics_disable(haptics);
+	spmi_haptics_stop(haptics);
 }
 
 /**
@@ -806,7 +836,7 @@ static int spmi_haptics_play_effect(struct input_dev *dev, void *data,
 
 end:
 	/* A delayed effect must not restart the motor during suspend. */
-	queue_work(system_freezable_wq, &haptics->work);
+	mod_delayed_work(system_freezable_wq, &haptics->work, 0);
 
 	return 0;
 }
@@ -837,7 +867,7 @@ static int spmi_haptics_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	INIT_WORK(&haptics->work, spmi_haptics_work);
+	INIT_DELAYED_WORK(&haptics->work, spmi_haptics_work);
 
 	ret = of_property_read_u32(node, "reg", &haptics->base);
 	if (ret < 0) {
@@ -985,7 +1015,7 @@ static int spmi_haptics_probe(struct platform_device *pdev)
 	return 0;
 
 register_fail:
-	cancel_work_sync(&haptics->work);
+	cancel_delayed_work_sync(&haptics->work);
 
 	return ret;
 }
@@ -993,11 +1023,17 @@ register_fail:
 static int __maybe_unused spmi_haptics_suspend(struct device *dev)
 {
 	struct spmi_haptics *haptics = dev_get_drvdata(dev);
+	int ret;
 
-	cancel_work_sync(&haptics->work);
-	spmi_haptics_disable(haptics);
+	cancel_delayed_work_sync(&haptics->work);
+	ret = spmi_haptics_stop(haptics);
+	if (ret < 0) {
+		/* Stay awake; the queued retry must stop, not start again. */
+		atomic_set(&haptics->active, 0);
+		dev_err(dev, "Motor may still be on, not suspending\n");
+	}
 
-	return 0;
+	return ret;
 }
 
 static SIMPLE_DEV_PM_OPS(spmi_haptics_pm_ops, spmi_haptics_suspend, NULL);
@@ -1008,11 +1044,11 @@ static void spmi_haptics_remove(struct platform_device *pdev)
 
 	/*
 	 * Unregistering may call ->close() or flush FF effects, both of
-	 * which queue the work, so cancel it only afterwards.
+	 * which queue the work, so disable it only afterwards.
 	 */
 	input_unregister_device(haptics->haptics_input_dev);
-	cancel_work_sync(&haptics->work);
-	spmi_haptics_disable(haptics);
+	disable_delayed_work_sync(&haptics->work);
+	spmi_haptics_stop(haptics);
 }
 
 static void spmi_haptics_shutdown(struct platform_device *pdev)
@@ -1020,9 +1056,9 @@ static void spmi_haptics_shutdown(struct platform_device *pdev)
 	struct spmi_haptics *haptics = dev_get_drvdata(&pdev->dev);
 
 	/* The input device is still there and could start an effect again. */
-	disable_work_sync(&haptics->work);
+	disable_delayed_work_sync(&haptics->work);
 
-	spmi_haptics_disable(haptics);
+	spmi_haptics_stop(haptics);
 }
 
 static const struct of_device_id spmi_haptics_match_table[] = {
