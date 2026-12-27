@@ -332,7 +332,12 @@ int q6core_get_svc_api_info(int svc_id, struct q6core_svc_api_info *ainfo)
 			if (svc_id != info->service_id)
 				continue;
 
-			ainfo->api_version = info->version;
+			/*
+			 * This is the version of the service build, 0x70002
+			 * for ASM on SDM845, not its API version. Callers take
+			 * api_version 2 to mean that the newer commands work.
+			 */
+			ainfo->api_version = 0;
 			ainfo->api_branch_version = 0;
 			ret = 0;
 			break;
