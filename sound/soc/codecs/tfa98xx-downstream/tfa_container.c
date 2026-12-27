@@ -25,7 +25,8 @@ enum tfa_error tfa_load_cnt(void *cnt, int length)
 {
 	struct TfaContainer *cntbuf = (struct TfaContainer *)cnt;
 
-	if (length > TFA_MAX_CNT_LENGTH) {
+	/* The header is read below, so the file must at least hold one */
+	if (length < (int)sizeof(*cntbuf) || length > TFA_MAX_CNT_LENGTH) {
 		pr_err("incorrect length\n");
 		return tfa_error_container;
 	}
@@ -41,8 +42,13 @@ enum tfa_error tfa_load_cnt(void *cnt, int length)
 		return tfa_error_container;
 	}
 
-	if (cntbuf->size == 0) {
-		pr_err("data size is 0\n");
+	/*
+	 * size counts the whole file, header included. The CRC is run over it,
+	 * so it may neither end inside the header nor past the data we have.
+	 */
+	if (cntbuf->size < sizeof(*cntbuf) || cntbuf->size > (u32)length) {
+		pr_err("data size %u does not fit the %d byte file\n",
+		       cntbuf->size, length);
 		return tfa_error_container;
 	}
 
