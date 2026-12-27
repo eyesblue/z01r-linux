@@ -467,6 +467,11 @@ static int q6slim_set_channel_map(struct snd_soc_dai *dai,
 			return -EINVAL;
 		}
 
+		if (tx_num > AFE_MAX_CHAN_COUNT) {
+			dev_err(dai->dev, "invalid tx num %d\n", tx_num);
+			return -EINVAL;
+		}
+
 		for (i = 0; i < tx_num; i++)
 			pcfg->slim.ch_mapping[i] = tx_slot[i];
 
@@ -476,6 +481,11 @@ static int q6slim_set_channel_map(struct snd_soc_dai *dai,
 	} else {
 		if (!rx_slot) {
 			pr_err("%s: rx slot not found\n", __func__);
+			return -EINVAL;
+		}
+
+		if (rx_num > AFE_MAX_CHAN_COUNT) {
+			dev_err(dai->dev, "invalid rx num %d\n", rx_num);
 			return -EINVAL;
 		}
 
