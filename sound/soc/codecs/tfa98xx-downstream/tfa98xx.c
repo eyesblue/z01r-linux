@@ -610,6 +610,7 @@ static int tfa98xx_set_stop_ctl(struct snd_kcontrol *kcontrol,
 				struct snd_ctl_elem_value *ucontrol)
 {
 	struct tfa98xx *tfa98xx;
+	int stopped = 0;
 
 	mutex_lock(&tfa98xx_mutex);
 	list_for_each_entry(tfa98xx, &tfa98xx_device_list, list) {
@@ -641,9 +642,21 @@ static int tfa98xx_set_stop_ctl(struct snd_kcontrol *kcontrol,
 			tfa98xx->dsp_init = TFA98XX_DSP_INIT_STOPPED;
 			mutex_unlock(&tfa98xx->dsp_lock);
 			enable_delayed_work(&tfa98xx->monitor_work);
+			stopped++;
 		}
 
 		ucontrol->value.integer.value[i] = 0;
+	}
+	/*
+	 * With every amplifier stopped and its init_work ended, none is ready
+	 * any more. A count left over would unmute the other one before this
+	 * one has started. With only some stopped, keep the count: the others
+	 * do not report again.
+	 */
+	if (stopped == tfa98xx_device_count) {
+		mutex_lock(&tfa98xx_sync_lock);
+		tfa98xx_sync_count = 0;
+		mutex_unlock(&tfa98xx_sync_lock);
 	}
 	mutex_unlock(&tfa98xx_mutex);
 
