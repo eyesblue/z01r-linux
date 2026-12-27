@@ -283,6 +283,39 @@ static void pmi8998_thermal_power_off(void *data)
 	gpiod_set_value_cansleep(data, 0);
 }
 
+/*
+ * Program the ASUS thresholds. Sets thermal_ready once all of it was written;
+ * *read_failed is set if an access failed.
+ */
+static int pmi8998_thermal_program(struct pmi8998_vbus_safety *s,
+				   bool *read_failed)
+{
+	int ret, mode, rev;
+
+	rev = i2c_smbus_read_byte_data(s->thermal, ASP1690_REV);
+	if (rev < 0)
+		return pmi8998_read_error(rev, read_failed);
+
+	mode = i2c_smbus_read_byte_data(s->thermal, ASP1690_MODE);
+	if (mode < 0)
+		return pmi8998_read_error(mode, read_failed);
+	ret = i2c_smbus_write_byte_data(s->thermal, ASP1690_MODE, mode | ASP1690_2DM);
+	if (ret < 0)
+		return pmi8998_read_error(ret, read_failed);
+	ret = i2c_smbus_read_byte_data(s->thermal, ASP1690_ACK);
+	if (ret < 0)
+		return pmi8998_read_error(ret, read_failed);
+	ret = i2c_smbus_write_byte_data(s->thermal, ASP1690_HIGH, 0xff);
+	if (ret < 0)
+		return pmi8998_read_error(ret, read_failed);
+	ret = i2c_smbus_write_byte_data(s->thermal, ASP1690_LOW, ASP1690_HOT);
+	if (ret < 0)
+		return pmi8998_read_error(ret, read_failed);
+	s->thermal_ready = true;
+	dev_dbg(s->dev, "ASP1690 revision %#x\n", rev);
+	return 0;
+}
+
 static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
 {
 	struct device *dev = s->dev;
@@ -290,8 +323,8 @@ static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
 	struct device_node *bus;
 	struct device_link *link;
 	struct gpio_desc *enable;
-	bool read_failed = false;
-	int ret, mode, rev;
+	bool read_failed;
+	int ret, tries;
 
 	bus = of_parse_phandle(dev->of_node, "asus,asp1690-bus", 0);
 	if (!bus)
@@ -332,29 +365,24 @@ static int pmi8998_thermal_init(struct pmi8998_vbus_safety *s)
 	if (ret)
 		return ret;
 
-	rev = i2c_smbus_read_byte_data(s->thermal, ASP1690_REV);
-	if (rev < 0)
-		return rev;
-
-	mode = i2c_smbus_read_byte_data(s->thermal, ASP1690_MODE);
-	if (mode < 0)
-		return mode;
-	ret = i2c_smbus_write_byte_data(s->thermal, ASP1690_MODE, mode | ASP1690_2DM);
-	if (ret < 0)
-		return ret;
-	ret = i2c_smbus_read_byte_data(s->thermal, ASP1690_ACK);
-	if (ret < 0)
-		return ret;
-	ret = i2c_smbus_write_byte_data(s->thermal, ASP1690_HIGH, 0xff);
-	if (ret < 0)
-		return ret;
-	ret = i2c_smbus_write_byte_data(s->thermal, ASP1690_LOW, ASP1690_HOT);
-	if (ret < 0)
-		return ret;
-	s->thermal_ready = true;
-	ret = pmi8998_thermal_check(s, &read_failed);
+	/*
+	 * As in the poll, one failed access must not disable the comparator.
+	 * Once the thresholds are written only the check is repeated, so that
+	 * reading ACK again cannot clear an alert raised against them.
+	 */
+	for (tries = 1; ; tries++) {
+		read_failed = false;
+		ret = s->thermal_ready ? 0 :
+			pmi8998_thermal_program(s, &read_failed);
+		if (!ret)
+			ret = pmi8998_thermal_check(s, &read_failed);
+		if (!read_failed || tries == PMI8998_READ_FAIL_LIMIT)
+			break;
+		dev_warn(dev, "ASP1690 access failed (%d), retrying\n", ret);
+		msleep(PMI8998_READ_RETRY_MS);
+	}
 	if (!ret)
-		dev_dbg(dev, "ASP1690 revision %#x, connector comparator verified\n", rev);
+		dev_dbg(dev, "connector comparator verified\n");
 	return ret;
 }
 #else
