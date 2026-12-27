@@ -93,6 +93,7 @@ struct labibb_regulator {
 	u8				soft_start_sel;
 	int				sc_irq;
 	int				sc_count;
+	int				sc_fatal_count;
 	unsigned long			sc_pending;
 	int				ocp_irq;
 	int				ocp_irq_count;
@@ -482,7 +483,7 @@ static void qcom_labibb_sc_recovery_worker(struct work_struct *work)
 	 * kept failing, then just bail out, as the Portable Batch System
 	 * (PBS) will disable the vregs for us, preventing hardware damage.
 	 */
-	if (vreg->fatal_count > LABIBB_MAX_FATAL_COUNT)
+	if (vreg->sc_fatal_count > LABIBB_MAX_FATAL_COUNT)
 		return;
 
 	/* Too many short-circuit events. Throw in the towel. */
@@ -507,13 +508,13 @@ static void qcom_labibb_sc_recovery_worker(struct work_struct *work)
 	for (i = 0; i < LABIBB_MAX_SC_COUNT; i++) {
 		ret = regmap_read(vreg->regmap, lab_reg, &lab_val);
 		if (ret) {
-			vreg->fatal_count++;
+			vreg->sc_fatal_count++;
 			goto reschedule;
 		}
 
 		ret = regmap_read(vreg->regmap, ibb_reg, &ibb_val);
 		if (ret) {
-			vreg->fatal_count++;
+			vreg->sc_fatal_count++;
 			goto reschedule;
 		}
 		val = lab_val & ibb_val;
@@ -544,6 +545,7 @@ static void qcom_labibb_sc_recovery_worker(struct work_struct *work)
 done:
 	/* Everything went fine: reset the SC count! */
 	vreg->sc_count = 0;
+	vreg->sc_fatal_count = 0;
 	clear_bit(0, &vreg->sc_pending);
 	enable_irq(vreg->sc_irq);
 	return;
