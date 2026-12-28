@@ -673,17 +673,20 @@ struct spmi_pmic_arb_qpnpint_type {
 } __packed;
 
 /* Simplified accessor functions for irqchip callbacks */
-static void qpnpint_spmi_write(struct irq_data *d, u8 reg, void *buf,
-			       size_t len)
+static int qpnpint_spmi_write(struct irq_data *d, u8 reg, void *buf,
+			      size_t len)
 {
 	struct spmi_pmic_arb_bus *bus = irq_data_get_irq_chip_data(d);
 	u8 sid = hwirq_to_sid(d->hwirq);
 	u8 per = hwirq_to_per(d->hwirq);
+	int rc;
 
-	if (pmic_arb_write_cmd(bus->spmic, SPMI_CMD_EXT_WRITEL, sid,
-			       (per << 8) + reg, buf, len))
+	rc = pmic_arb_write_cmd(bus->spmic, SPMI_CMD_EXT_WRITEL, sid,
+				(per << 8) + reg, buf, len);
+	if (rc)
 		dev_err_ratelimited(&bus->spmic->dev, "failed irqchip transaction on %x\n",
 				    d->irq);
+	return rc;
 }
 
 static void qpnpint_spmi_read(struct irq_data *d, u8 reg, void *buf, size_t len)
@@ -859,26 +862,37 @@ static void pmic_arb_chained_irq(struct irq_desc *desc)
 	chained_irq_exit(chip, desc);
 }
 
+/*
+ * Clear one bit of an interrupt register, and try once more if the arbiter
+ * reports that the write has failed. The irqchip callbacks cannot return an
+ * error, and an interrupt stays silent if its latch is not cleared.
+ *
+ * Do not repeat a write that timed out: it may still be on its way, and the
+ * second one could then clear an event that arrives after the handler has run.
+ */
+static void qpnpint_spmi_clear_bit(struct irq_data *d, u8 reg)
+{
+	u8 data = BIT(hwirq_to_irq(d->hwirq));
+
+	if (qpnpint_spmi_write(d, reg, &data, 1) == -EIO)
+		qpnpint_spmi_write(d, reg, &data, 1);
+}
+
 static void qpnpint_irq_ack(struct irq_data *d)
 {
 	struct spmi_pmic_arb_bus *bus = irq_data_get_irq_chip_data(d);
 	struct spmi_pmic_arb *pmic_arb = bus->pmic_arb;
 	u8 irq = hwirq_to_irq(d->hwirq);
 	u16 apid = hwirq_to_apid(d->hwirq);
-	u8 data;
 
 	writel_relaxed(BIT(irq), pmic_arb->ver_ops->irq_clear(bus, apid));
 
-	data = BIT(irq);
-	qpnpint_spmi_write(d, QPNPINT_REG_LATCHED_CLR, &data, 1);
+	qpnpint_spmi_clear_bit(d, QPNPINT_REG_LATCHED_CLR);
 }
 
 static void qpnpint_irq_mask(struct irq_data *d)
 {
-	u8 irq = hwirq_to_irq(d->hwirq);
-	u8 data = BIT(irq);
-
-	qpnpint_spmi_write(d, QPNPINT_REG_EN_CLR, &data, 1);
+	qpnpint_spmi_clear_bit(d, QPNPINT_REG_EN_CLR);
 }
 
 static void qpnpint_irq_unmask(struct irq_data *d)
