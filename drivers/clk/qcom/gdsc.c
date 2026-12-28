@@ -361,6 +361,50 @@ static int gdsc_enable(struct generic_pm_domain *domain)
 	return 0;
 }
 
+/*
+ * genpd keeps treating a domain as on when it fails to power off, and does not
+ * call gdsc_enable() before the domain is used again. Take the collapse request
+ * back in that case. Otherwise the domain could still lose power later, while
+ * it is in use.
+ */
+static void gdsc_cancel_disable(struct gdsc *sc)
+{
+	u32 val;
+	int ret;
+
+	/* The GMU powers up the GX domain, the CPU must never ask for that */
+	if (sc->pd.power_on != gdsc_enable)
+		return;
+
+	ret = gdsc_update_collapse_bit(sc, false);
+	if (ret)
+		goto out;
+
+	/* The status bits need a moment to follow, see gdsc_toggle_logic() */
+	udelay(1);
+
+	ret = regmap_read(sc->regmap, sc->gdscr, &val);
+	if (ret)
+		goto out;
+
+	/*
+	 * The domain may have powered down after the timeout, wait until it is
+	 * back. In HW mode the domain does not have to be on.
+	 */
+	if (!(val & HW_CONTROL_MASK))
+		ret = gdsc_poll_status(sc, GDSC_ON);
+
+out:
+	if (ret)
+		pr_err("%s did not come back on: %d\n", sc->pd.name, ret);
+
+	if (sc->pwrsts & PWRSTS_OFF)
+		gdsc_force_mem_on(sc);
+
+	/* Same delay as in gdsc_enable(), before clocks are enabled */
+	udelay(1);
+}
+
 static int gdsc_disable(struct generic_pm_domain *domain)
 {
 	struct gdsc *sc = domain_to_gdsc(domain);
@@ -401,6 +445,8 @@ static int gdsc_disable(struct generic_pm_domain *domain)
 		return 0;
 
 	ret = gdsc_toggle_logic(sc, GDSC_OFF, domain->synced_poweroff);
+	if (ret == -ETIMEDOUT)
+		gdsc_cancel_disable(sc);
 	if (ret)
 		return ret;
 
