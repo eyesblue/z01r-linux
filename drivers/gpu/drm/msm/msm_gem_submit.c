@@ -287,7 +287,16 @@ static int submit_lock_objects_vmbind(struct msm_gem_submit *submit)
 			break;
 	}
 
-	return ret;
+	if (ret)
+		return ret;
+
+	/*
+	 * Without VM_BIND, submit_pin_objects() validates just the BOs
+	 * attached to the submit.  With VM_BIND, userspace does not tell us
+	 * which BOs are used, so validate the _entire_ vm.  Do it here, before
+	 * the job is armed, where a failure can still be unwound.
+	 */
+	return drm_gpuvm_validate(submit->vm, exec);
 }
 
 /* This is where we make sure all the bo's are reserved and pin'd: */
@@ -788,18 +797,6 @@ int msm_ioctl_gem_submit(struct drm_device *dev, void *data,
 		goto out;
 
 	submit_attach_object_fences(submit);
-
-	if (msm_context_is_vmbind(ctx)) {
-		/*
-		 * If we are not using VM_BIND, submit_pin_vmas() will validate
-		 * just the BOs attached to the submit.  In that case we don't
-		 * need to validate the _entire_ vm, because userspace tracked
-		 * what BOs are associated with the submit.
-		 */
-		ret = drm_gpuvm_validate(submit->vm, &submit->exec);
-		if (ret)
-			goto out;
-	}
 
 	/* The scheduler owns a ref now: */
 	msm_gem_submit_get(submit);
