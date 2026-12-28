@@ -1319,20 +1319,60 @@ static const struct h4_recv_pkt qca_recv_pkts[] = {
 	{ QCA_IBS_SLEEP_IND_EVENT, .recv = qca_ibs_sleep_ind },
 };
 
+static bool qca_is_pkt_type(u8 type)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(qca_recv_pkts); i++) {
+		if (qca_recv_pkts[i].type == type)
+			return true;
+	}
+
+	return false;
+}
+
 static int qca_recv(struct hci_uart *hu, const void *data, int count)
 {
 	struct qca_data *qca = hu->priv;
+	const u8 *buf = data;
+	int left = count;
 
 	if (!test_bit(HCI_UART_REGISTERED, &hu->flags))
 		return -EUNATCH;
 
-	qca->rx_skb = h4_recv_buf(hu, qca->rx_skb, data, count,
-				  qca_recv_pkts, ARRAY_SIZE(qca_recv_pkts));
-	if (IS_ERR(qca->rx_skb)) {
-		int err = PTR_ERR(qca->rx_skb);
-		bt_dev_err(hu->hdev, "Frame reassembly failed (%d)", err);
-		qca->rx_skb = NULL;
-		return err;
+	while (left) {
+		/* Pass on the type byte, or what is missing of the header or
+		 * of the payload, so that an error tells which byte it was.
+		 */
+		int len = 1;
+
+		if (qca->rx_skb)
+			len = min_t(int, left, hci_skb_expect(qca->rx_skb) -
+					       qca->rx_skb->len);
+
+		qca->rx_skb = h4_recv_buf(hu, qca->rx_skb, buf, len,
+					  qca_recv_pkts,
+					  ARRAY_SIZE(qca_recv_pkts));
+		buf += len;
+		left -= len;
+
+		if (IS_ERR(qca->rx_skb)) {
+			int err = PTR_ERR(qca->rx_skb);
+
+			bt_dev_err(hu->hdev, "Frame reassembly failed (%d)", err);
+			qca->rx_skb = NULL;
+
+			/*
+			 * Skip a single stray byte between two packets and keep
+			 * what follows it. Drop the rest as before if no packet
+			 * seems to start there, or during the setup and a dump,
+			 * where looking for one in the data would do more harm.
+			 */
+			if (err != -EILSEQ ||
+			    test_bit(QCA_IBS_DISABLED, &qca->flags) ||
+			    (left && !qca_is_pkt_type(*buf)))
+				return err;
+		}
 	}
 
 	return count;
