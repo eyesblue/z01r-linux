@@ -555,6 +555,37 @@ static int fastrpc_map_lookup(struct fastrpc_user *fl, int fd,
 	return ret;
 }
 
+/*
+ * Find the DMA handle map of @fd and clear its flag. The reference taken when
+ * the map was made then belongs to the caller, who has to put it. Both happen
+ * under fl->lock, so only one caller gets the reference.
+ */
+static struct fastrpc_map *fastrpc_map_claim_dma_handle(struct fastrpc_user *fl,
+							int fd)
+{
+	struct fastrpc_map *map, *found = NULL;
+	struct dma_buf *buf;
+
+	buf = dma_buf_get(fd);
+	if (IS_ERR(buf))
+		return NULL;
+
+	spin_lock(&fl->lock);
+	list_for_each_entry(map, &fl->maps, node) {
+		if (map->fd == fd && map->buf == buf &&
+		    map->flags == FASTRPC_MAP_DMA_HANDLE) {
+			map->flags = 0;
+			found = map;
+			break;
+		}
+	}
+	spin_unlock(&fl->lock);
+
+	dma_buf_put(buf);
+
+	return found;
+}
+
 static void fastrpc_buf_free(struct fastrpc_buf *buf)
 {
 	if (!buf)
@@ -1411,18 +1442,20 @@ static int fastrpc_get_args(u32 kernel, struct fastrpc_invoke_ctx *ctx)
 		list[i].num = ctx->args[i].length ? 1 : 0;
 		list[i].pgidx = i;
 		if (ctx->maps[i]) {
-			/* It is possible that map is created with
-			 * mflags FASTRPC_MAP_DMA_HANDLE and take_ref
-			 * is false. Check if map still exists or is
-			 * being freed as take_ref is false
+			/*
+			 * fastrpc_create_maps() took no reference for a DMA
+			 * handle, so the map may be on its way out. Hold one
+			 * while reading it.
 			 */
 			if (fastrpc_map_lookup(ctx->fl, ctx->args[i].fd,
-					       &ctx->maps[i], false)) {
+					       &ctx->maps[i], true)) {
 				ctx->maps[i] = NULL;
 				return -EINVAL;
 			}
 			pages[i].addr = ctx->maps[i]->dma_addr;
 			pages[i].size = ctx->maps[i]->size;
+			fastrpc_map_put(ctx->maps[i]);
+			ctx->maps[i] = NULL;
 		}
 		rpra[i].dma.fd = ctx->args[i].fd;
 		rpra[i].dma.len = ctx->args[i].length;
@@ -1441,7 +1474,6 @@ static int fastrpc_put_args(struct fastrpc_invoke_ctx *ctx,
 {
 	union fastrpc_remote_arg *rpra = ctx->rpra;
 	struct fastrpc_user *fl = ctx->fl;
-	struct fastrpc_map *mmap = NULL;
 	u64 *fdlist = ctx->fdlist;
 	int i, oix, inbufs;
 	int ret = 0;
@@ -1478,15 +1510,10 @@ cleanup_fdlist:
 			break;
 		/*
 		 * DMA handle maps are released when the DSP returns the corresponding fd in
-		 * fdlist. The DSP is expected to return a specific fd only once in fdlist,
-		 * so no two fastrpc_put_args() paths should clear the DMA_HANDLE flag for
-		 * the same map concurrently.
+		 * fdlist. Claiming the reference under fl->lock releases it only once even
+		 * if two calls get the same fd back.
 		 */
-		if (!fastrpc_map_lookup(fl, (int)fdlist[i], &mmap, false) &&
-		    mmap->flags == FASTRPC_MAP_DMA_HANDLE) {
-			mmap->flags = 0;
-			fastrpc_map_put(mmap);
-		}
+		fastrpc_map_put(fastrpc_map_claim_dma_handle(fl, (int)fdlist[i]));
 	}
 
 	return ret;
