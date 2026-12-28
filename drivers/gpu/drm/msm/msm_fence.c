@@ -76,6 +76,14 @@ msm_fence_context_alloc(struct drm_device *dev, volatile uint32_t *fenceptr,
 
 void msm_fence_context_free(struct msm_fence_context *fctx)
 {
+	/* msm_ringbuffer_new() can fail before or while allocating it */
+	if (IS_ERR_OR_NULL(fctx))
+		return;
+
+	/* A deadline set on one of the last fences can still be pending */
+	hrtimer_cancel(&fctx->deadline_timer);
+	kthread_cancel_work_sync(&fctx->deadline_work);
+
 	kfree(fctx);
 }
 

@@ -1175,6 +1175,17 @@ void msm_gpu_cleanup(struct msm_gpu *gpu)
 
 	DBG("%s", gpu->name);
 
+	/*
+	 * The hangcheck timer stays armed for a while after the last job. Shut it
+	 * down, as the recovery would arm it again, and let the worker finish
+	 * what is already queued before the rings go away. There is no timer if
+	 * msm_gpu_init() did not get as far as creating the worker.
+	 */
+	if (gpu->worker) {
+		timer_shutdown_sync(&gpu->hangcheck_timer);
+		kthread_flush_worker(gpu->worker);
+	}
+
 	for (i = 0; i < ARRAY_SIZE(gpu->rb); i++) {
 		msm_ringbuffer_destroy(gpu->rb[i]);
 		gpu->rb[i] = NULL;
