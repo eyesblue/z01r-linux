@@ -337,7 +337,7 @@ static bool ssctl_request_shutdown_wait(struct qcom_sysmon *sysmon)
  */
 static bool ssctl_request_shutdown(struct qcom_sysmon *sysmon)
 {
-	struct ssctl_shutdown_resp resp;
+	struct ssctl_shutdown_resp resp = {};
 	struct qmi_txn txn;
 	bool acked = false;
 	int ret;
@@ -366,7 +366,8 @@ static bool ssctl_request_shutdown(struct qcom_sysmon *sysmon)
 	 */
 	if (sysmon->shutdown_irq > 0) {
 		acked = ssctl_request_shutdown_wait(sysmon);
-		if (try_wait_for_completion(&txn.completion) && resp.resp.result)
+		if (try_wait_for_completion(&txn.completion) &&
+		    txn.result >= 0 && resp.resp.result)
 			dev_err(sysmon->dev, "shutdown request rejected\n");
 		qmi_txn_cancel(&txn);
 		return acked;
