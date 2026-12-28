@@ -1316,6 +1316,14 @@ static int venc_start_streaming(struct vb2_queue *q, unsigned int count)
 	if (ret)
 		goto error;
 
+	/*
+	 * Stopping one queue ends the session. Open a new one, unless
+	 * queue_setup has already done that.
+	 */
+	ret = venc_init_session(inst);
+	if (ret)
+		goto put_power;
+
 	ret = venus_pm_acquire_core(inst);
 	if (ret)
 		goto put_power;
@@ -1348,6 +1356,15 @@ static int venc_start_streaming(struct vb2_queue *q, unsigned int count)
 		goto release_power;
 
 	inst->enc_state = VENUS_ENC_STATE_ENCODING;
+
+	/*
+	 * Send what was queued before the session ran, buf_queue sends the
+	 * rest. device_run cannot do this: after a restart of one queue it
+	 * runs once both have a buffer again, and would send a second time
+	 * what buf_queue has already sent.
+	 */
+	venus_helper_process_initial_cap_bufs(inst);
+	venus_helper_process_initial_out_bufs(inst);
 
 	mutex_unlock(&inst->lock);
 
@@ -1396,6 +1413,15 @@ static void venc_vb2_stop_streaming(struct vb2_queue *q)
 	struct venus_inst *inst = vb2_get_drv_priv(q);
 
 	venus_helper_vb2_stop_streaming(q);
+
+	/*
+	 * A stream off of either queue ends a drain sequence. vb2 forgets the
+	 * last buffer only for CAPTURE.
+	 */
+	mutex_lock(&inst->lock);
+	inst->enc_state = VENUS_ENC_STATE_INIT;
+	mutex_unlock(&inst->lock);
+	vb2_clear_last_buffer_dequeued(v4l2_m2m_get_dst_vq(inst->m2m_ctx));
 
 	if (inst->enc_power_held) {
 		inst->enc_power_held = false;
@@ -1470,8 +1496,13 @@ static const struct hfi_inst_ops venc_hfi_ops = {
 	.event_notify = venc_event_notify,
 };
 
+static void venc_m2m_device_run(void *priv)
+{
+	/* venc_start_streaming() and buf_queue send the buffers */
+}
+
 static const struct v4l2_m2m_ops venc_m2m_ops = {
-	.device_run = venus_helper_m2m_device_run,
+	.device_run = venc_m2m_device_run,
 	.job_abort = venus_helper_m2m_job_abort,
 };
 
