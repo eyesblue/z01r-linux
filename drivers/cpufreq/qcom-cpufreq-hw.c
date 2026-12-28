@@ -533,6 +533,14 @@ static int qcom_cpufreq_hw_cpu_offline(struct cpufreq_policy *policy)
 	irq_set_affinity_and_hint(data->throttle_irq, NULL);
 
 	/*
+	 * Nothing follows the hardware limit from here on, do not leave the last
+	 * pressure behind. related_cpus is still empty when the core gets here
+	 * from a failed init.
+	 */
+	if (!cpumask_empty(policy->related_cpus))
+		arch_update_hw_pressure(policy->related_cpus, UINT_MAX);
+
+	/*
 	 * When this interrupted the polling, the irq is now disabled twice but
 	 * qcom_cpufreq_ready() enables it only once. Drop the extra one.
 	 */
