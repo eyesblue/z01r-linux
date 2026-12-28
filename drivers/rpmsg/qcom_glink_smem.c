@@ -130,6 +130,9 @@ static void glink_smem_rx_advance(struct qcom_glink_pipe *np,
 	if (tail >= pipe->native.length)
 		tail -= pipe->native.length;
 
+	/* The payload has to be read before the remote may overwrite it */
+	dma_mb();
+
 	*pipe->tail = cpu_to_le32(tail);
 }
 
