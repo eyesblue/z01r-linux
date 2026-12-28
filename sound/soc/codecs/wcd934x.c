@@ -6,6 +6,7 @@
 #include <linux/clk-provider.h>
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
+#include <linux/math64.h>
 #include <linux/mfd/wcd934x/registers.h>
 #include <linux/mfd/wcd934x/wcd934x.h>
 #include <linux/module.h>
@@ -2740,7 +2741,7 @@ static void wcd934x_wcd_mbhc_qfuse_cal(struct snd_soc_component *component,
 	else
 		q1_cal = (10000 + (q1 * 25));
 	if (q1_cal > 0)
-		*z_val = ((*z_val) * 10000) / q1_cal;
+		*z_val = div_s64((s64)*z_val * 10000, q1_cal);
 }
 
 static void wcd934x_wcd_mbhc_calc_impedance(struct snd_soc_component *component,
@@ -2887,7 +2888,7 @@ right_ch_impedance:
 	zMono = ((*zl) * 9) / ((*zl) + 9);
 	z_diff1 = (z1Ls > zMono) ? (z1Ls - zMono) : (zMono - z1Ls);
 	z_diff2 = ((*zl) > z1Ls) ? ((*zl) - z1Ls) : (z1Ls - (*zl));
-	if ((z_diff1 * (*zl + z1Ls)) > (z_diff2 * (z1Ls + zMono))) {
+	if ((u64)z_diff1 * (*zl + z1Ls) > (u64)z_diff2 * (z1Ls + zMono)) {
 		dev_err(component->dev, "%s: stereo plug type detected\n",
 			__func__);
 		wcd_mbhc_set_hph_type(wcd934x->mbhc, WCD_MBHC_HPH_STEREO);
