@@ -424,7 +424,7 @@ int q6routing_stream_open(int fedai_id, int perf_mode,
 	int j, topology, num_copps = 0;
 	struct route_payload payload;
 	struct q6copp *copp;
-	int copp_idx, port_id;
+	int copp_idx, port_id, ret;
 	struct session_data *session, *pdata;
 
 	if (!routing_data) {
@@ -477,8 +477,17 @@ int q6routing_stream_open(int fedai_id, int perf_mode,
 	if (num_copps) {
 		payload.num_copps = num_copps;
 		payload.session_id = stream_id;
-		q6adm_matrix_map(routing_data->dev, session->path_type,
-				 payload, perf_mode);
+		/* Success is not always zero, only negative values are errors. */
+		ret = q6adm_matrix_map(routing_data->dev, session->path_type,
+				       payload, perf_mode);
+		if (ret < 0) {
+			/* The caller does not close a stream it failed to open. */
+			q6adm_close(routing_data->dev, copp);
+			session->copps[copp_idx] = NULL;
+			clear_bit(copp_idx, &session->copp_map);
+			mutex_unlock(&routing_data->lock);
+			return ret;
+		}
 	}
 	mutex_unlock(&routing_data->lock);
 
