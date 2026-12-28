@@ -489,6 +489,32 @@ void msm_gpu_queue_recover(struct msm_gpu *gpu)
 
 static void hangcheck_timer_reset(struct msm_gpu *gpu);
 
+/*
+ * For a GPU which cannot be powered up: nothing is going to run the queued
+ * submits, so signal their fences. Not further than the last one of them, as
+ * msm_job_run() assigns the next fence number before it gets gpu->lock.
+ */
+static void drop_queued_submits(struct msm_gpu *gpu)
+{
+	int i;
+
+	for (i = 0; i < gpu->nr_rings; i++) {
+		struct msm_ringbuffer *ring = gpu->rb[i];
+		struct msm_gem_submit *submit;
+		unsigned long flags;
+
+		spin_lock_irqsave(&ring->submit_lock, flags);
+		if (!list_empty(&ring->submits)) {
+			submit = list_last_entry(&ring->submits,
+					struct msm_gem_submit, node);
+			ring->memptrs->fence = submit->seqno;
+		}
+		spin_unlock_irqrestore(&ring->submit_lock, flags);
+
+		msm_update_fence(ring->fctx, ring->memptrs->fence);
+	}
+}
+
 static void recover_worker(struct kthread_work *work)
 {
 	struct msm_gpu *gpu = container_of(work, struct msm_gpu, recover_work);
@@ -589,16 +615,17 @@ static void recover_worker(struct kthread_work *work)
 
 		/*
 		 * For the current (faulting?) ring/submit advance the fence by
-		 * one more to clear the faulting submit. Without power nothing
-		 * can run the other ones either.
+		 * one more to clear the faulting submit
 		 */
-		if (!powered)
-			ring->memptrs->fence = fence = ring->fctx->last_fence;
-		else if (ring == cur_ring)
+		if (powered && ring == cur_ring)
 			ring->memptrs->fence = ++fence;
 
 		msm_update_fence(ring->fctx, fence);
 	}
+
+	/* Without power nothing can run the other ones either. */
+	if (!powered)
+		drop_queued_submits(gpu);
 
 	priv->disable_err_irq = false;
 
