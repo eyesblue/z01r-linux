@@ -294,10 +294,13 @@ static void wcd_micbias_disable(struct wcd_mbhc *mbhc)
 	}
 }
 
-static void wcd_mbhc_report_plug_removal(struct wcd_mbhc *mbhc,
-					 enum snd_jack_types jack_type)
+static void wcd_mbhc_report_plug_removal(struct wcd_mbhc *mbhc)
 {
-	mbhc->hph_status &= ~jack_type;
+	/*
+	 * The plug type can change while the plug is in, and the bits of the
+	 * first type are kept then. Nothing is left once the plug is out.
+	 */
+	mbhc->hph_status = 0;
 	/*
 	 * cancel possibly scheduled btn work and
 	 * report release if we reported button press
@@ -414,7 +417,7 @@ static void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 	WARN_ON(!mutex_is_locked(&mbhc->lock));
 
 	if (!insertion) /* Report removal */
-		wcd_mbhc_report_plug_removal(mbhc, jack_type);
+		wcd_mbhc_report_plug_removal(mbhc);
 	else
 		wcd_mbhc_report_plug_insertion(mbhc, jack_type);
 
@@ -971,7 +974,8 @@ static int wcd_measure_adc_once(struct wcd_mbhc *mbhc, int mux_ctl)
 	/* Restore ADC Enable */
 	wcd_mbhc_write_field(mbhc, WCD_MBHC_ADC_EN, adc_en);
 
-	if (retry <= 0) {
+	/* It is 0 if the last try succeeded. */
+	if (retry < 0) {
 		dev_err(dev, "%s: adc complete: %d, adc timeout: %d\n",
 			__func__, adc_complete, adc_timeout);
 		ret = -EINVAL;
@@ -987,7 +991,7 @@ static int wcd_check_cross_conn(struct wcd_mbhc *mbhc)
 {
 	u8 adc_mode, elect_ctl, adc_en, fsm_en;
 	int hphl_adc_res, hphr_adc_res;
-	bool is_cross_conn = false;
+	int ret;
 
 	/* If PA is enabled, dont check for cross-connection */
 	if (wcd_mbhc_read_field(mbhc, WCD_MBHC_HPH_PA_EN))
@@ -1006,18 +1010,22 @@ static int wcd_check_cross_conn(struct wcd_mbhc *mbhc)
 
 	/* Get adc result for HPH L */
 	hphl_adc_res = wcd_measure_adc_once(mbhc, MUX_CTL_HPH_L);
-	if (hphl_adc_res < 0)
-		return hphl_adc_res;
+	if (hphl_adc_res < 0) {
+		ret = hphl_adc_res;
+		goto restore;
+	}
 
 	/* Get adc result for HPH R in mV */
 	hphr_adc_res = wcd_measure_adc_once(mbhc, MUX_CTL_HPH_R);
-	if (hphr_adc_res < 0)
-		return hphr_adc_res;
+	if (hphr_adc_res < 0) {
+		ret = hphr_adc_res;
+		goto restore;
+	}
 
-	if (hphl_adc_res > HPHL_CROSS_CONN_THRESHOLD ||
-	    hphr_adc_res > HPHL_CROSS_CONN_THRESHOLD)
-		is_cross_conn = true;
+	ret = hphl_adc_res > HPHL_CROSS_CONN_THRESHOLD ||
+	      hphr_adc_res > HPHL_CROSS_CONN_THRESHOLD;
 
+restore:
 	wcd_mbhc_write_field(mbhc, WCD_MBHC_FSM_EN, 0);
 	/* Set the MUX selection to Auto */
 	wcd_mbhc_write_field(mbhc, WCD_MBHC_MUX_CTL, MUX_CTL_AUTO);
@@ -1031,7 +1039,7 @@ static int wcd_check_cross_conn(struct wcd_mbhc *mbhc)
 	/* Restore electrical detection */
 	wcd_mbhc_write_field(mbhc, WCD_MBHC_ELECT_SCHMT_ISRC, elect_ctl);
 
-	return is_cross_conn;
+	return ret;
 }
 
 static int wcd_mbhc_adc_get_hs_thres(struct wcd_mbhc *mbhc)
@@ -1255,6 +1263,9 @@ correct_plug_type:
 		 * btn press/release for HEADSET type during correct work.
 		 */
 		output_mv = wcd_measure_adc_once(mbhc, MUX_CTL_IN2P);
+		/* Without a voltage, stay with the plug type found so far. */
+		if (output_mv < 0)
+			continue;
 		plug_type = wcd_mbhc_get_plug_from_adc(mbhc, output_mv);
 		is_pa_on = wcd_mbhc_read_field(mbhc, WCD_MBHC_HPH_PA_EN);
 
@@ -1266,6 +1277,9 @@ correct_plug_type:
 				hs_threshold *= wcd_mbhc_get_micbias(mbhc);
 				hs_threshold /= micbias_mv;
 			}
+
+			if (output_mv < 0)
+				continue;
 		}
 
 		if ((output_mv <= hs_threshold) && !is_pa_on) {
