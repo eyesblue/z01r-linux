@@ -753,6 +753,14 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 				     "Failed to clear unused BSOC interrupt\n");
 
 	/*
+	 * A reset during an SRAM read can leave the request set, and the gauge
+	 * locked out of its own SRAM. Not worth losing the battery supply over.
+	 */
+	ret = pmi8998_fg_sram_release(chip);
+	if (ret)
+		dev_warn(chip->dev, "Failed to release the SRAM: %d\n", ret);
+
+	/*
 	 * Change the FG_MEM_INT interrupt to track IACS_READY
 	 * condition instead of end-of-transaction. This makes sure
 	 * that the next transaction starts only after the hw is ready.
