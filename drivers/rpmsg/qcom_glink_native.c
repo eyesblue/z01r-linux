@@ -1468,9 +1468,7 @@ static void qcom_glink_destroy_ept(struct rpmsg_endpoint *ept)
 	channel->ept.flow_cb = NULL;
 	spin_unlock_irqrestore(&channel->recv_lock, flags);
 
-	/* channel ids start at 1, 0 means that there is nothing to close */
-	if (channel->lcid)
-		qcom_glink_send_close_req(glink, channel);
+	qcom_glink_send_close_req(glink, channel);
 }
 
 static int qcom_glink_request_intent(struct qcom_glink *glink,
