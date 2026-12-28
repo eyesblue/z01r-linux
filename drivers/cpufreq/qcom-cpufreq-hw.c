@@ -371,7 +371,7 @@ static void qcom_lmh_dcvs_notify(struct qcom_cpufreq_data *data)
 	 * for, then stop polling and switch back to interrupt mechanism.
 	 */
 	if (throttled_freq >= qcom_cpufreq_get_freq(policy)) {
-		data->throttle_polling = false;
+		WRITE_ONCE(data->throttle_polling, false);
 		enable_irq(data->throttle_irq);
 	} else {
 		mod_delayed_work(system_highpri_wq, &data->throttle_work,
@@ -393,6 +393,14 @@ static void qcom_lmh_dcvs_poll(struct work_struct *work)
 static irqreturn_t qcom_lmh_dcvs_handle_irq(int irq, void *data)
 {
 	struct qcom_cpufreq_data *c_data = data;
+
+	/*
+	 * The LMh line is level triggered and nothing masks it before it is
+	 * disabled below, so this thread can be woken again by then. Do not
+	 * disable it twice, the poll work enables it only once.
+	 */
+	if (READ_ONCE(c_data->throttle_polling))
+		return IRQ_HANDLED;
 
 	/* Disable interrupt and enable polling */
 	disable_irq_nosync(c_data->throttle_irq);
