@@ -574,6 +574,14 @@ static int __fastrpc_buf_alloc(struct fastrpc_user *fl, struct device *dev,
 {
 	struct fastrpc_buf *buf;
 
+	/*
+	 * A size which rounds up to no pages makes the IOMMU code read through
+	 * ZERO_SIZE_PTR. Nothing beyond the DMA mask fits anyway, and refusing
+	 * it keeps PAGE_ALIGN() from wrapping to zero.
+	 */
+	if (!size || size > dma_get_mask(dev))
+		return -EINVAL;
+
 	buf = kzalloc_obj(*buf);
 	if (!buf)
 		return -ENOMEM;
