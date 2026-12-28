@@ -688,9 +688,10 @@ struct pdr_handle *pdr_handle_alloc(void (*status)(int state,
 	/*
 	 * Freezable: when the audio PD goes down, the sound card is removed. That
 	 * waits until user space has closed it, and a frozen process never does.
+	 * No WQ_MEM_RECLAIM: the removal flushes works on queues without it.
 	 */
 	pdr->notifier_wq = alloc_ordered_workqueue("pdr_notifier_wq",
-						   WQ_FREEZABLE | WQ_MEM_RECLAIM);
+						   WQ_FREEZABLE);
 	if (!pdr->notifier_wq)
 		return ERR_PTR(-ENOMEM);
 
