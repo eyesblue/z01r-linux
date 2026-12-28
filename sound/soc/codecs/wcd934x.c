@@ -1740,6 +1740,17 @@ static int wcd934x_slim_set_hw_params(struct wcd934x_codec *wcd,
 
 	wcd934x_slim_free_hw_params(dai_data);
 
+	/*
+	 * The port registers belong to the interface device. If its address was
+	 * not known at probe time, ask again: without one the writes below would
+	 * go to whatever device has address 0.
+	 */
+	ret = slim_get_logical_addr(wcd->sidev);
+	if (ret) {
+		dev_err(wcd->dev, "No address for the interface device: %d\n", ret);
+		return ret;
+	}
+
 	cfg->ch_count = 0;
 	cfg->direction = direction;
 	cfg->port_mask = 0;
@@ -5939,7 +5950,13 @@ static int wcd934x_codec_parse_data(struct wcd934x_codec *wcd)
 	if (!wcd->sidev)
 		return dev_err_probe(dev, -EINVAL, "Unable to get SLIM Interface device\n");
 
-	slim_get_logical_addr(wcd->sidev);
+	/*
+	 * Only the SLIMbus streams need this address, and they ask for it again.
+	 * Do not defer the probe: that takes the whole sound card away, and
+	 * maybe nothing triggers another try.
+	 */
+	if (slim_get_logical_addr(wcd->sidev))
+		dev_warn(dev, "No address for the interface device yet\n");
 
 	of_property_read_u32(dev->parent->of_node, "qcom,dmic-sample-rate",
 			     &wcd->dmic_sample_rate);
