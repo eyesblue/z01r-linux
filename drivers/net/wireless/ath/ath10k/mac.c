@@ -5411,6 +5411,13 @@ static int ath10k_start(struct ieee80211_hw *hw)
 
 	ar->radar_conf_state = ATH10K_RADAR_CONFIRMATION_IDLE;
 
+	/* A restart requested while the device was off stops every queue and
+	 * never reaches reconfig_complete(), which would wake them. A restart
+	 * of a running device is not ON here but RESTARTED.
+	 */
+	if (ar->state == ATH10K_STATE_ON)
+		ieee80211_wake_queues(ar->hw);
+
 	mutex_unlock(&ar->conf_mutex);
 	return 0;
 
