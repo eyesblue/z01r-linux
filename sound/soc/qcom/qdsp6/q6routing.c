@@ -1296,13 +1296,27 @@ static const struct snd_soc_component_driver msm_soc_routing_component = {
 	.write = q6routing_reg_write,
 };
 
+static void q6pcm_routing_clear_data(void *unused)
+{
+	routing_data = NULL;
+}
+
 static int q6pcm_routing_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
+	int ret;
 
 	routing_data = devm_kzalloc_obj(dev, *routing_data);
 	if (!routing_data)
 		return -ENOMEM;
+
+	/*
+	 * Not from ->remove(), which runs before devres unregisters the
+	 * component: closing the streams then still needs routing_data.
+	 */
+	ret = devm_add_action_or_reset(dev, q6pcm_routing_clear_data, NULL);
+	if (ret)
+		return ret;
 
 	routing_data->dev = dev;
 
@@ -1311,11 +1325,6 @@ static int q6pcm_routing_probe(struct platform_device *pdev)
 
 	return devm_snd_soc_register_component(dev, &msm_soc_routing_component,
 					  NULL, 0);
-}
-
-static void q6pcm_routing_remove(struct platform_device *pdev)
-{
-	routing_data = NULL;
 }
 
 #ifdef CONFIG_OF
@@ -1332,7 +1341,6 @@ static struct platform_driver q6pcm_routing_platform_driver = {
 		.of_match_table = of_match_ptr(q6pcm_routing_device_id),
 	},
 	.probe = q6pcm_routing_probe,
-	.remove = q6pcm_routing_remove,
 };
 module_platform_driver(q6pcm_routing_platform_driver);
 
