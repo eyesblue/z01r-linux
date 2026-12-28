@@ -223,6 +223,8 @@ struct fastrpc_buf_overlap {
 	u64 mstart;
 	u64 mend;
 	u64 offset;
+	/* Where an inline buffer sits in ctx->buf */
+	u64 va;
 };
 
 struct fastrpc_buf {
@@ -1367,7 +1369,8 @@ static int fastrpc_get_args(u32 kernel, struct fastrpc_invoke_ctx *ctx)
 				goto bail;
 			}
 
-			rpra[i].buf.pv = args - ctx->olaps[oix].offset;
+			ctx->olaps[oix].va = args - ctx->olaps[oix].offset;
+			rpra[i].buf.pv = ctx->olaps[oix].va;
 			pages[i].addr = ctx->buf->dma_addr -
 					ctx->olaps[oix].offset +
 					(pkt_size - rlen);
@@ -1381,7 +1384,7 @@ static int fastrpc_get_args(u32 kernel, struct fastrpc_invoke_ctx *ctx)
 		}
 
 		if (i < inbufs && !ctx->maps[i]) {
-			void *dst = (void *)(uintptr_t)rpra[i].buf.pv;
+			void *dst = (void *)(uintptr_t)ctx->olaps[oix].va;
 			void *src = (void *)(uintptr_t)ctx->args[i].ptr;
 
 			if (!kernel) {
@@ -1432,16 +1435,22 @@ static int fastrpc_put_args(struct fastrpc_invoke_ctx *ctx,
 	struct fastrpc_user *fl = ctx->fl;
 	struct fastrpc_map *mmap = NULL;
 	u64 *fdlist = ctx->fdlist;
-	int i, inbufs;
+	int i, oix, inbufs;
 	int ret = 0;
 
 	inbufs = REMOTE_SCALARS_INBUFS(ctx->sc);
 
-	for (i = inbufs; i < ctx->nbufs; ++i) {
-		if (!ctx->maps[i]) {
-			void *src = (void *)(uintptr_t)rpra[i].buf.pv;
+	for (oix = 0; oix < ctx->nbufs; ++oix) {
+		i = ctx->olaps[oix].raix;
+		if (i >= inbufs && !ctx->maps[i]) {
+			void *src = (void *)(uintptr_t)ctx->olaps[oix].va;
 			void *dst = (void *)(uintptr_t)ctx->args[i].ptr;
-			u64 len = rpra[i].buf.len;
+			/*
+			 * The DSP can write to rpra[]. Take no address from it,
+			 * and no more than the length which was asked for.
+			 */
+			u64 len = min(READ_ONCE(rpra[i].buf.len),
+				      ctx->args[i].length);
 
 			if (!kernel) {
 				if (copy_to_user((void __user *)dst, src, len)) {
