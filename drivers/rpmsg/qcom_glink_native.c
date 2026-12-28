@@ -1379,6 +1379,10 @@ static struct rpmsg_endpoint *qcom_glink_create_ept(struct rpmsg_device *rpdev,
 		if (IS_ERR(channel))
 			return NULL;
 	} else {
+		/* a second open would take the channel from its owner */
+		if (channel->lcid)
+			return NULL;
+
 		ret = qcom_glink_create_remote(glink, channel);
 		if (ret)
 			return NULL;
