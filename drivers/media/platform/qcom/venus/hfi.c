@@ -168,6 +168,11 @@ int hfi_session_create(struct venus_inst *inst, const struct hfi_inst_ops *ops)
 
 	mutex_lock(&core->lock);
 
+	if (core->removing) {
+		ret = -ENODEV;
+		goto unlock;
+	}
+
 	if (test_bit(0, &inst->core->sys_error)) {
 		ret = -EIO;
 		goto unlock;

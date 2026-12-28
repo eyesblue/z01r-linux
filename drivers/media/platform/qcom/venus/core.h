@@ -175,6 +175,7 @@ struct venus_format {
  * @error:	an error returned during last HFI sync operations
  * @sys_error:	an error flag that signal system error event
  * @sys_err_done: a waitqueue to wait for system error recovery end
+ * @removing:	the driver is being removed, set under @lock
  * @core_ops:	the core operations
  * @pm_ops:	a pointer to pm operations
  * @pm_lock:	a lock for PM operations
@@ -245,6 +246,7 @@ struct venus_core {
 	unsigned long sys_error;
 	unsigned long irq_flags;
 	wait_queue_head_t sys_err_done;
+	bool removing;
 	const struct hfi_core_ops *core_ops;
 	const struct venus_pm_ops *pm_ops;
 	struct mutex pm_lock;
@@ -408,7 +410,8 @@ enum venus_inst_modes {
  */
 static inline bool venus_no_recovery(struct venus_core *core)
 {
-	return test_bit(VENUS_IRQ_STORM, &core->irq_flags);
+	return READ_ONCE(core->removing) ||
+	       test_bit(VENUS_IRQ_STORM, &core->irq_flags);
 }
 
 /**

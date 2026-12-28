@@ -639,6 +639,17 @@ static void venus_remove(struct platform_device *pdev)
 	int ret;
 
 	disable_delayed_work_sync(&core->work);
+
+	/*
+	 * The video nodes exist until of_platform_depopulate(). Refuse new
+	 * sessions from here on, and release whoever waits for a recovery
+	 * which will not run any more.
+	 */
+	mutex_lock(&core->lock);
+	core->removing = true;
+	mutex_unlock(&core->lock);
+	wake_up_all(&core->sys_err_done);
+
 	ret = pm_runtime_get_sync(dev);
 	WARN_ON(ret < 0);
 
