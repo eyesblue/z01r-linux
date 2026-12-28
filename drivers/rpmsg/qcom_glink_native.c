@@ -871,6 +871,10 @@ static int qcom_glink_rx_defer(struct qcom_glink *glink, size_t extra)
 
 	extra = ALIGN(extra, 8);
 
+	/* the fifo can never hold such a message */
+	if (sizeof(struct glink_msg) + extra >= glink->rx_pipe->length)
+		return -EBADMSG;
+
 	if (qcom_glink_rx_avail(glink) < sizeof(struct glink_msg) + extra) {
 		dev_dbg(glink->dev, "Insufficient data in rx fifo");
 		return -ENXIO;
@@ -920,6 +924,10 @@ static int qcom_glink_rx_data(struct qcom_glink *glink, size_t avail)
 	qcom_glink_rx_peek(glink, &hdr, 0, sizeof(hdr));
 	chunk_size = le32_to_cpu(hdr.chunk_size);
 	left_size = le32_to_cpu(hdr.left_size);
+
+	/* the fifo can never hold such a chunk */
+	if (chunk_size >= glink->rx_pipe->length - sizeof(hdr))
+		return -EBADMSG;
 
 	if (avail < sizeof(hdr) + chunk_size) {
 		dev_dbg(glink->dev, "Payload not yet in fifo\n");
@@ -1246,8 +1254,19 @@ void qcom_glink_native_rx(struct qcom_glink *glink)
 			break;
 		default:
 			dev_err(glink->dev, "unhandled rx cmd: %d\n", cmd);
-			ret = -EINVAL;
+			ret = -EBADMSG;
 			break;
+		}
+
+		/*
+		 * Where the next message starts is not known, so drop all that
+		 * has arrived. Left in the fifo, this one would stall the edge
+		 * for good. Leave the fifo alone if its indices make no sense.
+		 */
+		if (ret == -EBADMSG && avail < glink->rx_pipe->length) {
+			dev_err(glink->dev, "dropping %u bytes of rx data\n",
+				avail);
+			qcom_glink_rx_advance(glink, avail);
 		}
 
 		if (ret)
