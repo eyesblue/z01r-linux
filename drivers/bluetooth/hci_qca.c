@@ -1797,6 +1797,8 @@ static void qca_reset(struct hci_dev *hdev)
 {
 	struct hci_uart *hu = hci_get_drvdata(hdev);
 	struct qca_data *qca = hu->priv;
+	/* Set if the dump had ended before this command timed out */
+	bool collected = qca->memdump_state == QCA_MEMDUMP_COLLECTED;
 
 	set_bit(QCA_SSR_TRIGGERED, &qca->flags);
 	if (qca->memdump_state == QCA_MEMDUMP_IDLE) {
@@ -1812,14 +1814,19 @@ static void qca_reset(struct hci_dev *hdev)
 	}
 
 	mutex_lock(&qca->hci_memdump_lock);
-	if (qca->memdump_state != QCA_MEMDUMP_COLLECTED) {
+	if (qca->memdump_state != QCA_MEMDUMP_COLLECTED)
 		qca->memdump_state = QCA_MEMDUMP_TIMEOUT;
-		if (!test_bit(QCA_HW_ERROR_EVENT, &qca->flags)) {
-			/* Inject hw error event to reset the device
-			 * and driver.
-			 */
-			hci_reset_dev(hu->hdev);
-		}
+
+	/* The controller sends a hardware error event after the dump. A command
+	 * that times out after the dump has ended means the event was lost, and
+	 * nothing else would restart the controller.
+	 */
+	if ((qca->memdump_state == QCA_MEMDUMP_TIMEOUT || collected) &&
+	    !test_bit(QCA_HW_ERROR_EVENT, &qca->flags)) {
+		/* Inject hw error event to reset the device
+		 * and driver.
+		 */
+		hci_reset_dev(hu->hdev);
 	}
 	mutex_unlock(&qca->hci_memdump_lock);
 }
