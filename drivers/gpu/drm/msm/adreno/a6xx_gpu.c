@@ -1572,6 +1572,7 @@ static void a6xx_recover(struct msm_gpu *gpu)
 	struct a6xx_gpu *a6xx_gpu = to_a6xx_gpu(adreno_gpu);
 	struct a6xx_gmu *gmu = &a6xx_gpu->gmu;
 	int active_submits;
+	int ret;
 
 	adreno_dump_info(gpu);
 
@@ -1636,14 +1637,19 @@ static void a6xx_recover(struct msm_gpu *gpu)
 	if (active_submits)
 		pm_runtime_get(&gpu->pdev->dev);
 
-	pm_runtime_get_sync(&gpu->pdev->dev);
+	ret = pm_runtime_get_sync(&gpu->pdev->dev);
 
 	gpu->active_submits = active_submits;
 	mutex_unlock(&gpu->active_lock);
 
 	enable_irq(gpu->irq);
 
-	msm_gpu_hw_init(gpu);
+	/*
+	 * Powering up can fail, there is nothing to initialize then. The caller
+	 * sees that the device is not active.
+	 */
+	if (ret >= 0)
+		msm_gpu_hw_init(gpu);
 	a6xx_gpu->hung = false;
 }
 

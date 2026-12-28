@@ -632,8 +632,20 @@ static void recover_worker(struct kthread_work *work)
 	/* It reads GPU registers, and recovery turns the GPU off. */
 	timer_delete_sync(&gpu->hangcheck_timer);
 
-	if (powered)
+	if (powered) {
 		gpu->funcs->recover(gpu);
+
+		/*
+		 * The reset turns the GPU off and on again, and it may not come
+		 * back. Nothing can run the pending submits then either.
+		 */
+		if (!pm_runtime_active(&gpu->pdev->dev)) {
+			DRM_DEV_ERROR(dev->dev,
+				      "%s: no power after reset, dropping all pending work\n",
+				      gpu->name);
+			drop_queued_submits(gpu);
+		}
+	}
 
 	/* Whatever was reported until now is about the GPU before the reset. */
 	WRITE_ONCE(gpu->recover_pending, false);
