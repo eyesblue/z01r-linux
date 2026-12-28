@@ -862,7 +862,7 @@ static void device_want_to_sleep(struct hci_uart *hu)
 		break;
 	}
 
-	wake_up_interruptible(&qca->suspend_wait_q);
+	wake_up(&qca->suspend_wait_q);
 
 	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
 }
@@ -3002,10 +3002,11 @@ static int __maybe_unused qca_suspend(struct device *dev)
 
 	/* Wait for HCI_IBS_SLEEP_IND sent by device to indicate its Tx is going
 	 * to sleep, so that the packet does not wake the system later.
+	 * Not interruptible: a signal would pass for the sleep indication.
 	 */
-	ret = wait_event_interruptible_timeout(qca->suspend_wait_q,
-			qca->rx_ibs_state == HCI_IBS_RX_ASLEEP,
-			IBS_BTSOC_TX_IDLE_TIMEOUT);
+	ret = wait_event_timeout(qca->suspend_wait_q,
+				 qca->rx_ibs_state == HCI_IBS_RX_ASLEEP,
+				 IBS_BTSOC_TX_IDLE_TIMEOUT);
 	if (ret == 0) {
 		ret = -ETIMEDOUT;
 		goto error;
