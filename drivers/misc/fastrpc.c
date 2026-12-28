@@ -1156,6 +1156,15 @@ static int fastrpc_map_attach(struct fastrpc_user *fl, int fd,
 		u64 src_perms = BIT(QCOM_SCM_VMID_HLOS);
 		struct qcom_scm_vmperm dst_perms[2] = {0};
 
+		/*
+		 * SCM gets one physical range of this length, so it has to be
+		 * a buffer in one piece, and no part of a page.
+		 */
+		if (map->table->orig_nents != 1 || !PAGE_ALIGNED(len)) {
+			err = -EINVAL;
+			goto get_err;
+		}
+
 		dst_perms[0].vmid = QCOM_SCM_VMID_HLOS;
 		dst_perms[0].perm = QCOM_SCM_PERM_RW;
 		dst_perms[1].vmid = fl->cctx->vmperms[0].vmid;
