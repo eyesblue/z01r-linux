@@ -1338,6 +1338,12 @@ static int qcom_glink_create_remote(struct qcom_glink *glink,
 		goto close_link;
 	}
 
+	/* qcom_glink_native_remove() completes open_ack to end the wait */
+	if (READ_ONCE(glink->abort_tx)) {
+		ret = -ECANCELED;
+		goto close_link;
+	}
+
 	return 0;
 
 close_link:
@@ -2031,6 +2037,15 @@ void qcom_glink_native_remove(struct qcom_glink *glink)
 	spin_lock_irqsave(&glink->idr_lock, flags);
 	idr_for_each_entry(&glink->lcids, channel, cid)
 		qcom_glink_intent_req_abort(channel);
+
+	/*
+	 * The rx work may sleep in qcom_glink_create_remote(), waiting for an
+	 * open_ack which can not arrive any more. Only the channels which the
+	 * remote has opened are woken: qcom_glink_create_local() frees its
+	 * channel on failure, which the remote's open must not race with.
+	 */
+	idr_for_each_entry(&glink->rcids, channel, cid)
+		complete_all(&channel->open_ack);
 	spin_unlock_irqrestore(&glink->idr_lock, flags);
 
 	qcom_glink_cancel_rx_work(glink);
