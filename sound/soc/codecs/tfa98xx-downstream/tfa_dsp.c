@@ -609,8 +609,9 @@ static enum tfa_error tfa2_manual_mtp_cpy(struct tfa_device *tfa,
 	 * written, among them MTPEX, which is cleared first and set last.
 	 * Stopping in between leaves it clear, and every start then waits
 	 * for it.
+	 * tfa_reg_write() adds tfa_error_rpc_base to what the bus returns.
 	 */
-	if (ret == tfa_error_not_supported)
+	if (ret == (enum tfa_error)(tfa_error_rpc_base + tfa_error_not_supported))
 		ret = tfa_error_ok;
 	if (ret != tfa_error_ok)
 		goto faim_off;
