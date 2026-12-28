@@ -43,6 +43,9 @@
 #define TCS_FIRST_POLL_US (TCS_CYCLES * 2650)
 #define TCS_POLL_TIMEOUT_US (2 * TCS_CYCLES * 2780 - TCS_FIRST_POLL_US)
 
+/* Attempts to write an idle value, including the first one */
+#define IDLE_TRIES	3
+
 struct z01r_optical {
 	struct i2c_client *client;
 	const struct z01r_optical_chip *chip;
@@ -82,6 +85,30 @@ static const struct iio_chan_spec tcs_channels[] = {
 	LIGHT_RAW(BLUE, 0x9a),
 };
 
+/*
+ * The chip keeps measuring until it gets its idle value, so repeat a write that
+ * failed. A timeout is not repeated: it has blocked the bus for a second or
+ * more already, and the next one probably would as well.
+ */
+static void z01r_optical_idle(struct i2c_client *client, bool word, u8 reg,
+			      u16 value)
+{
+	unsigned int tries = 0;
+	int ret;
+
+	do {
+		if (tries)
+			usleep_range(1000, 2000);
+		ret = word ? i2c_smbus_write_word_data(client, reg, value) :
+			     i2c_smbus_write_byte_data(client, reg, value);
+	} while (ret && ret != -ETIMEDOUT && ++tries < IDLE_TRIES);
+
+	if (ret)
+		dev_warn_ratelimited(&client->dev,
+				     "cannot stop measuring (reg 0x%02x): %d\n",
+				     reg, ret);
+}
+
 static int cm_identify(struct i2c_client *client)
 {
 	int id = i2c_smbus_read_word_data(client, CM_ID);
@@ -117,8 +144,8 @@ static int cm_sample(struct i2c_client *client, unsigned int address)
 		msleep(proximity ? 60 : 63);
 		value = i2c_smbus_read_word_data(client, address);
 	}
-	ret = i2c_smbus_write_word_data(client, reg, idle);
-	return value < 0 ? value : (ret < 0 ? ret : value);
+	z01r_optical_idle(client, true, reg, idle);
+	return value;
 }
 
 static int tcs_read_byte(struct i2c_client *client, unsigned int address)
@@ -168,8 +195,8 @@ static int tcs_sample(struct i2c_client *client, unsigned int address)
 			value = ret < 0 ? ret : value | ret << 8;
 		}
 	}
-	ret = i2c_smbus_write_byte_data(client, TCS_CONTROL, 0);
-	return value < 0 ? value : (ret < 0 ? ret : value);
+	z01r_optical_idle(client, false, TCS_CONTROL, 0);
+	return value;
 }
 
 static const struct z01r_optical_chip cm36656 = {
