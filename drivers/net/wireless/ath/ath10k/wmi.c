@@ -9637,4 +9637,6 @@ void ath10k_wmi_detach(struct ath10k *ar)
 
 	cancel_work_sync(&ar->svc_rdy_work);
 	dev_kfree_skb(ar->svc_rdy_skb);
+	/* still set if the event could not be handled */
+	ar->svc_rdy_skb = NULL;
 }
