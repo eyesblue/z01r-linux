@@ -1470,7 +1470,14 @@ static void vdec_buf_cleanup(struct vb2_buffer *vb)
 	mutex_unlock(&inst->lock);
 
 	inst->buf_count--;
-	if (!inst->buf_count)
+	/*
+	 * vb2 cleans a DMABUF buffer up and initialises it again when QBUF
+	 * brings another dmabuf, so the count can touch zero in a running
+	 * stream. close() ends a session left behind.
+	 */
+	if (!inst->buf_count &&
+	    !vb2_is_streaming(v4l2_m2m_get_src_vq(inst->m2m_ctx)) &&
+	    !vb2_is_streaming(v4l2_m2m_get_dst_vq(inst->m2m_ctx)))
 		vdec_session_release(inst);
 }
 
