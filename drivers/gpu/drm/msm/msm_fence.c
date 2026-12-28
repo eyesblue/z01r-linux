@@ -64,6 +64,8 @@ msm_fence_context_alloc(struct drm_device *dev, volatile uint32_t *fenceptr,
 	fctx->last_fence = 0xffffff00;
 	fctx->completed_fence = fctx->last_fence;
 	*fctx->fenceptr = fctx->last_fence;
+	/* Compared as a serial number, so it has to start where the fences do */
+	fctx->next_deadline_fence = fctx->last_fence;
 
 	hrtimer_setup(&fctx->deadline_timer, deadline_timer, CLOCK_MONOTONIC, HRTIMER_MODE_ABS);
 
@@ -150,8 +152,8 @@ static void msm_fence_set_deadline(struct dma_fence *fence, ktime_t deadline)
 	if (ktime_after(now, fctx->next_deadline) ||
 			ktime_before(deadline, fctx->next_deadline)) {
 		fctx->next_deadline = deadline;
-		fctx->next_deadline_fence =
-			max(fctx->next_deadline_fence, (uint32_t)fence->seqno);
+		if (fence_after(fence->seqno, fctx->next_deadline_fence))
+			fctx->next_deadline_fence = fence->seqno;
 
 		/*
 		 * Set timer to trigger boost 3ms before deadline, or
