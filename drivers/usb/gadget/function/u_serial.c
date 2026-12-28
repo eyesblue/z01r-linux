@@ -468,9 +468,10 @@ static void gs_rx_push(struct work_struct *work)
 					  port->port_num, count, req->actual);
 				break;
 			}
-			port->n_read = 0;
 		}
 
+		/* n_read belongs to the request that leaves the queue here */
+		port->n_read = 0;
 		list_move(&req->list, &port->read_pool);
 		port->read_started--;
 	}
@@ -625,8 +626,10 @@ static int gs_start_io(struct gs_port *port)
 		return status;
 	}
 
-	/* queue read requests */
-	port->n_read = 0;
+	/*
+	 * Queue read requests. Keep n_read: after a resume, the first request
+	 * in read_queue may have been pushed to the tty in part already.
+	 */
 	started = gs_start_rx(port);
 
 	if (started) {
@@ -1656,6 +1659,7 @@ void gserial_disconnect(struct gserial *gser)
 		kfifo_free(&port->port_write_buf);
 	gs_free_requests(gser->out, &port->read_pool, NULL);
 	gs_free_requests(gser->out, &port->read_queue, NULL);
+	port->n_read = 0;
 	gs_free_requests(gser->in, &port->write_pool, NULL);
 
 	port->read_allocated = port->read_started =
