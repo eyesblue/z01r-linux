@@ -1111,7 +1111,7 @@ static int vdec_start_capture(struct venus_inst *inst)
 	 * for ever.
 	 */
 	if (inst->codec_state == VENUS_DEC_STATE_CAPTURE_SETUP &&
-	    vdec_cap_bufs_fit(inst))
+	    inst->drc_cap_stopped && vdec_cap_bufs_fit(inst))
 		goto reconfigure;
 
 	if (inst->codec_state != VENUS_DEC_STATE_STOPPED)
@@ -1346,6 +1346,7 @@ static int vdec_stop_capture(struct venus_inst *inst)
 		break;
 	case VENUS_DEC_STATE_DRC:
 		inst->codec_state = VENUS_DEC_STATE_CAPTURE_SETUP;
+		inst->drc_cap_stopped = true;
 		ret = vdec_flush_unlocked(inst, HFI_FLUSH_OUTPUT);
 		venus_helper_free_dpb_bufs(inst);
 		break;
@@ -1665,6 +1666,7 @@ static void vdec_event_change(struct venus_inst *inst,
 	switch (inst->codec_state) {
 	case VENUS_DEC_STATE_INIT:
 		inst->codec_state = VENUS_DEC_STATE_CAPTURE_SETUP;
+		inst->drc_cap_stopped = false;
 		break;
 	case VENUS_DEC_STATE_DECODING:
 	case VENUS_DEC_STATE_DRAIN:

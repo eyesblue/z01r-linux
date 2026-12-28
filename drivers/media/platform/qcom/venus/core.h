@@ -467,6 +467,7 @@ enum venus_inst_modes {
  * @core_acquired:	the Core has been acquired
  * @bit_depth:		current bitstream bit-depth
  * @pic_struct:		bitstream progressive vs interlaced
+ * @drc_cap_stopped: CAPTURE was stopped for a mid-stream resolution change
  * @next_buf_last: a flag to mark next queued capture buffer as last
  * @drain_active:	Drain sequence is in progress
  * @flags:	bitmask flags describing current instance mode
@@ -544,6 +545,7 @@ struct venus_inst {
 	unsigned int bit_depth;
 	unsigned int pic_struct;
 	bool next_buf_last;
+	bool drc_cap_stopped;
 	bool drain_active;
 	enum venus_inst_modes flags;
 	struct ida dpb_ids;
