@@ -401,6 +401,9 @@ struct fastrpc_user {
  */
 DEFINE_STATIC_SRCU(fastrpc_dev_srcu);
 
+/* Runs put_work. Our own queue, so that fastrpc_exit() can wait for it. */
+static struct workqueue_struct *fastrpc_wq;
+
 static bool fastrpc_iova_gone(struct fastrpc_channel_ctx *cctx, bool iommu)
 {
 	return iommu && READ_ONCE(cctx->devs_gone);
@@ -731,7 +734,7 @@ static void fastrpc_context_put_wq(struct work_struct *work)
 static void fastrpc_context_schedule_put_work(struct fastrpc_invoke_ctx *ctx)
 {
 	if (!atomic_xchg(&ctx->put_work_scheduled, 1))
-		schedule_work(&ctx->put_work);
+		queue_work(fastrpc_wq, &ctx->put_work);
 }
 
 /* References held by ctx are left intact; only list membership changes. */
@@ -3106,9 +3109,14 @@ static int fastrpc_init(void)
 {
 	int ret;
 
+	fastrpc_wq = alloc_workqueue("fastrpc", WQ_PERCPU, 0);
+	if (!fastrpc_wq)
+		return -ENOMEM;
+
 	ret = platform_driver_register(&fastrpc_cb_driver);
 	if (ret < 0) {
 		pr_err("fastrpc: failed to register cb driver\n");
+		destroy_workqueue(fastrpc_wq);
 		return ret;
 	}
 
@@ -3116,6 +3124,7 @@ static int fastrpc_init(void)
 	if (ret < 0) {
 		pr_err("fastrpc: failed to register rpmsg driver\n");
 		platform_driver_unregister(&fastrpc_cb_driver);
+		destroy_workqueue(fastrpc_wq);
 		return ret;
 	}
 
@@ -3127,6 +3136,8 @@ static void fastrpc_exit(void)
 {
 	platform_driver_unregister(&fastrpc_cb_driver);
 	unregister_rpmsg_driver(&fastrpc_driver);
+	/* Waits for the put_work queued above by the removal of the channels */
+	destroy_workqueue(fastrpc_wq);
 }
 module_exit(fastrpc_exit);
 
