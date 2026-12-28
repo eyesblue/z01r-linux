@@ -530,8 +530,14 @@ static netdev_tx_t eth_start_xmit(struct sk_buff *skb,
 	 * this freelist can be empty if an interrupt triggered disconnect()
 	 * and reconfigured the gadget (shutting down this queue) after the
 	 * network stack decided to xmit but before we got the spinlock.
+	 *
+	 * It can also be empty with the queue running: the NCM timer may take
+	 * a request between tx_complete() putting it back and waking the queue.
+	 * Stop the queue again, or the stack retries in a loop. Whoever returns
+	 * the next request needs req_lock first and wakes the queue after that.
 	 */
 	if (list_empty(&dev->tx_reqs)) {
+		netif_stop_queue(net);
 		spin_unlock_irqrestore(&dev->req_lock, flags);
 		return NETDEV_TX_BUSY;
 	}
@@ -601,8 +607,12 @@ drop:
 		dev->net->stats.tx_dropped++;
 multiframe:
 		spin_lock_irqsave(&dev->req_lock, flags);
+		/*
+		 * Wake rather than start: a packet may have been refused while
+		 * this request was gone, and the stack has to send it again.
+		 */
 		if (list_empty(&dev->tx_reqs))
-			netif_start_queue(net);
+			netif_wake_queue(net);
 		list_add(&req->list, &dev->tx_reqs);
 		spin_unlock_irqrestore(&dev->req_lock, flags);
 	}
