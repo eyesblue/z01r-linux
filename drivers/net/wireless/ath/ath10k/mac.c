@@ -6628,6 +6628,7 @@ static int ath10k_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
 		      key->cipher == WLAN_CIPHER_SUITE_WEP104;
 	int ret = 0;
 	int ret2;
+	int i;
 	u32 flags = 0;
 	u32 flags2;
 
@@ -6714,6 +6715,19 @@ static int ath10k_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
 	}
 
 	ret = ath10k_install_key(arvif, key, cmd, peer_addr, flags);
+
+	/* mac80211 frees a removed key even if removing it failed here, so it
+	 * must not stay in the peer.
+	 */
+	if (cmd == DISABLE_KEY) {
+		spin_lock_bh(&ar->data_lock);
+		peer = ath10k_peer_find(ar, arvif->vdev_id, peer_addr);
+		for (i = 0; peer && i < ARRAY_SIZE(peer->keys); i++)
+			if (peer->keys[i] == key)
+				peer->keys[i] = NULL;
+		spin_unlock_bh(&ar->data_lock);
+	}
+
 	if (ret) {
 		WARN_ON(ret > 0);
 		ath10k_warn(ar, "failed to install key for vdev %i peer %pM: %d\n",
