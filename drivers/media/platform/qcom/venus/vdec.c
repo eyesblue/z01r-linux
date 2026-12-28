@@ -1280,7 +1280,12 @@ static int vdec_start_streaming(struct vb2_queue *q, unsigned int count)
 	if (q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
 		ret = vdec_start_capture(inst);
 	} else {
-		ret = venus_pm_acquire_core(inst);
+		ret = 0;
+		/* A start that failed may have ended the session */
+		if (inst->codec_state == VENUS_DEC_STATE_DEINIT)
+			ret = vdec_session_init(inst);
+		if (!ret)
+			ret = venus_pm_acquire_core(inst);
 		if (!ret)
 			ret = vdec_start_output(inst);
 	}

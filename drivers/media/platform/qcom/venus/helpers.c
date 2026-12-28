@@ -1680,12 +1680,24 @@ int venus_helper_vb2_start_streaming(struct venus_inst *inst)
 
 	ret = hfi_session_start(inst);
 	if (ret)
-		goto err_unload_res;
+		goto err_end_session;
 
 	return 0;
 
-err_unload_res:
-	hfi_session_unload_res(inst);
+err_end_session:
+	/*
+	 * Resources are loaded but the session did not start.
+	 * hfi_session_unload_res() only takes a stopped session, and the next
+	 * load_res is refused while they stay loaded, so end the session.
+	 * start_streaming opens a new one on the next try.
+	 */
+	venus_helper_unregister_bufs(inst);
+	venus_helper_intbufs_free(inst);
+	if (hfi_session_deinit(inst))
+		hfi_session_abort(inst);
+	/* The new session has to be told its core again */
+	venus_pm_release_core(inst);
+	return ret;
 err_unreg_bufs:
 	venus_helper_unregister_bufs(inst);
 err_bufs_free:
