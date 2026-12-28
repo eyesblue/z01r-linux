@@ -43,20 +43,27 @@ static int slim_device_match(struct device *dev, const struct device_driver *drv
 }
 
 /* Called with the device lock held, or the driver could come or go meanwhile. */
-static void slim_device_update_status(struct slim_device *sbdev,
-				      enum slim_device_status status)
+static int slim_device_update_status(struct slim_device *sbdev,
+				     enum slim_device_status status)
 {
 	struct slim_driver *sbdrv;
+	int ret = 0;
 
 	/* Do not note a status that no driver was told about. */
 	if (!sbdev->dev.driver || sbdev->status == status)
-		return;
+		return 0;
 
 	sbdev->status = status;
 
 	sbdrv = to_slim_driver(sbdev->dev.driver);
 	if (sbdrv->device_status)
-		sbdrv->device_status(sbdev, sbdev->status);
+		ret = sbdrv->device_status(sbdev, sbdev->status);
+
+	/* A driver which could not come up has to be told again. */
+	if (ret && status == SLIM_DEVICE_STATUS_UP)
+		sbdev->status = SLIM_DEVICE_STATUS_DOWN;
+
+	return ret;
 }
 
 static int slim_device_alloc_laddr(struct slim_device *sbdev,
@@ -87,7 +94,9 @@ static int slim_device_probe(struct device *dev)
 	if (!sbdev->is_laddr_valid)
 		ret = slim_device_alloc_laddr(sbdev, false);
 	if (!ret) {
-		slim_device_update_status(sbdev, SLIM_DEVICE_STATUS_UP);
+		/* Nothing else would try a failed bring-up again. */
+		if (slim_device_update_status(sbdev, SLIM_DEVICE_STATUS_UP))
+			ret = -EPROBE_DEFER;
 	} else {
 		dev_err(&sbdev->dev, "Failed to get logical address\n");
 		ret = -EPROBE_DEFER;
