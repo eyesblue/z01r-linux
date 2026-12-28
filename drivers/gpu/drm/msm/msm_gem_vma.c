@@ -701,18 +701,74 @@ static const struct drm_gpuvm_ops msm_gpuvm_ops = {
 	.sm_step_unmap = msm_gem_vm_sm_step_unmap,
 };
 
+/*
+ * Unpin from the scheduler's side, where the objects' resv locks must not be
+ * taken.
+ */
+static void
+vm_bind_job_unpin_active(struct msm_vm_bind_job *job)
+{
+	struct drm_device *dev = job->vm->drm;
+	struct drm_gem_object *obj;
+
+	if (!job->bos_pinned)
+		return;
+
+	mutex_lock(&dev->gem_lru_mutex);
+
+	job_foreach_bo (obj, job) {
+		msm_gem_unpin_active(obj);
+	}
+
+	mutex_unlock(&dev->gem_lru_mutex);
+
+	job->bos_pinned = false;
+}
+
+/*
+ * A job can be freed without having run, when its entity is killed or the
+ * ioctl fails.  The VA tree has been updated for it already, but the pgtables
+ * have not, so the VM is unusable.  Apply the pending unmaps before dropping
+ * the references which keep the unmapped pages around.
+ */
+static void
+vm_bind_job_discard_ops(struct msm_vm_bind_job *job)
+{
+	struct msm_gem_vm *vm = to_msm_vm(job->vm);
+
+	if (list_empty(&job->vm_ops))
+		return;
+
+	/* Before taking mmu_lock, so that no later job maps anything: */
+	msm_gem_vm_unusable(job->vm);
+
+	while (!list_empty(&job->vm_ops)) {
+		struct msm_vm_op *op =
+			list_first_entry(&job->vm_ops, struct msm_vm_op, node);
+
+		if (op->op == MSM_VM_OP_UNMAP) {
+			guard(mutex)(&vm->mmu_lock);
+			vm_unmap_op(vm, &op->unmap);
+		}
+
+		drm_gem_object_put(op->obj);
+		list_del(&op->node);
+		kfree(op);
+	}
+}
+
 static struct dma_fence *
 msm_vma_job_run(struct drm_sched_job *_job)
 {
 	struct msm_vm_bind_job *job = to_msm_vm_bind_job(_job);
-	struct drm_device *dev = job->vm->drm;
 	struct msm_gem_vm *vm = to_msm_vm(job->vm);
-	struct drm_gem_object *obj;
-	int ret = vm->unusable ? -EINVAL : 0;
+	int ret;
 
 	vm_dbg("");
 
 	mutex_lock(&vm->mmu_lock);
+	/* Checked under mmu_lock, see vm_bind_job_discard_ops(): */
+	ret = vm->unusable ? -EINVAL : 0;
 	vm->mmu->prealloc = &job->prealloc;
 
 	while (!list_empty(&job->vm_ops)) {
@@ -748,13 +804,7 @@ msm_vma_job_run(struct drm_sched_job *_job)
 	if (ret)
 		msm_gem_vm_unusable(job->vm);
 
-	mutex_lock(&dev->gem_lru_mutex);
-
-	job_foreach_bo (obj, job) {
-		msm_gem_unpin_active(obj);
-	}
-
-	mutex_unlock(&dev->gem_lru_mutex);
+	vm_bind_job_unpin_active(job);
 
 	/* VM_BIND ops are synchronous, so no fence to wait on: */
 	return NULL;
@@ -773,18 +823,17 @@ msm_vma_job_free(struct drm_sched_job *_job)
 
 	drm_sched_job_cleanup(_job);
 
+	/*
+	 * In error paths, we could have unexecuted ops and pinned objects.
+	 * The unmaps have to happen before the unpin.
+	 */
+	vm_bind_job_discard_ops(job);
+	vm_bind_job_unpin_active(job);
+
 	job_foreach_bo (obj, job)
 		drm_gem_object_put(obj);
 
 	dma_fence_put(job->fence);
-
-	/* In error paths, we could have unexecuted ops: */
-	while (!list_empty(&job->vm_ops)) {
-		struct msm_vm_op *op =
-			list_first_entry(&job->vm_ops, struct msm_vm_op, node);
-		list_del(&op->node);
-		kfree(op);
-	}
 
 	wake_up(&vm->prealloc_throttle.wait);
 
