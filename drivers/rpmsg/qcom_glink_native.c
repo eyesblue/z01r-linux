@@ -1023,10 +1023,10 @@ static void qcom_glink_rx_read_notif(struct qcom_glink *glink)
 	qcom_glink_tx_kick(glink);
 }
 
-static void qcom_glink_handle_intent(struct qcom_glink *glink,
-				     unsigned int cid,
-				     unsigned int count,
-				     size_t avail)
+static int qcom_glink_handle_intent(struct qcom_glink *glink,
+				    unsigned int cid,
+				    unsigned int count,
+				    size_t avail)
 {
 	struct glink_core_rx_intent *intent;
 	struct glink_channel *channel;
@@ -1045,9 +1045,19 @@ static void qcom_glink_handle_intent(struct qcom_glink *glink,
 	int i;
 	unsigned long flags;
 
+	/* such a message can never be complete, do not wait for it */
+	if (msglen >= glink->rx_pipe->length) {
+		dev_err(glink->dev, "too many intents: %u\n", count);
+		return -EBADMSG;
+	}
+
+	/*
+	 * Returning without advancing the fifo must be an error, or the caller
+	 * reads the same message again right away.
+	 */
 	if (avail < msglen) {
 		dev_dbg(glink->dev, "Not enough data in fifo\n");
-		return;
+		return -EAGAIN;
 	}
 
 	spin_lock_irqsave(&glink->idr_lock, flags);
@@ -1057,12 +1067,12 @@ static void qcom_glink_handle_intent(struct qcom_glink *glink,
 		trace_qcom_glink_cmd_intent_rx(glink->label, NULL, 0, cid, count, 0, 0);
 		dev_err(glink->dev, "intents for non-existing channel\n");
 		qcom_glink_rx_advance(glink, ALIGN(msglen, 8));
-		return;
+		return 0;
 	}
 
 	msg = kmalloc(msglen, GFP_ATOMIC);
 	if (!msg)
-		return;
+		return -ENOMEM;
 
 	qcom_glink_rx_peek(glink, msg, 0, msglen);
 
@@ -1093,6 +1103,8 @@ static void qcom_glink_handle_intent(struct qcom_glink *glink,
 
 	kfree(msg);
 	qcom_glink_rx_advance(glink, ALIGN(msglen, 8));
+
+	return 0;
 }
 
 static int qcom_glink_rx_open_ack(struct qcom_glink *glink, unsigned int lcid)
@@ -1217,7 +1229,8 @@ void qcom_glink_native_rx(struct qcom_glink *glink)
 			qcom_glink_rx_read_notif(glink);
 			break;
 		case GLINK_CMD_INTENT:
-			qcom_glink_handle_intent(glink, param1, param2, avail);
+			ret = qcom_glink_handle_intent(glink, param1, param2,
+						       avail);
 			break;
 		case GLINK_CMD_RX_DONE:
 			qcom_glink_handle_rx_done(glink, param1, param2, false);
