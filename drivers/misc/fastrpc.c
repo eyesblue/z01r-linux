@@ -267,6 +267,8 @@ struct fastrpc_map {
 	u64 raddr;
 	u32 attr;
 	u32 flags;
+	/* References taken by MEM_MAP, which MEM_UNMAP may drop. fl->lock */
+	u32 mem_maps;
 	struct kref refcount;
 };
 
@@ -2498,7 +2500,12 @@ static int fastrpc_req_mem_unmap_impl(struct fastrpc_user *fl, struct fastrpc_me
 
 	spin_lock(&fl->lock);
 	list_for_each_entry_safe(iter, m, &fl->maps, node) {
-		if ((req->fd < 0 || iter->fd == req->fd) && (iter->raddr == req->vaddr)) {
+		/*
+		 * Other maps have a raddr of 0 and references which are not
+		 * for user space to drop.
+		 */
+		if (iter->mem_maps &&
+		    (req->fd < 0 || iter->fd == req->fd) && (iter->raddr == req->vaddr)) {
 			map = iter;
 			break;
 		}
@@ -2526,6 +2533,9 @@ static int fastrpc_req_mem_unmap_impl(struct fastrpc_user *fl, struct fastrpc_me
 		dev_err(dev, "unmmap\tpt fd = %d, 0x%09llx error\n",  map->fd, map->raddr);
 		return err;
 	}
+	spin_lock(&fl->lock);
+	map->mem_maps--;
+	spin_unlock(&fl->lock);
 	fastrpc_map_put(map);
 
 	return 0;
@@ -2597,7 +2607,10 @@ static int fastrpc_req_mem_map(struct fastrpc_user *fl, char __user *argp)
 	}
 
 	/* update the buffer to be able to deallocate the memory on the DSP */
+	spin_lock(&fl->lock);
 	map->raddr = rsp_msg.vaddr;
+	map->mem_maps++;
+	spin_unlock(&fl->lock);
 
 	/* let the client know the address to use */
 	req.vaddrout = rsp_msg.vaddr;
