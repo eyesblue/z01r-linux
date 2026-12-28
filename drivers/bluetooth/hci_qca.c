@@ -1855,8 +1855,25 @@ static void qca_port_close(struct hci_uart *hu)
 	 * left closed by a failed qca_port_open() is not closed again by
 	 * hci_uart_close() or hci_uart_unregister_device().
 	 */
-	if (test_and_clear_bit(HCI_UART_PROTO_READY, &hu->flags))
-		serdev_device_close(hu->serdev);
+	if (!test_and_clear_bit(HCI_UART_PROTO_READY, &hu->flags))
+		return;
+
+	/* write_work must not use the port while it is closed. Hold SENDING as
+	 * well: a work cancelled before it ran would leave the bit set, and
+	 * nothing would be sent again.
+	 */
+	disable_work_sync(&hu->write_work);
+	set_bit(HCI_UART_SENDING, &hu->tx_state);
+
+	/* The rest of a frame cut short means nothing to a reopened port */
+	kfree_skb(hu->tx_skb);
+	hu->tx_skb = NULL;
+
+	serdev_device_close(hu->serdev);
+
+	clear_bit(HCI_UART_TX_WAKEUP, &hu->tx_state);
+	enable_work(&hu->write_work);
+	clear_bit(HCI_UART_SENDING, &hu->tx_state);
 }
 
 static int qca_port_open(struct hci_uart *hu)
