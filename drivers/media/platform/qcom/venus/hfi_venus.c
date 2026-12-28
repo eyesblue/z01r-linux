@@ -228,6 +228,12 @@ static int venus_write_queue(struct venus_hfi_device *hdev,
 	wmb();
 
 	qhdr->write_idx = new_wr_idx;
+	/*
+	 * The firmware sets rx_req and looks at write_idx once more before it
+	 * sleeps. The new index has to be visible before rx_req is read, or
+	 * both sides can see the old value and no interrupt is raised.
+	 */
+	mb();
 	*rx_req = qhdr->rx_req ? 1 : 0;
 
 	/* make sure write index is updated before an interrupt is raised */
