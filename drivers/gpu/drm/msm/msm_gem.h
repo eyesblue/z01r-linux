@@ -153,6 +153,15 @@ struct msm_gem_vm {
 	 * situation, where the logical device needs to be re-created.
 	 */
 	bool unusable;
+
+	/**
+	 * @bind_queues: The VM_BIND submitqueues whose entity on @sched has
+	 * not been destroyed yet.
+	 */
+	struct list_head bind_queues;
+
+	/** @bind_queues_lock: Protects @bind_queues */
+	struct mutex bind_queues_lock;
 };
 #define to_msm_vm(x) container_of(x, struct msm_gem_vm, base)
 
