@@ -1060,8 +1060,9 @@ static void venus_sfr_print(struct venus_hfi_device *hdev)
 	if (!size)
 		return;
 
-	if (size > ALIGNED_SFR_SIZE)
-		size = ALIGNED_SFR_SIZE;
+	/* data[] is shorter than the buffer by the size field in front of it */
+	if (size > ALIGNED_SFR_SIZE - sizeof(sfr->buf_size))
+		size = ALIGNED_SFR_SIZE - sizeof(sfr->buf_size);
 
 	p = memchr(sfr->data, '\0', size);
 	/*
