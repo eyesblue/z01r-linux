@@ -41,6 +41,7 @@
 #include <linux/firmware/qcom/qcom_scm.h>
 
 #define MPSS_CRASH_REASON_SMEM		421
+#define MPSS_SMEM_HOST_ID		1
 
 /*
  * First vendor-reserved SMEM item; Google's modem firmware reads the SoC
@@ -1821,6 +1822,9 @@ static int q6v5_stop(struct rproc *rproc)
 		dev_err(qproc->dev, "timed out on wait\n");
 
 	q6v5_mba_reclaim(qproc);
+
+	/* The modem may have been stopped while it held the SMEM hwspinlock */
+	qcom_smem_bust_hwspin_lock_by_host(MPSS_SMEM_HOST_ID);
 
 	return 0;
 }

@@ -483,8 +483,9 @@ static int qcom_pas_stop(struct rproc *rproc)
 		pas->q6v5.handover_issued = true;
 	}
 
+	/* ret says whether the remote stopped, leave it alone */
 	if (pas->smem_host_id)
-		ret = qcom_smem_bust_hwspin_lock_by_host(pas->smem_host_id);
+		qcom_smem_bust_hwspin_lock_by_host(pas->smem_host_id);
 
 	return ret;
 }
@@ -1149,6 +1150,7 @@ static const struct qcom_pas_data sdm845_adsp_resource_init = {
 	.ssr_name = "lpass",
 	.sysmon_name = "adsp",
 	.ssctl_id = 0x14,
+	.smem_host_id = 2,
 };
 
 static const struct qcom_pas_data sm6350_adsp_resource = {
@@ -1305,6 +1307,7 @@ static const struct qcom_pas_data sdm845_cdsp_resource_init = {
 	.ssr_name = "cdsp",
 	.sysmon_name = "cdsp",
 	.ssctl_id = 0x17,
+	.smem_host_id = 5,
 };
 
 static const struct qcom_pas_data sm6350_cdsp_resource = {
@@ -1545,6 +1548,7 @@ static const struct qcom_pas_data sdm845_slpi_resource_init = {
 	.ssr_name = "dsps",
 	.sysmon_name = "slpi",
 	.ssctl_id = 0x16,
+	.smem_host_id = 3,
 };
 
 static const struct qcom_pas_data wcss_resource_init = {
