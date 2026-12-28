@@ -121,7 +121,7 @@ static int pdr_register_listener(struct pdr_handle *pdr,
 				 struct pdr_service *pds,
 				 bool enable, int *state)
 {
-	struct servreg_register_listener_resp resp;
+	struct servreg_register_listener_resp resp = {};
 	struct servreg_register_listener_req req;
 	struct qmi_txn txn;
 	int ret;
@@ -158,7 +158,8 @@ static int pdr_register_listener(struct pdr_handle *pdr,
 		return -EREMOTEIO;
 	}
 
-	*state = resp.curr_state;
+	*state = resp.curr_state_valid ? resp.curr_state :
+					 SERVREG_SERVICE_STATE_UNINIT;
 
 	return 0;
 }
