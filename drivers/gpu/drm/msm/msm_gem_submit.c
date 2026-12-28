@@ -26,6 +26,14 @@
 	UERR(err, (submit)->dev, fmt, ##__VA_ARGS__)
 
 /*
+ * The GPU is only told about a submit once all of it has been written to the
+ * ringbuffer, so a submit which does not fit in the ringbuffer overwrites its
+ * own commands.  Each cmd takes up to 4 dwords (CP_INDIRECT_BUFFER), and 256
+ * dwords are left for the commands around them.
+ */
+#define MSM_SUBMIT_MAX_CMDS	((MSM_GPU_RINGBUFFER_SZ / 4 - 256) / 4)
+
+/*
  * Cmdstream submission:
  */
 
@@ -600,6 +608,9 @@ int msm_ioctl_gem_submit(struct drm_device *dev, void *data,
 
 	if (msm_context_is_vmbind(ctx) && args->nr_bos)
 		return UERR(EINVAL, dev, "invalid nr_bos, must be zero for VM_BIND contexts");
+
+	if (args->nr_cmds > MSM_SUBMIT_MAX_CMDS)
+		return UERR(EINVAL, dev, "too many cmds: %u\n", args->nr_cmds);
 
 	queue = msm_submitqueue_get(ctx, args->queueid);
 	if (!queue)
