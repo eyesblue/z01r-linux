@@ -1092,8 +1092,8 @@ static irqreturn_t venus_isr_thread(struct venus_core *core)
 {
 	struct venus_hfi_device *hdev = to_hfi_priv(core);
 	const struct venus_resources *res;
+	u32 msg_ret, status, wdog_mask;
 	void *pkt;
-	u32 msg_ret;
 
 	if (!hdev)
 		return IRQ_NONE;
@@ -1101,6 +1101,9 @@ static irqreturn_t venus_isr_thread(struct venus_core *core)
 	res = hdev->core->res;
 	pkt = hdev->pkt_buf;
 
+	/* The hard IRQ handler cannot run again before this thread is done */
+	status = hdev->irq_status;
+	hdev->irq_status = 0;
 
 	while (!venus_iface_msgq_read(hdev, pkt)) {
 		msg_ret = hfi_process_msg_packet(core, pkt);
@@ -1126,6 +1129,25 @@ static irqreturn_t venus_isr_thread(struct venus_core *core)
 	}
 
 	venus_flush_debug_queue(hdev);
+
+	if (IS_AR50_LITE(core))
+		wdog_mask = WRAPPER_INTR_STATUS_A2HWD_MASK_V4_LITE;
+	else if (IS_IRIS2(core) || IS_IRIS2_1(core))
+		wdog_mask = WRAPPER_INTR_STATUS_A2HWD_MASK_V6;
+	else
+		wdog_mask = WRAPPER_INTR_STATUS_A2HWD_MASK;
+
+	/*
+	 * A hung firmware sends no SYS_ERROR, its watchdog only sets a status
+	 * bit. This comes after the messages: hfi_core_init() holds core->lock
+	 * while it waits for one of them, and the error handling takes it too.
+	 */
+	if ((status & wdog_mask) && hdev->state == VENUS_STATE_INIT) {
+		dev_err(hdev->core->dev, "firmware watchdog timeout\n");
+		venus_set_state(hdev, VENUS_STATE_DEINIT);
+		venus_sfr_print(hdev);
+		hfi_process_watchdog_timeout(core);
+	}
 
 	return IRQ_HANDLED;
 }
