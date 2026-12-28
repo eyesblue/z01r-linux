@@ -43,7 +43,8 @@ void slim_msg_response(struct slim_controller *ctrl, u8 *reply, u8 tid, u8 len)
 	}
 
 	idr_remove(&ctrl->tid_idr, txn->tid);
-	memcpy(msg->rbuf, reply, len);
+	/* The caller's buffer only holds as much as it asked for. */
+	memcpy(msg->rbuf, reply, min(len, msg->num_bytes));
 	if (txn->comp)
 		complete(txn->comp);
 	spin_unlock_irqrestore(&ctrl->txn_lock, flags);

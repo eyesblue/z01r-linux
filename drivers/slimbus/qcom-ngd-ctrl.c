@@ -671,7 +671,14 @@ static void qcom_slim_ngd_rx(struct qcom_slim_ngd_ctrl *ctrl, u8 *buf)
 	    mt == SLIM_MSG_MT_SRC_REFERRED_USER) ||
 		(mc == SLIM_USR_MC_GENERIC_ACK &&
 		 mt == SLIM_MSG_MT_SRC_REFERRED_USER)) {
-		slim_msg_response(&ctrl->ctrl, &buf[4], buf[3], len - 4);
+		/* The reply data follows the header, which RL includes. */
+		if (len < SLIM_MSG_HDR_LEN) {
+			dev_err_ratelimited(ctrl->dev, "Short reply, len:%u, MC:0x%x\n",
+					    len, mc);
+			return;
+		}
+		slim_msg_response(&ctrl->ctrl, &buf[4], buf[3],
+				  len - SLIM_MSG_HDR_LEN);
 		pm_runtime_mark_last_busy(ctrl->ctrl.dev);
 	}
 }
