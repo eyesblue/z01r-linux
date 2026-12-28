@@ -137,7 +137,7 @@ static irqreturn_t q6v5_wdog_interrupt(int irq, void *data)
 
 	msg = qcom_smem_get(QCOM_SMEM_HOST_ANY, q6v5->crash_reason, &len);
 	if (!IS_ERR(msg) && len > 0 && msg[0])
-		dev_err(q6v5->dev, "watchdog received: %s\n", msg);
+		dev_err(q6v5->dev, "watchdog received: %.*s\n", (int)len, msg);
 	else
 		dev_err(q6v5->dev, "watchdog without message\n");
 
@@ -158,7 +158,7 @@ static irqreturn_t q6v5_fatal_interrupt(int irq, void *data)
 
 	msg = qcom_smem_get(QCOM_SMEM_HOST_ANY, q6v5->crash_reason, &len);
 	if (!IS_ERR(msg) && len > 0 && msg[0])
-		dev_err(q6v5->dev, "fatal error received: %s\n", msg);
+		dev_err(q6v5->dev, "fatal error received: %.*s\n", (int)len, msg);
 	else
 		dev_err(q6v5->dev, "fatal error without message\n");
 
