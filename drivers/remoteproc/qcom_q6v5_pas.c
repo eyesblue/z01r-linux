@@ -477,8 +477,11 @@ static int qcom_pas_stop(struct rproc *rproc)
 	qcom_pas_unmap_carveout(rproc, pas->mem_phys, pas->mem_size);
 
 	handover = qcom_q6v5_unprepare(&pas->q6v5);
-	if (handover)
+	if (handover) {
 		qcom_pas_handover(&pas->q6v5);
+		/* Not a second time, if this stop fails and is run again */
+		pas->q6v5.handover_issued = true;
+	}
 
 	if (pas->smem_host_id)
 		ret = qcom_smem_bust_hwspin_lock_by_host(pas->smem_host_id);
