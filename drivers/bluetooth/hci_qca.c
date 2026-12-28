@@ -1114,7 +1114,9 @@ static void qca_controller_memdump(struct work_struct *work)
 			set_bit(QCA_IBS_DISABLED, &qca->flags);
 			set_bit(QCA_MEMDUMP_COLLECTION, &qca->flags);
 			dump = (void *) skb->data;
-			qca_memdump->ram_dump_size = __le32_to_cpu(dump->dump_size);
+			/* Too short to hold the size is invalid like zero */
+			qca_memdump->ram_dump_size = skb->len < sizeof(*dump) ? 0 :
+						     __le32_to_cpu(dump->dump_size);
 			if (!(qca_memdump->ram_dump_size)) {
 				bt_dev_err(hu->hdev, "Rx invalid memdump size");
 				kfree(qca_memdump);
@@ -1281,7 +1283,8 @@ static int qca_recv_event(struct hci_dev *hdev, struct sk_buff *skb)
 	 * received we store dump into a file before closing hci. This
 	 * dump will help in triaging the issues.
 	 */
-	if (skb->data[0] == HCI_EV_VENDOR &&
+	if (skb->len >= sizeof(struct qca_memdump_event_hdr) &&
+	    skb->data[0] == HCI_EV_VENDOR &&
 	    get_unaligned_be16(skb->data + 2) == QCA_SSR_DUMP_HANDLE)
 		return qca_controller_memdump_event(hdev, skb);
 
