@@ -84,10 +84,29 @@ static int msm_gpu_open(struct inode *inode, struct file *file)
 	if (ret)
 		goto free_priv;
 
-	pm_runtime_get_sync(&gpu->pdev->dev);
+	/*
+	 * Capturing the state halts the SQE, and only hw_init starts it again.
+	 * Jobs which are on the GPU would hang.
+	 */
+	if (gpu->active_submits) {
+		ret = -EBUSY;
+		goto unlock;
+	}
+
+	ret = pm_runtime_get_sync(&gpu->pdev->dev);
+	if (ret < 0) {
+		pm_runtime_put_noidle(&gpu->pdev->dev);
+		goto unlock;
+	}
+
 	msm_gpu_hw_init(gpu);
 	show_priv->state = gpu->funcs->gpu_state_get(gpu);
-	pm_runtime_put_sync(&gpu->pdev->dev);
+
+	/*
+	 * Power off without the autosuspend delay, so that the next job finds a
+	 * GPU which gets initialized again.
+	 */
+	pm_runtime_put_sync_suspend(&gpu->pdev->dev);
 
 	mutex_unlock(&gpu->lock);
 
@@ -104,6 +123,8 @@ static int msm_gpu_open(struct inode *inode, struct file *file)
 
 	return 0;
 
+unlock:
+	mutex_unlock(&gpu->lock);
 free_priv:
 	kfree(show_priv);
 	return ret;
