@@ -123,6 +123,13 @@ enum qcom_slim_ngd_state {
 	QCOM_SLIM_NGD_CTRL_DOWN,
 };
 
+/* Whether new_server() has to run ngd_up_work again */
+enum qcom_slim_ngd_pd {
+	QCOM_SLIM_NGD_PD_NOT_UP,	/* audio_pd has not reported up */
+	QCOM_SLIM_NGD_PD_UP,		/* up, ngd_up_work handles it */
+	QCOM_SLIM_NGD_PD_UP_NO_QMI,	/* ngd_up_work gave up on QMI */
+};
+
 struct qcom_slim_ngd_qmi {
 	struct qmi_handle qmi;
 	struct sockaddr_qrtr svc_info;
@@ -188,6 +195,8 @@ struct qcom_slim_ngd_ctrl {
 	 * shutdown takes it again.
 	 */
 	bool pm_held;
+	/* enum qcom_slim_ngd_pd */
+	atomic_t pd_up;
 	dma_addr_t rx_phys_base;
 	dma_addr_t tx_phys_base;
 	void *rx_base;
@@ -1556,6 +1565,14 @@ static int qcom_slim_ngd_enable(struct qcom_slim_ngd_ctrl *ctrl, bool enable)
 	return 0;
 }
 
+/* Run ngd_up_work again if it gave up before the QMI service appeared. */
+static void qcom_slim_ngd_retry_up(struct qcom_slim_ngd_ctrl *ctrl)
+{
+	if (atomic_cmpxchg(&ctrl->pd_up, QCOM_SLIM_NGD_PD_UP_NO_QMI,
+			   QCOM_SLIM_NGD_PD_UP) == QCOM_SLIM_NGD_PD_UP_NO_QMI)
+		schedule_work(&ctrl->ngd_up_work);
+}
+
 static int qcom_slim_ngd_qmi_new_server(struct qmi_handle *hdl,
 					struct qmi_service *service)
 {
@@ -1570,6 +1587,9 @@ static int qcom_slim_ngd_qmi_new_server(struct qmi_handle *hdl,
 
 	/* QMI availability is a level, shared by SSR and PDR up events. */
 	complete_all(&ctrl->qmi_up);
+	/* Pairs with atomic_cmpxchg() in qcom_slim_ngd_up_worker(). */
+	smp_mb();
+	qcom_slim_ngd_retry_up(ctrl);
 
 	return 0;
 }
@@ -1653,6 +1673,11 @@ static void qcom_slim_ngd_up_worker(struct work_struct *work)
 	if (!wait_for_completion_interruptible_timeout(&ctrl->qmi_up,
 						       msecs_to_jiffies(MSEC_PER_SEC))) {
 		dev_err(ctrl->dev, "QMI wait timeout\n");
+		atomic_cmpxchg(&ctrl->pd_up, QCOM_SLIM_NGD_PD_UP,
+			       QCOM_SLIM_NGD_PD_UP_NO_QMI);
+		/* The service may have appeared since the wait ended. */
+		if (completion_done(&ctrl->qmi_up))
+			qcom_slim_ngd_retry_up(ctrl);
 		return;
 	}
 
@@ -1682,6 +1707,7 @@ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
 		 * bus goes away.
 		 */
 		mutex_lock(&ctrl->ssr_lock);
+		atomic_set(&ctrl->pd_up, QCOM_SLIM_NGD_PD_NOT_UP);
 		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN || ctrl->registered) {
 			/*
 			 * An overlapping runtime resume can change the state back
@@ -1697,8 +1723,14 @@ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
 		}
 		mutex_unlock(&ctrl->ssr_lock);
 		break;
-	case QCOM_SSR_AFTER_POWERUP:
 	case SERVREG_SERVICE_STATE_UP:
+		/*
+		 * Only a report from audio_pd may be redone later: the one
+		 * from SSR comes before audio_pd is ready.
+		 */
+		atomic_set(&ctrl->pd_up, QCOM_SLIM_NGD_PD_UP);
+		fallthrough;
+	case QCOM_SSR_AFTER_POWERUP:
 		schedule_work(&ctrl->ngd_up_work);
 		break;
 	default:
@@ -1934,6 +1966,10 @@ static void qcom_slim_ngd_remove(struct platform_device *pdev)
 	struct qcom_slim_ngd_ctrl *ctrl = platform_get_drvdata(pdev);
 	int ret;
 
+	/* new_server() may queue ngd_up_work, which brings the bus up. */
+	qcom_slim_ngd_qmi_svc_event_deinit(&ctrl->qmi);
+	cancel_work_sync(&ctrl->ngd_up_work);
+
 	/* Codec removal may still need register access over the bus. */
 	ret = pm_runtime_resume_and_get(&pdev->dev);
 	qcom_slim_ngd_enable(ctrl, false);
@@ -1945,7 +1981,6 @@ static void qcom_slim_ngd_remove(struct platform_device *pdev)
 	qcom_slim_ngd_exit_rx_dma(ctrl);
 	cancel_work_sync(&ctrl->m_work);
 	qcom_slim_ngd_exit_dma(ctrl);
-	qcom_slim_ngd_qmi_svc_event_deinit(&ctrl->qmi);
 }
 
 static int __maybe_unused qcom_slim_ngd_runtime_idle(struct device *dev)
