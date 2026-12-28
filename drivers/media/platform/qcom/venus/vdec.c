@@ -1513,10 +1513,15 @@ static void vdec_buf_done(struct venus_inst *inst, unsigned int buf_type,
 
 			v4l2_event_queue_fh(&inst->fh, &ev);
 
-			if (inst->codec_state == VENUS_DEC_STATE_DRAIN) {
+			/*
+			 * inst->lock is not held on the IRQ thread. Only move on
+			 * if still draining, so that a state set by an ioctl in
+			 * the meantime (SEEK) is not overwritten.
+			 */
+			if (cmpxchg(&inst->codec_state, VENUS_DEC_STATE_DRAIN,
+				    VENUS_DEC_STATE_STOPPED) ==
+			    VENUS_DEC_STATE_DRAIN)
 				inst->drain_active = false;
-				inst->codec_state = VENUS_DEC_STATE_STOPPED;
-			}
 		} else {
 			if (!bytesused)
 				state = VB2_BUF_STATE_ERROR;
