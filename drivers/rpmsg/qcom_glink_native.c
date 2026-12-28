@@ -1821,6 +1821,7 @@ static void qcom_glink_work(struct work_struct *work)
 	unsigned int param1;
 	unsigned int param2;
 	unsigned int cmd;
+	unsigned int size;
 
 	for (;;) {
 		spin_lock_irqsave(&glink->rx_lock, flags);
@@ -1846,6 +1847,14 @@ static void qcom_glink_work(struct work_struct *work)
 			qcom_glink_receive_version_ack(glink, param1, param2);
 			break;
 		case GLINK_CMD_OPEN:
+			/* the name is used as a string, it has to end */
+			size = min_t(unsigned int, ALIGN(param2 & 0xffff, 8),
+				     GLINK_NAME_SIZE);
+			if (strnlen(msg->data, size) == size) {
+				dev_err(glink->dev,
+					"bad channel name in open request\n");
+				break;
+			}
 			qcom_glink_rx_open(glink, param1, msg->data);
 			break;
 		case GLINK_CMD_CLOSE:
