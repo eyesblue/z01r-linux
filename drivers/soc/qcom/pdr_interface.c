@@ -720,6 +720,12 @@ struct pdr_handle *pdr_handle_alloc(void (*status)(int state,
 	return_ptr(pdr);
 
 release_qmi_handle:
+	/* The locator may have been found already and its work queued. */
+	mutex_lock(&pdr->lock);
+	pdr->releasing = true;
+	mutex_unlock(&pdr->lock);
+	cancel_work_sync(&pdr->locator_work);
+
 	qmi_handle_release(&pdr->locator_hdl);
 destroy_indack:
 	destroy_workqueue(pdr->indack_wq);
