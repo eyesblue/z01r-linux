@@ -529,6 +529,18 @@ static void mbhc_plug_detect_fn(struct work_struct *work)
 
 	wcd_mbhc_cancel_pending_work(mbhc);
 
+	/*
+	 * If correct_plug_swch was cancelled before it started, it has not
+	 * undone what wcd_mbhc_adc_detect_plug_type() set up for it.
+	 * micbias_enabled stands for that one reference only, a recording has
+	 * its own.
+	 */
+	if (mbhc->micbias_enabled) {
+		wcd_micbias_disable(mbhc);
+		if (mbhc->mbhc_cb->hph_pull_down_ctrl)
+			mbhc->mbhc_cb->hph_pull_down_ctrl(component, true);
+	}
+
 	detection_type = wcd_mbhc_read_field(mbhc, WCD_MBHC_MECH_DETECTION_TYPE);
 
 	/* Set the detection type appropriately */
