@@ -698,7 +698,7 @@ bool msm_gpu_fault_crashstate_capture(struct msm_gpu *gpu, struct msm_gpu_fault_
 	struct msm_ringbuffer *cur_ring = gpu->funcs->active_ring(gpu);
 	char *comm = NULL, *cmd = NULL;
 	unsigned int noreclaim_flag;
-	bool dump;
+	bool dump = false;
 
 	lockdep_assert_held(&gpu->lock);
 
@@ -718,9 +718,10 @@ bool msm_gpu_fault_crashstate_capture(struct msm_gpu *gpu, struct msm_gpu_fault_
 		submit->fault_dumped = true;
 	}
 
-	/* Record the crash state */
-	pm_runtime_get_sync(&gpu->pdev->dev);
-	dump = msm_gpu_crashstate_capture(gpu, submit, fault_info, comm, cmd);
+	/* Record the crash state, if there is a powered GPU to read it from */
+	if (pm_runtime_get_sync(&gpu->pdev->dev) >= 0)
+		dump = msm_gpu_crashstate_capture(gpu, submit, fault_info, comm,
+						  cmd);
 	pm_runtime_put_sync(&gpu->pdev->dev);
 
 	memalloc_noreclaim_restore(noreclaim_flag);

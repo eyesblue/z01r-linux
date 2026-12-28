@@ -1773,16 +1773,22 @@ static int a6xx_fault_handler(void *arg, unsigned long iova, int flags, void *da
 	struct msm_gpu *gpu = arg;
 	struct adreno_smmu_fault_info *info = data;
 	const char *block = "unknown";
+	u32 scratch[4] = {};
 
-	u32 scratch[] = {
-			gpu_read(gpu, REG_A6XX_CP_SCRATCH(4)),
-			gpu_read(gpu, REG_A6XX_CP_SCRATCH(5)),
-			gpu_read(gpu, REG_A6XX_CP_SCRATCH(6)),
-			gpu_read(gpu, REG_A6XX_CP_SCRATCH(7)),
-	};
+	/*
+	 * This runs from the SMMU interrupt, which the recovery does not hold
+	 * off, so the GPU may be off or on its way there. Leave its registers
+	 * alone then.
+	 */
+	if (pm_runtime_get_if_active(&gpu->pdev->dev) > 0) {
+		for (int i = 0; i < ARRAY_SIZE(scratch); i++)
+			scratch[i] = gpu_read(gpu, REG_A6XX_CP_SCRATCH(4 + i));
 
-	if (info)
-		block = a6xx_fault_block(gpu, info->fsynr1 & 0xff);
+		if (info)
+			block = a6xx_fault_block(gpu, info->fsynr1 & 0xff);
+
+		pm_runtime_put_autosuspend(&gpu->pdev->dev);
+	}
 
 	return adreno_fault_handler(gpu, iova, flags, info, block, scratch);
 }
