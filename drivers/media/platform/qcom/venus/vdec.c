@@ -1100,6 +1100,12 @@ reconfigure:
 
 	inst->next_buf_last = false;
 
+	/*
+	 * Drop the DPB buffers the firmware has given back, a restart of
+	 * CAPTURE would otherwise add another set on top of them.
+	 */
+	venus_helper_free_dpb_bufs(inst);
+
 	ret = venus_helper_alloc_dpb_bufs(inst);
 	if (ret)
 		goto err;
