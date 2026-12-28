@@ -1226,8 +1226,11 @@ vm_bind_prealloc_count(struct msm_vm_bind_job *job)
 	ret = wait_event_interruptible(
 			vm->prealloc_throttle.wait,
 			atomic_read(&vm->prealloc_throttle.in_flight) <= 1024);
-	if (ret)
+	if (ret) {
+		/* Not added to in_flight, so job_free must not subtract it: */
+		job->prealloc.count = 0;
 		return ret;
+	}
 
 	atomic_add(job->prealloc.count, &vm->prealloc_throttle.in_flight);
 

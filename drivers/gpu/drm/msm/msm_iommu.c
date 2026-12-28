@@ -352,7 +352,6 @@ msm_iommu_pagetable_prealloc_allocate(struct msm_mmu *mmu, struct msm_mmu_preall
 	if (!kmem_cache_alloc_bulk(pt_cache, GFP_KERNEL, p->count, p->pages)) {
 		kvfree(p->pages);
 		p->pages = NULL;
-		p->count = 0;
 		return -ENOMEM;
 	}
 
