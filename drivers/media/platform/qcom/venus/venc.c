@@ -24,6 +24,8 @@
 
 #define NUM_B_FRAMES_MAX	4
 
+static void venc_release_session(struct venus_inst *inst);
+
 /*
  * Three resons to keep MPLANE formats (despite that the number of planes
  * currently is one):
@@ -254,6 +256,20 @@ static int venc_s_fmt(struct file *file, void *fh, struct v4l2_format *f)
 	fmt = venc_try_fmt_common(inst, f);
 	if (!fmt)
 		return -EINVAL;
+
+	/*
+	 * The firmware is told the frame size only once, when the session is
+	 * opened. A new one would not reach it.
+	 */
+	if (inst->state != INST_UNINIT &&
+	    (pixmp->width != ALIGN(inst->out_width, 128) ||
+	     pixmp->height != ALIGN(inst->out_height, 32))) {
+		if (vb2_is_busy(v4l2_m2m_get_src_vq(inst->m2m_ctx)) ||
+		    vb2_is_busy(v4l2_m2m_get_dst_vq(inst->m2m_ctx)))
+			return -EBUSY;
+		/* No buffers left, the next queue_setup opens a new session */
+		venc_release_session(inst);
+	}
 
 	if (f->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE) {
 		pixfmt_out = pixmp->pixelformat;
