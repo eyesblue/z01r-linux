@@ -1784,6 +1784,9 @@ static void qcom_glink_rx_close(struct qcom_glink *glink, unsigned int rcid)
 	if (WARN(!channel, "close request on unknown channel\n"))
 		return;
 
+	/* no intent will be granted on this channel any more */
+	qcom_glink_intent_req_abort(channel);
+
 	/* cancel pending rx_done work */
 	cancel_work_sync(&channel->intent_work);
 
