@@ -912,12 +912,22 @@ void msm_gpu_submit(struct msm_gpu *gpu, struct msm_gem_submit *submit)
 {
 	struct msm_ringbuffer *ring = submit->ring;
 	unsigned long flags;
+	bool powered;
 
 	WARN_ON(!mutex_is_locked(&gpu->lock));
 
-	pm_runtime_get_sync(&gpu->pdev->dev);
-
-	msm_gpu_hw_init(gpu);
+	/*
+	 * Powering up can fail, and the GPU must not be touched then. The submit
+	 * is queued all the same: the hangcheck timer finds it, and the recovery
+	 * tries again or drops it.
+	 */
+	powered = pm_runtime_get_sync(&gpu->pdev->dev) >= 0;
+	if (powered)
+		msm_gpu_hw_init(gpu);
+	else
+		DRM_DEV_ERROR_RATELIMITED(gpu->dev->dev,
+					  "%s: no power, submit not sent to the GPU\n",
+					  gpu->name);
 
 	submit->seqno = submit->hw_fence->seqno;
 
@@ -940,8 +950,10 @@ void msm_gpu_submit(struct msm_gpu *gpu, struct msm_gem_submit *submit)
 	gpu->active_submits++;
 	mutex_unlock(&gpu->active_lock);
 
-	gpu->funcs->submit(gpu, submit);
-	submit->ring->cur_ctx_seqno = submit->queue->ctx->seqno;
+	if (powered) {
+		gpu->funcs->submit(gpu, submit);
+		submit->ring->cur_ctx_seqno = submit->queue->ctx->seqno;
+	}
 
 	pm_runtime_put(&gpu->pdev->dev);
 	hangcheck_timer_reset(gpu);
