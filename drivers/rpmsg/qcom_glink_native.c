@@ -1189,8 +1189,11 @@ static void qcom_glink_handle_signals(struct qcom_glink *glink,
 
 	enable = sigs & NATIVE_DSR_SIG || sigs & NATIVE_CTS_SIG;
 
+	/* destroy_ept() clears flow_cb under this lock before priv goes away */
+	spin_lock(&channel->recv_lock);
 	if (channel->ept.flow_cb)
 		channel->ept.flow_cb(channel->ept.rpdev, channel->ept.priv, enable);
+	spin_unlock(&channel->recv_lock);
 }
 
 void qcom_glink_native_rx(struct qcom_glink *glink)
@@ -1462,6 +1465,7 @@ static void qcom_glink_destroy_ept(struct rpmsg_endpoint *ept)
 
 	spin_lock_irqsave(&channel->recv_lock, flags);
 	channel->ept.cb = NULL;
+	channel->ept.flow_cb = NULL;
 	spin_unlock_irqrestore(&channel->recv_lock, flags);
 
 	/* channel ids start at 1, 0 means that there is nothing to close */
