@@ -1331,21 +1331,29 @@ static int fastrpc_get_args(u32 kernel, struct fastrpc_invoke_ctx *ctx)
 
 		if (ctx->maps[i]) {
 			struct vm_area_struct *vma = NULL;
+			u64 map_size = PAGE_ALIGN(ctx->maps[i]->size);
+			u64 map_off = 0;
 
 			rpra[i].buf.pv = (u64) ctx->args[i].ptr;
-			pages[i].addr = ctx->maps[i]->dma_addr;
 
 			mmap_read_lock(current->mm);
 			vma = vma_lookup(current->mm, ctx->args[i].ptr);
 			if (vma)
-				pages[i].addr += (ctx->args[i].ptr & PAGE_MASK) -
-						 vma->vm_start;
+				map_off = (ctx->args[i].ptr & PAGE_MASK) -
+					  vma->vm_start;
 			mmap_read_unlock(current->mm);
 
 			pg_start = (ctx->args[i].ptr & PAGE_MASK) >> PAGE_SHIFT;
 			pg_end = ((ctx->args[i].ptr + len - 1) & PAGE_MASK) >>
 				  PAGE_SHIFT;
 			pages[i].size = (pg_end - pg_start + 1) * PAGE_SIZE;
+
+			/* The DSP gets this range, keep it inside the mapping */
+			if (len > map_size || map_off + pages[i].size > map_size) {
+				err = -EINVAL;
+				goto bail;
+			}
+			pages[i].addr = ctx->maps[i]->dma_addr + map_off;
 
 		} else {
 
