@@ -171,9 +171,6 @@ static enum tfa_error tfa98xx_tfa_start(struct tfa98xx *tfa98xx,
 		if (err_cal != tfa_error_ok) {
 			pr_err("Error, setting calibration value in mtp, err=%d\n",
 			       err_cal);
-			/* refused by the write protection, do not keep trying */
-			if (err_cal == tfa_error_not_supported)
-				tfa98xx->set_mtp_cal = false;
 		} else {
 			tfa98xx->set_mtp_cal = false;
 			pr_info("Calibration value (%d) set in mtp\n",
@@ -697,19 +694,19 @@ static int tfa98xx_set_cal_ctl(struct snd_kcontrol *kcontrol,
 
 		mutex_lock(&tfa98xx->dsp_lock);
 		err = tfa98xx_write_re25(tfa98xx->tfa, tfa98xx->cal_data);
-		/*
-		 * Try again at the next start, except when the write
-		 * protection refused: that does not go away.
-		 */
-		tfa98xx->set_mtp_cal = err != tfa_error_ok &&
-				       err != tfa_error_not_supported;
-		if (err == tfa_error_ok) {
-			pr_info("Calibration value (%d) set in mtp\n",
-				tfa98xx->cal_data);
-		} else {
+		tfa98xx->set_mtp_cal = err != tfa_error_ok;
+		if (err != tfa_error_ok) {
 			pr_err("Error, setting calibration value in mtp, err=%d\n",
 			       err);
-			ret = err == tfa_error_not_supported ? -EPERM : -EIO;
+			ret = -EIO;
+		} else if (mtp_write_protect) {
+			/* the MTP itself was not touched, do not claim so */
+			pr_info("MTP write protected, calibration value (%d) not stored\n",
+				tfa98xx->cal_data);
+			ret = -EPERM;
+		} else {
+			pr_info("Calibration value (%d) set in mtp\n",
+				tfa98xx->cal_data);
 		}
 		mutex_unlock(&tfa98xx->dsp_lock);
 	}

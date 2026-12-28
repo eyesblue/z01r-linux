@@ -602,8 +602,16 @@ static enum tfa_error tfa2_manual_mtp_cpy(struct tfa_device *tfa,
 	ret = tfa_reg_write(tfa, 0xA8, row ? value : reg_row_to_set);
 	if (ret != tfa_error_ok)
 		goto faim_off;
-	/* refused with tfa_error_not_supported while MTP is write protected */
 	ret = tfa_reg_write(tfa, 0xA3, 0x10 | row);
+	/*
+	 * Write protection refuses the copy command. That is not a failure
+	 * here: the callers go on to write shadow registers which have to be
+	 * written, among them MTPEX, which is cleared first and set last.
+	 * Stopping in between leaves it clear, and every start then waits
+	 * for it.
+	 */
+	if (ret == tfa_error_not_supported)
+		ret = tfa_error_ok;
 	if (ret != tfa_error_ok)
 		goto faim_off;
 	if (tfa->is_probus_device) {
