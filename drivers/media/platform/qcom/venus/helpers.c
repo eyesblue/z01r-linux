@@ -1612,13 +1612,28 @@ EXPORT_SYMBOL_GPL(venus_helper_vb2_queue_error);
 int venus_helper_process_initial_cap_bufs(struct venus_inst *inst)
 {
 	struct v4l2_m2m_ctx *m2m_ctx = inst->m2m_ctx;
-	struct v4l2_m2m_buffer *buf, *n;
+	struct vb2_v4l2_buffer *vbufs[VB2_MAX_FRAME];
+	struct v4l2_m2m_buffer *buf;
+	unsigned int i, num = 0;
+	unsigned long flags;
 	int ret;
 
-	v4l2_m2m_for_each_dst_buf_safe(m2m_ctx, buf, n) {
-		ret = session_process_buf(inst, &buf->vb);
+	/*
+	 * A buffer sent here can come back, and leave the ready list, before
+	 * the next one is sent. Take the list first, then send from the copy.
+	 */
+	spin_lock_irqsave(&m2m_ctx->cap_q_ctx.rdy_spinlock, flags);
+	v4l2_m2m_for_each_dst_buf(m2m_ctx, buf) {
+		if (num == ARRAY_SIZE(vbufs))
+			break;
+		vbufs[num++] = &buf->vb;
+	}
+	spin_unlock_irqrestore(&m2m_ctx->cap_q_ctx.rdy_spinlock, flags);
+
+	for (i = 0; i < num; i++) {
+		ret = session_process_buf(inst, vbufs[i]);
 		if (ret) {
-			return_buf_error(inst, &buf->vb);
+			return_buf_error(inst, vbufs[i]);
 			return ret;
 		}
 	}
