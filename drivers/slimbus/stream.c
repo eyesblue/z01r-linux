@@ -206,7 +206,7 @@ int slim_stream_prepare(struct slim_stream_runtime *rt,
 {
 	struct slim_controller *ctrl = rt->dev->ctrl;
 	struct slim_port *port;
-	int num_ports, i, port_id, prrate;
+	int num_ports, i, port_id, prrate, ret;
 
 	if (rt->ports) {
 		dev_err(&rt->dev->dev, "Stream already Prepared\n");
@@ -261,11 +261,23 @@ int slim_stream_prepare(struct slim_stream_runtime *rt,
 		else
 			port->direction = SLIM_PORT_SOURCE;
 
-		slim_connect_port_channel(rt, port);
+		ret = slim_connect_port_channel(rt, port);
+		if (ret)
+			goto err_disconnect;
 		i++;
 	}
 
 	return 0;
+
+err_disconnect:
+	/* The request which failed may have reached the device too. */
+	for (; i >= 0; i--)
+		slim_disconnect_port(rt, &rt->ports[i]);
+	kfree(rt->ports);
+	rt->ports = NULL;
+	rt->num_ports = 0;
+
+	return ret;
 }
 EXPORT_SYMBOL_GPL(slim_stream_prepare);
 
@@ -362,6 +374,10 @@ int slim_stream_enable(struct slim_stream_runtime *stream)
 				3, SLIM_LA_MANAGER, NULL);
 	struct slim_controller *ctrl = stream->dev->ctrl;
 	int ret, i;
+
+	/* slim_stream_prepare() failed, there is nothing to enable. */
+	if (!stream->ports)
+		return -EINVAL;
 
 	if (ctrl->enable_stream) {
 		ret = ctrl->enable_stream(stream);
