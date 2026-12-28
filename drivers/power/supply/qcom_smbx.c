@@ -1168,7 +1168,12 @@ static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
 		return PTR_ERR(chan);
 	}
 
-	return iio_read_channel_processed(chan, val);
+	rc = iio_read_channel_processed(chan, val);
+	/*
+	 * Most errors here drop the whole uevent, -ENODATA only leaves out this
+	 * property. The ADC driver logs why a conversion failed.
+	 */
+	return rc < 0 ? -ENODATA : rc;
 }
 
 static int smb_get_prop_current_now(struct smb_chip *chip, int *val)
