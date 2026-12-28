@@ -2788,7 +2788,15 @@ static int fastrpc_init_reserved_mem(struct fastrpc_channel_ctx *cctx,
 		err = qcom_scm_assign_mem(res.start, resource_size(&res),
 					  &src_perms, cctx->vmperms,
 					  cctx->vmcount);
-		if (err)
+		/*
+		 * The flag above is lost when the module is reloaded, but the
+		 * region stays assigned and SCM answers -EINVAL. Do not fail
+		 * the probe for that.
+		 */
+		if (err == -EINVAL)
+			dev_warn(rdev, "cannot assign %pR, taking it as assigned earlier in this boot\n",
+				 &res);
+		else if (err)
 			return err;
 
 		fastrpc_sdsp_mem = res;
