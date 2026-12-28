@@ -402,6 +402,15 @@ enum venus_inst_modes {
 	VENUS_LOW_POWER = BIT(0),
 };
 
+/*
+ * True when no recovery will clear sys_error any more, so nothing may wait for
+ * that.
+ */
+static inline bool venus_no_recovery(struct venus_core *core)
+{
+	return test_bit(VENUS_IRQ_STORM, &core->irq_flags);
+}
+
 /**
  * struct venus_inst - holds per instance parameters
  *

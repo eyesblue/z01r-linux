@@ -71,10 +71,20 @@ static void venus_irq_enable(struct venus_core *core)
 		enable_irq(core->irq);
 }
 
-static void venus_event_notify(struct venus_core *core, u32 event)
+/* Mark the core as failed and report it to every open session. */
+static void venus_fail_sessions(struct venus_core *core)
 {
 	struct venus_inst *inst;
 
+	mutex_lock(&core->lock);
+	set_bit(0, &core->sys_error);
+	list_for_each_entry(inst, &core->instances, list)
+		inst->ops->event_notify(inst, EVT_SESSION_ERROR, NULL);
+	mutex_unlock(&core->lock);
+}
+
+static void venus_event_notify(struct venus_core *core, u32 event)
+{
 	switch (event) {
 	case EVT_SYS_WATCHDOG_TIMEOUT:
 	case EVT_SYS_ERROR:
@@ -83,12 +93,8 @@ static void venus_event_notify(struct venus_core *core, u32 event)
 		return;
 	}
 
-	mutex_lock(&core->lock);
-	set_bit(0, &core->sys_error);
 	set_bit(0, &core->dump_core);
-	list_for_each_entry(inst, &core->instances, list)
-		inst->ops->event_notify(inst, EVT_SESSION_ERROR, NULL);
-	mutex_unlock(&core->lock);
+	venus_fail_sessions(core);
 
 	venus_irq_disable(core);
 	/* Freezable: recovery must not touch the hardware during suspend. */
@@ -109,6 +115,17 @@ static void venus_sys_error_handler(struct work_struct *work)
 	int ret, i, max_attempts = RPM_WAIT_FOR_IDLE_MAX_ATTEMPTS;
 	const char *err_msg = "";
 	bool failed = false;
+
+	/*
+	 * After an interrupt storm the IRQ stays off, so a restarted firmware
+	 * could not be heard. hfi_isr() queues this work only to fail the
+	 * sessions: it cannot take core->lock itself.
+	 */
+	if (test_bit(VENUS_IRQ_STORM, &core->irq_flags)) {
+		venus_fail_sessions(core);
+		wake_up_all(&core->sys_err_done);
+		return;
+	}
 
 	ret = pm_runtime_get_sync(core->dev);
 	if (ret < 0) {

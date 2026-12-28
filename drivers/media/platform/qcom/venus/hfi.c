@@ -561,6 +561,8 @@ irqreturn_t hfi_isr(int irq, void *dev)
 		dev_err(core->dev,
 			"interrupt storm (>20000/s), disabling IRQ %d until reboot\n",
 			irq);
+		/* Nothing will be heard any more: fail the open sessions */
+		queue_delayed_work(system_freezable_wq, &core->work, 0);
 		return IRQ_HANDLED;
 	}
 
