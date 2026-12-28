@@ -1813,6 +1813,16 @@ static int fastrpc_init_create_process(struct fastrpc_user *fl,
 		goto err;
 	}
 
+	/*
+	 * An open file has one DSP process, and init_mem is its memory. The
+	 * mutex keeps a concurrent call from allocating a second one.
+	 */
+	mutex_lock(&fl->mutex);
+	if (fl->init_mem) {
+		err = -EBUSY;
+		goto err_unlock;
+	}
+
 	inbuf.client_id = fl->client_id;
 	inbuf.namelen = strlen(current->comm) + 1;
 	inbuf.filelen = init.filelen;
@@ -1824,7 +1834,7 @@ static int fastrpc_init_create_process(struct fastrpc_user *fl,
 	if (init.filelen && init.filefd) {
 		err = fastrpc_map_create(fl, init.filefd, init.filelen, 0, &map, true, 0);
 		if (err)
-			goto err;
+			goto err_unlock;
 	} else if (init.filelen) {
 		/*
 		 * The file goes inline in a kernel invoke, which copies with
@@ -1834,7 +1844,7 @@ static int fastrpc_init_create_process(struct fastrpc_user *fl,
 		if (IS_ERR(file_copy)) {
 			err = PTR_ERR(file_copy);
 			file_copy = NULL;
-			goto err;
+			goto err_unlock;
 		}
 	}
 
@@ -1883,6 +1893,7 @@ static int fastrpc_init_create_process(struct fastrpc_user *fl,
 	if (err)
 		goto err_invoke;
 
+	mutex_unlock(&fl->mutex);
 	kvfree(file_copy);
 	kfree(args);
 
@@ -1893,6 +1904,8 @@ err_invoke:
 	fastrpc_buf_free(imem);
 err_alloc:
 	fastrpc_map_put(map);
+err_unlock:
+	mutex_unlock(&fl->mutex);
 err:
 	kvfree(file_copy);
 	kfree(args);
