@@ -599,16 +599,26 @@ static int qcom_cpufreq_hw_cpu_init(struct cpufreq_policy *policy)
 	ret = qcom_cpufreq_hw_read_lut(cpu_dev, policy);
 	if (ret) {
 		dev_err(dev, "Domain-%d failed to read LUT\n", index);
-		return ret;
+		goto err_clear_policy;
 	}
 
 	ret = dev_pm_opp_get_opp_count(cpu_dev);
 	if (ret <= 0) {
 		dev_err(cpu_dev, "Failed to add OPPs\n");
-		return -ENODEV;
+		ret = -ENODEV;
+		goto err_clear_policy;
 	}
 
-	return qcom_cpufreq_hw_lmh_init(policy, index);
+	ret = qcom_cpufreq_hw_lmh_init(policy, index);
+	if (ret)
+		goto err_clear_policy;
+
+	return 0;
+
+err_clear_policy:
+	/* The core frees the policy without calling ->exit() */
+	data->policy = NULL;
+	return ret;
 }
 
 static void qcom_cpufreq_hw_cpu_exit(struct cpufreq_policy *policy)
@@ -619,6 +629,8 @@ static void qcom_cpufreq_hw_cpu_exit(struct cpufreq_policy *policy)
 	dev_pm_opp_remove_all_dynamic(cpu_dev);
 	dev_pm_opp_of_cpumask_remove_table(policy->related_cpus);
 	qcom_cpufreq_hw_lmh_exit(data);
+	/* The clock stays registered, do not leave it a freed policy */
+	data->policy = NULL;
 	kfree(policy->freq_table);
 }
 
@@ -651,8 +663,19 @@ static struct cpufreq_driver cpufreq_qcom_hw_driver = {
 static unsigned long qcom_cpufreq_hw_recalc_rate(struct clk_hw *hw, unsigned long parent_rate)
 {
 	struct qcom_cpufreq_data *data = container_of(hw, struct qcom_cpufreq_data, cpu_clk);
+	struct cpufreq_policy *policy = READ_ONCE(data->policy);
 
-	return __qcom_cpufreq_hw_get(data->policy) * HZ_PER_KHZ;
+	if (!policy)
+		return 0;
+
+	/*
+	 * The policy can be freed while a clock reader is here. With LMh the
+	 * rate comes from the hardware, so do not look into the policy.
+	 */
+	if (data->throttle_irq >= 0)
+		return qcom_lmh_get_throttle_freq(data);
+
+	return qcom_cpufreq_get_freq(policy) * HZ_PER_KHZ;
 }
 
 /*
