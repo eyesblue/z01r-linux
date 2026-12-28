@@ -1490,10 +1490,21 @@ static int qcom_slim_ngd_runtime_resume(struct device *dev)
 		ret = qcom_slim_ngd_power_up(ctrl);
 	if (ret) {
 		/* Did SSR cause this power up failure */
-		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN)
+		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN) {
 			ctrl->state = QCOM_SLIM_NGD_CTRL_ASLEEP;
-		else
+			/*
+			 * Without DMA the device must not count as active, or
+			 * power is not asked for again while it is in use. A
+			 * capability exchange which timed out has DMA set up and
+			 * may still complete, so leave that one active.
+			 */
+			if (!ctrl->tx_base) {
+				qcom_slim_ngd_exit_dma(ctrl);
+				return -EAGAIN;
+			}
+		} else {
 			dev_err(ctrl->dev, "HW wakeup attempt during SSR\n");
+		}
 	} else {
 		ctrl->state = QCOM_SLIM_NGD_CTRL_AWAKE;
 	}
