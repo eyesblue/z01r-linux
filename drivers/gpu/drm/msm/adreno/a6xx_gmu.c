@@ -2153,7 +2153,7 @@ void a6xx_gmu_sysprof_setup(struct msm_gpu *gpu, bool force_on)
 	struct a6xx_gmu *gmu = &a6xx_gpu->gmu;
 
 	/* Nothing to do if GPU is suspended. We will handle this during GMU resume */
-	if (!pm_runtime_get_if_active(&gpu->pdev->dev))
+	if (pm_runtime_get_if_active(&gpu->pdev->dev) <= 0)
 		return;
 
 	mutex_lock(&gmu->lock);

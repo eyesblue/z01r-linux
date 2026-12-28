@@ -195,7 +195,7 @@ sel_worker(struct work_struct *w)
 	 * suspended, just bail.  It will be scheduled again after
 	 * the GPU is resumed.
 	 */
-	if (!pm_runtime_get_if_active(&gpu->pdev->dev))
+	if (pm_runtime_get_if_active(&gpu->pdev->dev) <= 0)
 		return;
 
 	scoped_guard (mutex, &gpu->lock) {
