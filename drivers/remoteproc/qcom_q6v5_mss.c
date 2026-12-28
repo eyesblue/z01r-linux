@@ -1849,6 +1849,14 @@ static int qcom_q6v5_register_dump_segments(struct rproc *rproc,
 	phdrs = (struct elf32_phdr *)(ehdr + 1);
 	qproc->total_dump_size = 0;
 
+	if (fw->size < sizeof(*ehdr) ||
+	    ehdr->e_phnum > (fw->size - sizeof(*ehdr)) / sizeof(*phdrs)) {
+		dev_err(qproc->dev, "%s is truncated\n",
+			qproc->hexagon_mdt_image);
+		release_firmware(fw);
+		return -EINVAL;
+	}
+
 	for (i = 0; i < ehdr->e_phnum; i++) {
 		phdr = &phdrs[i];
 

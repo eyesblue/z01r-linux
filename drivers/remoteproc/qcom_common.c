@@ -301,8 +301,15 @@ int qcom_register_dump_segments(struct rproc *rproc,
 	int ret;
 	int i;
 
+	if (fw->size < sizeof(*ehdr))
+		return -EINVAL;
+
 	ehdr = (struct elf32_hdr *)fw->data;
 	phdrs = (struct elf32_phdr *)(ehdr + 1);
+
+	/* The program headers are taken to follow the ELF header */
+	if (ehdr->e_phnum > (fw->size - sizeof(*ehdr)) / sizeof(*phdrs))
+		return -EINVAL;
 
 	for (i = 0; i < ehdr->e_phnum; i++) {
 		phdr = &phdrs[i];
