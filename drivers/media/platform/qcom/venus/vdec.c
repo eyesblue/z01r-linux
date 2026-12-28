@@ -1893,6 +1893,18 @@ static int vdec_close(struct file *file)
 
 	vdec_pm_get(inst);
 	cancel_work_sync(&inst->delayed_process_work);
+	/*
+	 * vdec_buf_cleanup() ends the session with the last buffer. Without an
+	 * initialised buffer (DMABUF never queued, a failed allocation) that
+	 * never happens. Streaming can be on even so.
+	 */
+	if (!inst->buf_count && inst->state != INST_UNINIT) {
+		v4l2_m2m_streamoff(file, inst->m2m_ctx,
+				   V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE);
+		v4l2_m2m_streamoff(file, inst->m2m_ctx,
+				   V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE);
+		vdec_session_release(inst);
+	}
 	venus_close_common(inst, file);
 	/* The firmware can queue the work again until the session ends. */
 	cancel_work_sync(&inst->delayed_process_work);
