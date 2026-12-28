@@ -91,6 +91,10 @@ void msm_disp_snapshot_state(struct drm_device *drm_dev)
 	priv = drm_dev->dev_private;
 	kms = priv->kms;
 
+	/* The worker could not be created, see msm_disp_snapshot_init() */
+	if (!kms->dump_worker)
+		return;
+
 	kthread_queue_work(kms->dump_worker, &kms->dump_work);
 }
 
@@ -110,8 +114,11 @@ int msm_disp_snapshot_init(struct drm_device *drm_dev)
 	mutex_init(&kms->dump_mutex);
 
 	kms->dump_worker = kthread_run_worker(0, "%s", "disp_snapshot");
-	if (IS_ERR(kms->dump_worker))
+	if (IS_ERR(kms->dump_worker)) {
 		DRM_ERROR("failed to create disp state task\n");
+		/* The display works without snapshots, do not fail for them */
+		kms->dump_worker = NULL;
+	}
 
 	kthread_init_work(&kms->dump_work, _msm_disp_snapshot_work);
 
