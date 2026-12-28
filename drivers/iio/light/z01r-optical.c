@@ -25,6 +25,8 @@
 #define CM_PS_IT_2T	BIT(14)
 #define CM_PS_LED_110	(2 << 8)
 #define CM_PS_RESERVED	BIT(3)
+#define CM_CS_IDLE	(CM_CS_START | CM_SHUTDOWN)
+#define CM_PS_IDLE	(CM_PS_IT_2T | CM_SHUTDOWN)
 
 #define TCS_CONTROL	0x80
 #define TCS_ATIME	0x81
@@ -57,6 +59,7 @@ struct z01r_optical_chip {
 	const struct iio_chan_spec *channels;
 	unsigned int num_channels;
 	int (*identify)(struct i2c_client *client);
+	void (*stop)(struct i2c_client *client);
 	int (*sample)(struct i2c_client *client, unsigned int address);
 };
 
@@ -118,12 +121,17 @@ static int cm_identify(struct i2c_client *client)
 	return (id & 0xff) == CM_ID_LOW ? 0 : -ENODEV;
 }
 
+static void cm_stop(struct i2c_client *client)
+{
+	z01r_optical_idle(client, true, CM_PS_CONF1, CM_PS_IDLE);
+	z01r_optical_idle(client, true, CM_CS_CONF, CM_CS_IDLE);
+}
+
 static int cm_sample(struct i2c_client *client, unsigned int address)
 {
 	bool proximity = address == CM_PS_DATA;
 	unsigned int reg = proximity ? CM_PS_CONF1 : CM_CS_CONF;
-	unsigned int idle = proximity ? CM_PS_IT_2T | CM_SHUTDOWN :
-				       CM_CS_START | CM_SHUTDOWN;
+	unsigned int idle = proximity ? CM_PS_IDLE : CM_CS_IDLE;
 	unsigned int start = proximity ? CM_PS_IT_2T | CM_PS_START :
 					CM_CS_START;
 	int value, ret;
@@ -166,6 +174,11 @@ static int tcs_identify(struct i2c_client *client)
 	return id == 0x90 || id == 0x93 ? 0 : -ENODEV;
 }
 
+static void tcs_stop(struct i2c_client *client)
+{
+	z01r_optical_idle(client, false, TCS_CONTROL, 0);
+}
+
 static int tcs_sample(struct i2c_client *client, unsigned int address)
 {
 	int value, status, ret;
@@ -204,6 +217,7 @@ static const struct z01r_optical_chip cm36656 = {
 	.channels = cm_channels,
 	.num_channels = ARRAY_SIZE(cm_channels),
 	.identify = cm_identify,
+	.stop = cm_stop,
 	.sample = cm_sample,
 };
 
@@ -212,6 +226,7 @@ static const struct z01r_optical_chip tcs3400 = {
 	.channels = tcs_channels,
 	.num_channels = ARRAY_SIZE(tcs_channels),
 	.identify = tcs_identify,
+	.stop = tcs_stop,
 	.sample = tcs_sample,
 };
 
@@ -271,6 +286,11 @@ static int z01r_optical_probe(struct i2c_client *client)
 	ret = sensor->chip->identify(client);
 	if (ret)
 		return dev_err_probe(dev, ret, "chip identification failed\n");
+	/*
+	 * A reboot during a read leaves the chip measuring if its supplies stay
+	 * on. A failure is only worth a warning, reads do not depend on it.
+	 */
+	sensor->chip->stop(client);
 
 	indio->name = sensor->chip->name;
 	indio->modes = INDIO_DIRECT_MODE;
