@@ -1523,6 +1523,10 @@ static int __qcom_glink_send(struct glink_channel *channel,
 	int chunk_size = len;
 	size_t offset = 0;
 
+	/* nothing would be sent, so nothing would return the intent */
+	if (!len)
+		return 0;
+
 	if (!glink->intentless) {
 		while (!intent) {
 			spin_lock_irqsave(&channel->intent_lock, flags);
