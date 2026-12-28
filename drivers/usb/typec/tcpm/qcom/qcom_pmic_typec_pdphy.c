@@ -104,7 +104,11 @@ struct pmic_typec_pdphy {
 	bool				rx_on;		/* protected by lock */
 	/* Resume took a message, its interrupt may still come in. */
 	bool				rx_fetched;		/* protected by lock */
+	/* A hard reset was sent or received, see set_pd_rx(). */
+	bool				restart;		/* protected by lock */
 };
+
+static int pmic_typec_pdphy_reset(struct pmic_typec_pdphy *pmic_typec_pdphy);
 
 static void qcom_pmic_typec_pdphy_reset_on(struct pmic_typec_pdphy *pmic_typec_pdphy)
 {
@@ -149,6 +153,7 @@ static void qcom_pmic_typec_pdphy_sig_reset_work(struct work_struct *work)
 
 	qcom_pmic_typec_pdphy_reset_on(pmic_typec_pdphy);
 	qcom_pmic_typec_pdphy_reset_off(pmic_typec_pdphy);
+	pmic_typec_pdphy->restart = true;
 
 	spin_unlock_irqrestore(&pmic_typec_pdphy->lock, flags);
 
@@ -205,6 +210,8 @@ qcom_pmic_typec_pdphy_pd_transmit_signal(struct pmic_typec_pdphy *pmic_typec_pdp
 	/* A hard reset has no frame type bit set. */
 	if (type == TCPC_TX_CABLE_RESET)
 		val |= TX_CONTROL_FRAME_TYPE_CABLE_RESET;
+
+	pmic_typec_pdphy->restart = true;
 
 	ret = regmap_write(pmic_typec_pdphy->regmap,
 			   pmic_typec_pdphy->base + USB_PDPHY_TX_CONTROL_REG, val);
@@ -453,8 +460,30 @@ static int qcom_pmic_typec_pdphy_set_pd_rx(struct tcpc_dev *tcpc, bool on)
 {
 	struct pmic_typec *tcpm = tcpc_to_tcpm(tcpc);
 	struct pmic_typec_pdphy *pmic_typec_pdphy = tcpm->pmic_typec_pdphy;
+	bool restart = false;
 	unsigned long flags;
 	int ret;
+
+	spin_lock_irqsave(&pmic_typec_pdphy->lock, flags);
+	if (on)
+		swap(restart, pmic_typec_pdphy->restart);
+	spin_unlock_irqrestore(&pmic_typec_pdphy->lock, flags);
+
+	/*
+	 * After a hard reset the PHY receives nothing until it was disabled and
+	 * enabled again. Like the vendor driver, do that when the port starts
+	 * to look for a partner again. TCPM always gets here before that.
+	 */
+	if (restart) {
+		ret = pmic_typec_pdphy_reset(pmic_typec_pdphy);
+		if (ret) {
+			/* Try again for the next partner. */
+			spin_lock_irqsave(&pmic_typec_pdphy->lock, flags);
+			pmic_typec_pdphy->restart = true;
+			spin_unlock_irqrestore(&pmic_typec_pdphy->lock, flags);
+			return ret;
+		}
+	}
 
 	spin_lock_irqsave(&pmic_typec_pdphy->lock, flags);
 
