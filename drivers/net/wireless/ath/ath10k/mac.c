@@ -3654,6 +3654,14 @@ void ath10k_mac_tx_unlock(struct ath10k *ar, int reason)
 	if (ar->tx_paused)
 		return;
 
+	/* A restart releases the pending frames after it has stopped the
+	 * queues. Waking them would let new frames use pending_tx while it is
+	 * walked and destroyed. reconfig_complete() or the next start wakes
+	 * them.
+	 */
+	if (test_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags))
+		return;
+
 	ieee80211_iterate_active_interfaces_atomic(ar->hw,
 						   ATH10K_ITER_RESUME_FLAGS,
 						   ath10k_mac_tx_unlock_iter,
