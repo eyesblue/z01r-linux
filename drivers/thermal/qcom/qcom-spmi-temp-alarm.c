@@ -120,6 +120,9 @@ static const long temp_lite_shutdown_map[THRESH_COUNT] = {
 /* Temperature in Milli Celsius reported during stage 0 if no ADC is present */
 #define DEFAULT_TEMP			37000
 
+/* Delay between the interrupt and the change of the status register */
+#define STATUS_REGISTER_DELAY_MS	40
+
 struct qpnp_tm_chip;
 
 struct spmi_temp_alarm_data {
@@ -274,6 +277,37 @@ static int qpnp_tm_update_temp_no_adc(struct qpnp_tm_chip *chip)
 	return 0;
 }
 
+/*
+ * This function updates the internal temp value based on the current thermal
+ * stage if the ADC cannot be read. Returning the error instead would make the
+ * thermal core disable the zone after repeated failures, and the critical trip
+ * point would be gone until the next boot.
+ */
+static int qpnp_tm_update_temp_adc_failed(struct qpnp_tm_chip *chip)
+{
+	unsigned int stage = 0;
+	int ret;
+
+	/*
+	 * The thermal core does not check again after a temperature below the
+	 * trip points, so do not miss the stage that caused an interrupt.
+	 */
+	msleep(STATUS_REGISTER_DELAY_MS);
+
+	mutex_lock(&chip->lock);
+
+	/* The stage is not tracked while the ADC works, so get it from temp */
+	while (stage < STAGE_COUNT && chip->temp_thresh_map[stage] &&
+	       chip->temp >= chip->temp_thresh_map[stage])
+		stage++;
+	chip->stage = stage;
+
+	ret = qpnp_tm_update_temp_no_adc(chip);
+	mutex_unlock(&chip->lock);
+
+	return ret;
+}
+
 static int qpnp_tm_get_temp(struct thermal_zone_device *tz, int *temp)
 {
 	struct qpnp_tm_chip *chip = thermal_zone_device_priv(tz);
@@ -295,10 +329,14 @@ static int qpnp_tm_get_temp(struct thermal_zone_device *tz, int *temp)
 			return ret;
 	} else {
 		ret = iio_read_channel_processed(chip->adc, &mili_celsius);
-		if (ret < 0)
-			return ret;
-
-		chip->temp = mili_celsius;
+		if (ret < 0) {
+			dev_warn_ratelimited(chip->dev, "ADC read failed (%d), using the alarm stage\n",
+					     ret);
+			if (qpnp_tm_update_temp_adc_failed(chip) < 0)
+				return ret;
+		} else {
+			chip->temp = mili_celsius;
+		}
 	}
 
 	*temp = chip->temp;
