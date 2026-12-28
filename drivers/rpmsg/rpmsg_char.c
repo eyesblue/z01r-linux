@@ -341,7 +341,11 @@ static __poll_t rpmsg_eptdev_poll(struct file *filp, poll_table *wait)
 		mask |= EPOLLPRI;
 
 	mutex_lock(&eptdev->ept_lock);
-	mask |= rpmsg_poll(eptdev->ept, filp, wait);
+	/* the endpoint may have been destroyed since the check above */
+	if (eptdev->ept)
+		mask |= rpmsg_poll(eptdev->ept, filp, wait);
+	else
+		mask |= EPOLLERR;
 	mutex_unlock(&eptdev->ept_lock);
 
 	return mask;
