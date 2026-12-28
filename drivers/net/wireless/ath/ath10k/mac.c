@@ -8229,10 +8229,12 @@ static void ath10k_reconfig_complete(struct ieee80211_hw *hw,
 		ar->state = ATH10K_STATE_ON;
 		ieee80211_wake_queues(ar->hw);
 
-		/* Clear recovery state. */
-		complete(&ar->driver_recovery);
+		/* Clear recovery state. complete() comes last: a request that
+		 * waits for it may start the next recovery as soon as it wakes.
+		 */
 		atomic_set(&ar->fail_cont_count, 0);
 		atomic_set(&ar->pending_recovery, 0);
+		complete(&ar->driver_recovery);
 
 		/* A request made before this point is dropped. If the rx ring got
 		 * out of sync, it is made only once and no data is received

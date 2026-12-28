@@ -1386,6 +1386,8 @@ int ath10k_snoc_fw_indication(struct ath10k *ar, u64 type)
 
 	switch (type) {
 	case ATH10K_QMI_EVENT_FW_READY_IND:
+		clear_bit(ATH10K_FLAG_FW_DOWN, &ar->dev_flags);
+
 		/* Registering runs in the background. If the firmware crashed
 		 * while it was probed, there is nothing to recover: try again.
 		 */
@@ -1407,6 +1409,7 @@ int ath10k_snoc_fw_indication(struct ath10k *ar, u64 type)
 		break;
 	case ATH10K_QMI_EVENT_FW_DOWN_IND:
 		set_bit(ATH10K_SNOC_FLAG_RECOVERY, &ar_snoc->flags);
+		set_bit(ATH10K_FLAG_FW_DOWN, &ar->dev_flags);
 		set_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags);
 		break;
 	default:

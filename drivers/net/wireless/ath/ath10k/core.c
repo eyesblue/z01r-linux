@@ -2554,16 +2554,24 @@ static void ath10k_core_recovery_check_work(struct work_struct *work)
 		 */
 		time_left = wait_for_completion_timeout(&ar->driver_recovery,
 							ATH10K_RECOVERY_TIMEOUT_HZ);
-		if (time_left) {
-			ath10k_warn(ar, "previous recovery succeeded, skip this!\n");
+		if (!time_left) {
+			/* Record the continuous recovery fail count when recovery failed. */
+			atomic_inc(&ar->fail_cont_count);
+
+			/* Avoid having multiple recoveries at the same time. */
 			return;
 		}
 
-		/* Record the continuous recovery fail count when recovery failed. */
-		atomic_inc(&ar->fail_cont_count);
-
-		/* Avoid having multiple recoveries at the same time. */
-		return;
+		/* The firmware can have crashed again after that recovery had
+		 * started it, which leaves CRASH_FLUSH set. If it is ready again,
+		 * this may be the only request for it. If it is still down,
+		 * another request follows once it is ready.
+		 */
+		if (!test_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags) ||
+		    test_bit(ATH10K_FLAG_FW_DOWN, &ar->dev_flags)) {
+			ath10k_warn(ar, "previous recovery succeeded, skip this!\n");
+			return;
+		}
 	}
 
 	atomic_inc(&ar->pending_recovery);

@@ -871,6 +871,11 @@ enum ath10k_dev_flags {
 
 	/* protected by conf_mutex */
 	ATH10K_FLAG_NAPI_ENABLED,
+
+	/* The firmware is gone and has not reported ready again. Only SNOC
+	 * sets this.
+	 */
+	ATH10K_FLAG_FW_DOWN,
 };
 
 enum ath10k_cal_mode {
