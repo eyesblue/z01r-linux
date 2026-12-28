@@ -201,6 +201,11 @@ void *qcom_mdt_read_metadata(const struct firmware *fw, size_t *data_len,
 	ehdr_size = phdrs[0].p_filesz;
 	hash_size = phdrs[hash_segment].p_filesz;
 
+	if (ehdr_size > fw->size) {
+		dev_err(dev, "header segment does not fit in %s\n", fw_name);
+		return ERR_PTR(-EINVAL);
+	}
+
 	data = kmalloc(ehdr_size + hash_size, GFP_KERNEL);
 	if (!data)
 		return ERR_PTR(-ENOMEM);
@@ -316,7 +321,7 @@ static bool qcom_mdt_bins_are_split(const struct firmware *fw)
 			continue;
 
 		seg_start = phdrs[i].p_offset;
-		seg_end = phdrs[i].p_offset + phdrs[i].p_filesz;
+		seg_end = seg_start + phdrs[i].p_filesz;
 		if (seg_start > fw->size || seg_end > fw->size)
 			return true;
 	}
@@ -415,7 +420,7 @@ int qcom_mdt_load_no_init(struct device *dev, const struct firmware *fw,
 
 		if (phdr->p_filesz && !is_split) {
 			/* Firmware is large enough to be non-split */
-			if (phdr->p_offset + phdr->p_filesz > fw->size) {
+			if ((u64)phdr->p_offset + phdr->p_filesz > fw->size) {
 				dev_err(dev, "file %s segment %d would be truncated\n",
 					fw_name, i);
 				ret = -EINVAL;
