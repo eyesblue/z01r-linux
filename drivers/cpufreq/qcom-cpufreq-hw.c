@@ -483,6 +483,8 @@ static int qcom_cpufreq_hw_lmh_init(struct cpufreq_policy *policy, int index)
 				   IRQF_ONESHOT | IRQF_NO_AUTOEN, data->irq_name, data);
 	if (ret) {
 		dev_err(&pdev->dev, "Error registering %s: %d\n", data->irq_name, ret);
+		/* Keep ->ready() from enabling an irq that has no handler */
+		data->throttle_irq = -ENXIO;
 		return 0;
 	}
 
