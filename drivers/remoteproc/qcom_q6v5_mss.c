@@ -1546,6 +1546,7 @@ static int q6v5_mpss_load(struct q6v5 *qproc)
 			dev_err(qproc->dev,
 				"unable to map memory region: %pa+%zx-%x\n",
 				&qproc->mpss_phys, offset, phdr->p_memsz);
+			ret = -EBUSY;
 			goto release_firmware;
 		}
 
