@@ -1062,6 +1062,32 @@ static int vdec_verify_conf(struct venus_inst *inst)
 	return 0;
 }
 
+/*
+ * After a resolution change the client may keep its CAPTURE buffers and only
+ * restart the queue. That works if they are still large and many enough.
+ */
+static bool vdec_cap_bufs_fit(struct venus_inst *inst)
+{
+	struct vb2_queue *q = v4l2_m2m_get_dst_vq(inst->m2m_ctx);
+	unsigned int i, count = 0;
+	struct vb2_buffer *vb;
+	u32 size;
+
+	size = venus_helper_get_framesz(inst->fmt_cap->pixfmt, inst->width,
+					inst->height);
+
+	for (i = 0; i < q->max_num_buffers; i++) {
+		vb = vb2_get_buffer(q, i);
+		if (!vb)
+			continue;
+		if (vb2_plane_size(vb, 0) < size)
+			return false;
+		count++;
+	}
+
+	return count && count >= inst->fw_min_cnt;
+}
+
 static int vdec_start_capture(struct venus_inst *inst)
 {
 	int ret;
@@ -1078,6 +1104,15 @@ static int vdec_start_capture(struct venus_inst *inst)
 		inst->streamon_cap = 1;
 		return 0;
 	}
+
+	/*
+	 * queue_setup moves CAPTURE_SETUP on to STOPPED. Without a new REQBUFS
+	 * nothing does, and the firmware would wait for SESSION_CONTINUE
+	 * for ever.
+	 */
+	if (inst->codec_state == VENUS_DEC_STATE_CAPTURE_SETUP &&
+	    vdec_cap_bufs_fit(inst))
+		goto reconfigure;
 
 	if (inst->codec_state != VENUS_DEC_STATE_STOPPED)
 		return 0;
