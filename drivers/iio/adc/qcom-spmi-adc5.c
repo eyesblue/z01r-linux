@@ -213,6 +213,14 @@ static int adc5_poll_wait_eoc(struct adc5_chip *adc)
 		usleep_range(ADC5_CONV_TIME_MIN_US, ADC5_CONV_TIME_MAX_US);
 	}
 
+	/*
+	 * Stop this conversion. Otherwise it could finish during the next one,
+	 * which would take its EOC and its result for those of another channel.
+	 * adc5_configure() sets the bit again.
+	 */
+	if (adc5_masked_write(adc, ADC5_USR_EN_CTL1, ADC5_USR_EN_CTL1_ADC_EN, 0))
+		dev_err(adc->dev, "Failed to stop the conversion\n");
+
 	return -ETIMEDOUT;
 }
 
