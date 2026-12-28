@@ -1789,6 +1789,7 @@ static int fastrpc_init_create_process(struct fastrpc_user *fl,
 	} inbuf;
 	u32 sc;
 	bool unsigned_module = false;
+	void *file_copy = NULL;
 
 	args = kzalloc_objs(*args, FASTRPC_CREATE_PROCESS_NARGS);
 	if (!args)
@@ -1824,6 +1825,17 @@ static int fastrpc_init_create_process(struct fastrpc_user *fl,
 		err = fastrpc_map_create(fl, init.filefd, init.filelen, 0, &map, true, 0);
 		if (err)
 			goto err;
+	} else if (init.filelen) {
+		/*
+		 * The file goes inline in a kernel invoke, which copies with
+		 * memcpy(), so fetch it from user space here.
+		 */
+		file_copy = vmemdup_user(u64_to_user_ptr(init.file), init.filelen);
+		if (IS_ERR(file_copy)) {
+			err = PTR_ERR(file_copy);
+			file_copy = NULL;
+			goto err;
+		}
 	}
 
 	memlen = ALIGN(max(INIT_FILELEN_MAX, (int)init.filelen * 4),
@@ -1842,7 +1854,8 @@ static int fastrpc_init_create_process(struct fastrpc_user *fl,
 	args[1].length = inbuf.namelen;
 	args[1].fd = -1;
 
-	args[2].ptr = (u64) init.file;
+	/* With a fd this is only the address in the mapping of the caller */
+	args[2].ptr = file_copy ? (u64)(uintptr_t)file_copy : init.file;
 	args[2].length = inbuf.filelen;
 	args[2].fd = init.filefd;
 
@@ -1870,6 +1883,7 @@ static int fastrpc_init_create_process(struct fastrpc_user *fl,
 	if (err)
 		goto err_invoke;
 
+	kvfree(file_copy);
 	kfree(args);
 
 	return 0;
@@ -1880,6 +1894,7 @@ err_invoke:
 err_alloc:
 	fastrpc_map_put(map);
 err:
+	kvfree(file_copy);
 	kfree(args);
 
 	return err;
