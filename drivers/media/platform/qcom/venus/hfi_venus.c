@@ -380,6 +380,13 @@ static void venus_soft_int(struct venus_hfi_device *hdev)
 	void __iomem *cpu_ic_base = hdev->core->cpu_ic_base;
 	u32 clear_bit;
 
+	/*
+	 * The IRQ thread can still be at work when system suspend has powered
+	 * Venus off. All callers hold hdev->lock, as the suspend paths do.
+	 */
+	if (hdev->suspended)
+		return;
+
 	if (IS_V6(hdev->core) || (IS_V4(hdev->core) && is_lite(hdev->core)))
 		clear_bit = BIT(CPU_IC_SOFTINT_H2A_SHIFT_V6);
 	else
