@@ -195,19 +195,24 @@ sel_worker(struct work_struct *w)
 	 * suspended, just bail.  It will be scheduled again after
 	 * the GPU is resumed.
 	 */
-	if (pm_runtime_get_if_active(&gpu->pdev->dev) <= 0)
-		return;
-
 	scoped_guard (mutex, &gpu->lock) {
 		guard(mutex)(&gpu->perfcntr_lock);
+
+		/*
+		 * Check this with perfcntr_lock held: system suspend does not
+		 * care about usage counts, but it takes the lock before it turns
+		 * the GPU off.
+		 */
+		if (pm_runtime_get_if_active(&gpu->pdev->dev) <= 0)
+			return;
 
 		if (stream == gpu->perfcntrs->stream) {
 			msm_gpu_hw_init(gpu);
 			gpu->funcs->perfcntr_configure(gpu, ring, stream);
 		}
-	}
 
-	pm_runtime_put_autosuspend(&gpu->pdev->dev);
+		pm_runtime_put_autosuspend(&gpu->pdev->dev);
+	}
 }
 
 static void

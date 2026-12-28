@@ -2152,11 +2152,15 @@ void a6xx_gmu_sysprof_setup(struct msm_gpu *gpu, bool force_on)
 	struct a6xx_gpu *a6xx_gpu = to_a6xx_gpu(adreno_gpu);
 	struct a6xx_gmu *gmu = &a6xx_gpu->gmu;
 
-	/* Nothing to do if GPU is suspended. We will handle this during GMU resume */
-	if (pm_runtime_get_if_active(&gpu->pdev->dev) <= 0)
-		return;
-
 	mutex_lock(&gmu->lock);
+
+	/*
+	 * Nothing to do if GPU is suspended. We will handle this during GMU
+	 * resume. Check this with gmu->lock held: system suspend does not care
+	 * about usage counts, but it needs the lock to stop the GMU.
+	 */
+	if (pm_runtime_get_if_active(&gpu->pdev->dev) <= 0)
+		goto out_unlock;
 
 	/*
 	 * 'Perfcounter select' register values are lost during IFPC collapse. To avoid that,
@@ -2167,9 +2171,10 @@ void a6xx_gmu_sysprof_setup(struct msm_gpu *gpu, bool force_on)
 	else if (!sysprof && test_and_clear_bit(GMU_STATUS_OOB_PERF_SET, &gmu->status))
 		a6xx_gmu_clear_oob(gmu, GMU_OOB_PERFCOUNTER_SET);
 
-	mutex_unlock(&gmu->lock);
-
 	pm_runtime_put(&gpu->pdev->dev);
+
+out_unlock:
+	mutex_unlock(&gmu->lock);
 }
 
 static void a6xx_gmu_destroy(struct a6xx_gpu *a6xx_gpu)
