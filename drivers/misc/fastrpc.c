@@ -3102,6 +3102,11 @@ static struct rpmsg_driver fastrpc_driver = {
 	.drv = {
 		.name = "qcom,fastrpc",
 		.of_match_table = fastrpc_rpmsg_of_match,
+		/*
+		 * remove() counts on the channel being stopped, which a manual
+		 * unbind does not do.
+		 */
+		.suppress_bind_attrs = true,
 	},
 };
 
