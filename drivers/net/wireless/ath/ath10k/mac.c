@@ -9232,9 +9232,11 @@ static void ath10k_mac_op_sta_pre_rcu_remove(struct ieee80211_hw *hw,
 
 	ar = hw->priv;
 
+	spin_lock_bh(&ar->data_lock);
 	list_for_each_entry(peer, &ar->peers, list)
 		if (peer->sta == sta)
 			peer->removed = true;
+	spin_unlock_bh(&ar->data_lock);
 }
 
 /* HT MCS parameters with Nss = 1 */

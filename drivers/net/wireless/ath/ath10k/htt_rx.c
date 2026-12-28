@@ -2061,11 +2061,14 @@ static void ath10k_htt_rx_h_mpdu(struct ath10k *ar,
 
 	skb_queue_walk(amsdu, msdu) {
 		if (frag && !fill_crypt_header && is_decrypted &&
-		    enctype == HTT_RX_MPDU_ENCRYPT_AES_CCM_WPA2)
+		    enctype == HTT_RX_MPDU_ENCRYPT_AES_CCM_WPA2) {
+			spin_lock_bh(&ar->data_lock);
 			frag_pn_check = ath10k_htt_rx_h_frag_pn_check(ar,
 								      msdu,
 								      peer_id,
 								      enctype);
+			spin_unlock_bh(&ar->data_lock);
+		}
 
 		if (frag)
 			multicast_check = ath10k_htt_rx_h_frag_multicast_check(ar,
