@@ -110,6 +110,10 @@ static int qcom_wdt_set_timeout(struct watchdog_device *wdd,
 				unsigned int timeout)
 {
 	wdd->timeout = timeout;
+	/* Disable pretimeout if it doesn't fit the new timeout */
+	if (wdd->pretimeout >= wdd->timeout)
+		wdd->pretimeout = 0;
+
 	if (!watchdog_hw_running(wdd))
 		return 0;
 
