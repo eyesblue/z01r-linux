@@ -2506,6 +2506,11 @@ static int fastrpc_req_mem_unmap_impl(struct fastrpc_user *fl, struct fastrpc_me
 		 */
 		if (iter->mem_maps &&
 		    (req->fd < 0 || iter->fd == req->fd) && (iter->raddr == req->vaddr)) {
+			/*
+			 * The reference is ours from here on, so that a second
+			 * unmap of the same map cannot drop it too.
+			 */
+			iter->mem_maps--;
 			map = iter;
 			break;
 		}
@@ -2520,7 +2525,7 @@ static int fastrpc_req_mem_unmap_impl(struct fastrpc_user *fl, struct fastrpc_me
 
 	req_msg.client_id = fl->client_id;
 	req_msg.len = map->len;
-	req_msg.vaddrin = map->raddr;
+	req_msg.vaddrin = req->vaddr;
 	req_msg.fd = map->fd;
 
 	args[0].ptr = (u64) (uintptr_t) &req_msg;
@@ -2530,12 +2535,13 @@ static int fastrpc_req_mem_unmap_impl(struct fastrpc_user *fl, struct fastrpc_me
 	err = fastrpc_internal_invoke(fl, true, FASTRPC_INIT_HANDLE, sc,
 				      &args[0]);
 	if (err) {
-		dev_err(dev, "unmmap\tpt fd = %d, 0x%09llx error\n",  map->fd, map->raddr);
+		dev_err(dev, "unmmap\tpt fd = %d, 0x%09llx error\n",  map->fd, req->vaddr);
+		/* Still mapped on the DSP, give the reference back */
+		spin_lock(&fl->lock);
+		map->mem_maps++;
+		spin_unlock(&fl->lock);
 		return err;
 	}
-	spin_lock(&fl->lock);
-	map->mem_maps--;
-	spin_unlock(&fl->lock);
 	fastrpc_map_put(map);
 
 	return 0;
@@ -2619,7 +2625,8 @@ static int fastrpc_req_mem_map(struct fastrpc_user *fl, char __user *argp)
 		/* unmap the memory and release the buffer */
 		req_unmap.fd = req.fd;
 		req_unmap.vaddr = (uintptr_t) rsp_msg.vaddr;
-		req_unmap.length = map->len;
+		/* Not map->len: an unmap from another thread may free map */
+		req_unmap.length = req.length;
 		fastrpc_req_mem_unmap_impl(fl, &req_unmap);
 		return -EFAULT;
 	}
