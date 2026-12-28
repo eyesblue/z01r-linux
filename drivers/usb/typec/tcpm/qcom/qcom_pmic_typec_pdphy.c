@@ -331,7 +331,7 @@ static void qcom_pmic_typec_pdphy_pd_receive(struct pmic_typec_pdphy *pmic_typec
 					     bool resume)
 {
 	struct device *dev = pmic_typec_pdphy->dev;
-	struct pd_message msg;
+	struct pd_message msg = { };
 	unsigned int size, rx_status, pending;
 	unsigned long flags;
 	int ret;
@@ -396,6 +396,13 @@ static void qcom_pmic_typec_pdphy_pd_receive(struct pmic_typec_pdphy *pmic_typec
 			   pmic_typec_pdphy->base + USB_PDPHY_RX_ACKNOWLEDGE_REG, 0);
 	if (!ret && resume)
 		pmic_typec_pdphy->rx_fetched = true;
+
+	/* TCPM reads as many data objects as the header announces. */
+	if (!ret && size < sizeof(msg.header) + pd_header_cnt_le(msg.header) * 4) {
+		dev_warn_ratelimited(dev, "pd_receive: header %#x with only %u bytes\n",
+				     le16_to_cpu(msg.header), size);
+		ret = -EINVAL;
+	}
 
 done:
 	spin_unlock_irqrestore(&pmic_typec_pdphy->lock, flags);
