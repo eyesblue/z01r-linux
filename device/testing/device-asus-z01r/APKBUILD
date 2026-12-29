@@ -2,7 +2,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r
 pkgver=14
-pkgrel=83
+pkgrel=112
 pkgdesc="ASUS ZenFone 5Z"
 url="https://nura.eco"
 arch="aarch64"
@@ -28,6 +28,7 @@ depends="
 	firmware-asus-z01r
 	kmscube
 	linux-asus-z01r
+	linux-firmware-rtl_nic
 	mesa-demos
 	mesa-utils
 	mesa-vulkan-freedreno
@@ -99,6 +100,7 @@ source="
 	90-z01r-volatile-journal.conf
 	z01r-persistent-log
 	60-z01r-s16.conf
+	61-z01r-headphones.conf
 	50-z01r-hotspot-dns
 	50-z01r-hotspot-dns-dnsmasq.conf
 	"
@@ -138,7 +140,8 @@ package() {
 	install -Dm644 "$srcdir/20-factory-wifi-mac.conf" "$pkgdir/etc/NetworkManager/conf.d/20-factory-wifi-mac.conf"
 	install -Dm644 "$srcdir/21-factory-ethernet-mac.conf" -t "$pkgdir/etc/NetworkManager/conf.d"
 	# The QDSP6 PCM path plays S24_LE about 48 dB too quiet.
-	install -Dm644 "$srcdir/60-z01r-s16.conf" -t "$pkgdir/usr/share/wireplumber/wireplumber.conf.d"
+	install -Dm644 "$srcdir/60-z01r-s16.conf" "$srcdir/61-z01r-headphones.conf" \
+		-t "$pkgdir/usr/share/wireplumber/wireplumber.conf.d"
 	install -Dm644 "$srcdir/z01r-wifi-wait.initd" "$pkgdir/usr/share/z01r-wifi-wait/z01r-wifi-wait.initd"
 	install -Dm644 "$srcdir/85-z01r-factory-mac.rules" "$pkgdir/usr/share/z01r-wifi-wait/85-z01r-factory-mac.rules"
 	install -Dm755 "$srcdir/z01r-power-key.py" "$pkgdir/usr/libexec/z01r-power-key.py"
@@ -209,11 +212,11 @@ systemd() {
 		pipewire-pulse
 		pipewire-spa-bluez
 		wireplumber-systemd
-		device-asus-z01r-board-profile=1-r5
-		device-asus-z01r-sensors-systemd=1-r6
+		device-asus-z01r-board-profile=1-r7
+		device-asus-z01r-sensors-systemd=1-r8
 		firmware-asus-z01r=5-r4
 		firmware-asus-z01r-systemd=5-r4
-		linux-asus-z01r=7.4.0-r4
+		linux-asus-z01r=7.4.0-r31
 		msm-firmware-loader>=1.10.0-r1
 		msm-firmware-loader-systemd>=1.10.0-r1
 		postmarketos-initramfs-z01r=3.12.9.1-r0
@@ -227,7 +230,7 @@ systemd() {
 		tqftpserv>=1.3-r0
 		tqftpserv-systemd>=1.3-r0
 		wireless-regdb>=2025.10.07-r0
-		z01r-server-recovery-systemd=2-r3
+		z01r-server-recovery-systemd=2-r5
 		swclock-offset=0.3.0-r2
 		swclock-offset-systemd=0.3.0-r2
 		swclock-offset-z01r=0.3.0-r2
@@ -261,7 +264,7 @@ sha512sums="
 fcf40d4a366cd41253aa8879a14702b02f93d1ad4afea7114689f63c354a57efba6c5842fc5ea4b79ed6914ece414ba7edecf1fb3c55c11a727d43865bea263d  buffyboard.initd
 125d43bc8c7eacbb46fc2e013982b546e7893af2be4b3f645478318692531ab24fa1ddf10d0ffe79ac6f1204d2d84892ce307756c485c85e8b2cf9a9731659ad  ath10k.conf
 bbcddfb3d15c7200a35e8d020a04a0fb69d5d7d2fda0e8a991ef3acffefc9c7d87f85245945497c511d0271d58b5c99c50a461f2c867438696d2d97e56216740  deviceinfo
-963ccd9018217b3c255265eb459777e228eaec24fffcecf03fb35b9f4bfd02e74fdc8484b054e985cbb048cb06150cab3cedc328d1fcf17a4a91efc8803c580a  kernel-cmdline.conf
+a5d65548373eaf52d62688c0c3fe2788c71450343d1f6f4629ccfceb15c5e3ca3d6d07600ea766a10963cb07c2cd142740302e70c5caaed7048511aa94709085  kernel-cmdline.conf
 0c7795b4956f73e31f1468d973f2e78922a53fda93cff9a3750025a15f1a24c71c0792cdca8142a3e7ebc4509989ddbbc2efdc40f1c477f7e606faec5d03ef44  90-z01r-console-boot.conf
 2658b7a2b986863c30d31e0b3147b8701612bfd57b30d0f8dfbc7b5ea66bae58708619fcb8a7463c64a43fdb93cd39faaa2953cd6be799688e7211f77804dd3e  90-z01r-plymouth.conf
 94a3a44895a8a25dcf6171c17c0a001c0f4af89817e50337246baf6799ff79fd6243298946e0c9ad4933831fe5717e4755380213856f495c274288185c18fbaf  modules-initfs
@@ -279,7 +282,7 @@ f4fe51a00c56c30ad2b2a3234f26b4d8ca43e2283967d287e4666956cc945795f3269f6865d2c9e2
 6a1bf2a1c5357c2b18dde17c70504b44028ef7b1931566a4a16056d16d9fdc28256403e726a16a6c57c04b79ea4e197ad3bdb43db488a5b25c70285757e99178  z01r-persistent-time.initd
 42ed84b7c1026e91883005905c308ed882c0cfe516fb10823215d234786801262662d1f78c52b591ded9e53c24605ca42775fb132d9e17264e83b516d2aeb7f1  z01r-persistent-time
 2b0500c775c41fc55476cb3dd1879d11cc471b7e73ebfb1360145ce020a43ed3605d2b02a30ab1070cda4eafea97adeb69de1c031337e685c416da1cca2ea41e  z01r-usb-gadget.initd
-a9eb0537f7f15c22b61e660785564d1355b77f684f2beff1095b80dd0de694d66e64d857da481e4fc2971b4f84951340a1ded65a6767fdb5aa314f3d0b12213e  z01r-usb-gadget
+868a6ba4691d0d1892349f44d196baaaeecb9c3ae23fa8128368d00f802b349ce67141807d10e50bea646b8c625285c2b63205a379caf23757eba8a74d41c56f  z01r-usb-gadget
 e9d8933a727263b4cc041cc780a7c56f9b6f646f6856df038c505c83fe74876a059234ed6176b7cf4c2243300f484c16ea07f3dd7245373c1835e355387faef5  z01r-usb-gadget.service
 48c80d053996eade67292f9cd30fcbf7a2082f6eddb5c53aec6023b0462db2e2dbbd3deaea9cd89e2758638cce716bce1fd2ab410b0a2af5d97886e498c08fbe  20-z01r-getty.conf
 ba90701421c163b6e854c832061deaa56dff7a3bd51cfd9556e2929af010f37d0e6240998a39cba5f7ac14a262f6467d310b474fbf6ce36011d6d39fe4a4424a  20-z01r-acm.conf
@@ -308,7 +311,7 @@ ec595b9b55bf73a341a9a72722a2f38be87aedd76b1aedb56b9081d2b9a550ce6d8ca1a8d6d76158
 44de65e3293d4a21bd60e70374ba7278c28ee2943c9138b810eef5be52c7dfdcffc3317409e7d0f5043e78bf82b89c032e38e3d45dc2a02e70c08ced8278e890  50-z01r-clock.sh
 9fab48670c63c5376cd6b6651410497ffefd488662985715f8ca1032afddf76e5fa7c22b63eceb3a16acf7262bc0f18440855710cc8091be5348006ef4586e45  90-z01r-zram.conf
 335a666f780ccc47373592882956d6d4cc2086c71b8c08625de3785f8f4e4aa1fc1a0544b0f17625a15fb09261a2fbeb2cd583e423ce1a05a8132c23525ab658  30-z01r-usb-gadget.conf
-f799f334bc1e3916748dfd8dfa498d7df4cf6490538119e6e20929089657586a3e03f3b164211e00425ff4d0188993fd3a6a74e32e9a57da0af3755c29f30bf2  z01r-battery-thermal.py
+d49f158f5aeda4b2fef196940ed578076fec626af4e5f71967edd83771d8fbe36d5c8691d60507e087f7cda6a74928efc214786e9922d247c0d258808851f2e7  z01r-battery-thermal.py
 5304d2fce5d7f922c437b943b652e423404bf61875eb977e46e13ab82fe0a5323cd83f1df7290be7a8c7f47ac1b1ade03a031ab0b97e036e968f7a35bae1f094  z01r-battery-thermal.service
 22414a9f43299118a46937a9d0397f257f17e6bb9a8db695bf5a76dfe6077757930dc975d0863ba5d5d2bb432ed8c15dcf07c2b34862c2fca4423f114918d029  50-z01r-netdev-networkmanager.rules
 7470a26c682064d7637096fd08bb83d89987f779a2df685ca02bce0e20007af2d4e69e85ec9dd56c4f102ee4785f6cadcfe70b8dcf5158bdeb4864ad21675efa  50-z01r-mdns.nft
@@ -316,6 +319,7 @@ f799f334bc1e3916748dfd8dfa498d7df4cf6490538119e6e20929089657586a3e03f3b164211e00
 de3a727505f2c249e4ce38a1c69d819abdd012cbca651edd176240e345ca51e42c4174a114b9a53049a399e3323fe4da23f5b9a5b75c389421a671fba53b7cdf  90-z01r-volatile-journal.conf
 1db3a09d99c03f90406aa0d4ae52c9903a7963b52b3b54218ab03b5ff5702fdfd71286965c63768413f7217815413b13af6914b4a8e2056d609b88eb57ddb13e  z01r-persistent-log
 7b9393916ef6c9ee4ce1b744395a4a698a726332794efdedabcd6b9fa7d7d1300090b40f8d6106949319bf4bbe9143209d6fa014b55258eb56e914821fcc1ccc  60-z01r-s16.conf
+9fd700868461dc1af4da89dc3efbcb458dfb47cf4d17c5c41a28bcc83fc8dfb3d37489c01458751effafe07ea0ea4e84c2bf5be8588779645ee382ba5b78ccbd  61-z01r-headphones.conf
 900ab77a71e5c9ff6ed4fefd1229f6e889642fc66278d6e202a8a0c6fec19d3ebba3e33dcfb0a2101845ee38debb62c0c3708c483fca4efc4ca0336969cd87c3  50-z01r-hotspot-dns
 cfaa966d04c6e88281ec7c1d84eebbd8c9c0db6d5e60c4b5291dfc20bb76f6de514c2267f0f86f39483d3004f06403b9fc5093028ca8039553230d07f5507f4a  50-z01r-hotspot-dns-dnsmasq.conf
 "

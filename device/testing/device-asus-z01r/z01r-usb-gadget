@@ -60,6 +60,7 @@ start() {
 		[ -L "$gadget/configs/c.1/$network_function" ] &&
 		[ -L "$gadget/configs/c.1/acm.GS0" ] &&
 		[ "$(cat "$gadget/configs/c.1/bmAttributes")" = "0x80" ] &&
+		[ "$(cat "$gadget/configs/c.1/MaxPower")" = "500" ] &&
 		[ "$(tr -d '\000\n' < "$gadget/functions/$network_function/host_addr")" = "$host_addr" ] &&
 		[ "$(tr -d '\000\n' < "$gadget/functions/$network_function/dev_addr")" = "$dev_addr" ]; }; then
 		if [ -n "$(cat "$gadget/UDC" 2>/dev/null)" ]; then
@@ -93,6 +94,9 @@ start() {
 		# host arms it, and every packet sent while the host sleeps wakes it.
 		# The cost is a harmless "remote wakeup not configured" kernel error.
 		printf '0x80\n' > "$gadget/configs/c.1/bmAttributes" || return 1
+		# The phone charges from this port. The configfs default tells the
+		# host it needs only 2 mA.
+		printf '500\n' > "$gadget/configs/c.1/MaxPower" || return 1
 		[ -L "$gadget/configs/c.1/$network_function" ] || \
 			ln -s "$gadget/functions/$network_function" "$gadget/configs/c.1/" || return 1
 		[ -L "$gadget/configs/c.1/acm.GS0" ] || \
