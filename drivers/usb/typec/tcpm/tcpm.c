@@ -5607,9 +5607,11 @@ static void run_state_machine(struct tcpm_port *port)
 		port->rx_msgid = -1;
 		port->rx_msgid_prime = -1;
 		port->explicit_contract = false;
-		/* SNK -> SRC POWER/FAST_ROLE_SWAP finished */
-		if (port->ams == POWER_ROLE_SWAP ||
-		    port->ams == FAST_ROLE_SWAP)
+		/*
+		 * SNK -> SRC POWER/FAST_ROLE_SWAP finished. The AMS is another
+		 * one if the partner sent a query just as the swap began.
+		 */
+		if (port->ams != NONE_AMS)
 			tcpm_ams_finish(port);
 		if (!port->pd_supported) {
 			tcpm_set_state(port, SRC_READY, 0);
