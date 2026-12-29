@@ -162,6 +162,15 @@ static void qcom_pmic_typec_pdphy_sig_reset_work(struct work_struct *work)
 	spin_unlock_irqrestore(&pmic_typec_pdphy->lock, flags);
 
 	tcpm_pd_hard_reset(pmic_typec_pdphy->tcpm_port);
+
+	/*
+	 * reset_on() stopped a transmission that was still going on. TCPM must
+	 * not sit out its timeout then: the source turns VBUS off 25 to 35 ms
+	 * after the hard reset, and TCPM has to know the reason by that time.
+	 * Report the hard reset first, so that TCPM finds it when it goes on.
+	 */
+	tcpm_pd_transmit_complete(pmic_typec_pdphy->tcpm_port,
+				  TCPC_TX_DISCARDED);
 }
 
 static int
@@ -245,6 +254,12 @@ qcom_pmic_typec_pdphy_pd_transmit_payload(struct pmic_typec_pdphy *pmic_typec_pd
 	hdr_len = sizeof(msg->header);
 	txbuf_len = pd_header_cnt_le(msg->header) * 4;
 	txsize_len = hdr_len + txbuf_len - 1;
+
+	/* Nothing goes out between a hard reset and the restart of the PHY. */
+	if (pmic_typec_pdphy->restart) {
+		ret = -EAGAIN;
+		goto done;
+	}
 
 	ret = regmap_read(pmic_typec_pdphy->regmap,
 			  pmic_typec_pdphy->base + USB_PDPHY_RX_ACKNOWLEDGE_REG,
