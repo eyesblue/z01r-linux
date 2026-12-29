@@ -110,7 +110,7 @@ struct pmic_typec_pdphy {
 
 static int pmic_typec_pdphy_reset(struct pmic_typec_pdphy *pmic_typec_pdphy);
 
-static void qcom_pmic_typec_pdphy_reset_on(struct pmic_typec_pdphy *pmic_typec_pdphy)
+static int qcom_pmic_typec_pdphy_reset_on(struct pmic_typec_pdphy *pmic_typec_pdphy)
 {
 	struct device *dev = pmic_typec_pdphy->dev;
 	int ret;
@@ -126,12 +126,14 @@ static void qcom_pmic_typec_pdphy_reset_on(struct pmic_typec_pdphy *pmic_typec_p
 	if (ret)
 		goto err;
 
-	return;
+	return 0;
 err:
 	dev_err(dev, "pd_reset_on error\n");
+
+	return ret;
 }
 
-static void qcom_pmic_typec_pdphy_reset_off(struct pmic_typec_pdphy *pmic_typec_pdphy)
+static int qcom_pmic_typec_pdphy_reset_off(struct pmic_typec_pdphy *pmic_typec_pdphy)
 {
 	struct device *dev = pmic_typec_pdphy->dev;
 	int ret;
@@ -141,6 +143,8 @@ static void qcom_pmic_typec_pdphy_reset_off(struct pmic_typec_pdphy *pmic_typec_
 			   FRAME_FILTER_EN_SOP | FRAME_FILTER_EN_HARD_RESET);
 	if (ret)
 		dev_err(dev, "pd_reset_off error\n");
+
+	return ret;
 }
 
 static void qcom_pmic_typec_pdphy_sig_reset_work(struct work_struct *work)
@@ -550,7 +554,9 @@ static int qcom_pmic_typec_pdphy_enable(struct pmic_typec_pdphy *pmic_typec_pdph
 	if (ret)
 		goto done;
 
-	qcom_pmic_typec_pdphy_reset_off(pmic_typec_pdphy);
+	ret = qcom_pmic_typec_pdphy_reset_off(pmic_typec_pdphy);
+	if (ret)
+		goto done;
 
 	/*
 	 * Bring RX buffer ownership in line with what TCPM asked for so far.
@@ -577,12 +583,12 @@ static int qcom_pmic_typec_pdphy_disable(struct pmic_typec_pdphy *pmic_typec_pdp
 {
 	int ret;
 
-	qcom_pmic_typec_pdphy_reset_on(pmic_typec_pdphy);
+	ret = qcom_pmic_typec_pdphy_reset_on(pmic_typec_pdphy);
+	if (ret)
+		return ret;
 
-	ret = regmap_write(pmic_typec_pdphy->regmap,
-			   pmic_typec_pdphy->base + USB_PDPHY_EN_CONTROL_REG, 0);
-
-	return ret;
+	return regmap_write(pmic_typec_pdphy->regmap,
+			    pmic_typec_pdphy->base + USB_PDPHY_EN_CONTROL_REG, 0);
 }
 
 static int pmic_typec_pdphy_reset(struct pmic_typec_pdphy *pmic_typec_pdphy)
