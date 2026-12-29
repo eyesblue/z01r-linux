@@ -5180,12 +5180,22 @@ static void tcpm_partner_source_caps_reset(struct tcpm_port *port)
 	port->spr_avs_data.active = false;
 }
 
+/* A hard reset or a port reset voids whatever was going on or still to be done. */
+static void tcpm_forget_requests(struct tcpm_port *port)
+{
+	port->upcoming_state = INVALID_STATE;
+	port->next_ams = NONE_AMS;
+	port->vdm_state = VDM_STATE_DONE;
+	port->vdm_sm_running = false;
+	port->vdo_data[0] = 0;
+}
+
 static void tcpm_reset_port(struct tcpm_port *port)
 {
 	tcpm_enable_auto_vbus_discharge(port, false);
 	port->in_ams = false;
 	port->ams = NONE_AMS;
-	port->vdm_sm_running = false;
+	tcpm_forget_requests(port);
 	tcpm_update_vdm_discovery_state(port, VDM_DISCOVERY_UNKNOWN);
 	mod_vdm_discovery_cancel_delayed_work(port);
 	tcpm_unregister_altmodes(port);
@@ -6108,6 +6118,7 @@ static void run_state_machine(struct tcpm_port *port)
 		tcpm_ams_start(port, HARD_RESET);
 		break;
 	case HARD_RESET_START:
+		tcpm_forget_requests(port);
 		port->sink_cap_done = false;
 		if (port->tcpc->enable_frs)
 			port->tcpc->enable_frs(port->tcpc, false);
