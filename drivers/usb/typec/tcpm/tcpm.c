@@ -3452,11 +3452,37 @@ static int tcpm_set_auto_vbus_discharge_threshold(struct tcpm_port *port,
 	return ret;
 }
 
+/*
+ * Once the old source has turned VBUS off, a power role swap can only go on or
+ * start over. The port can not return to its old role: nobody would turn VBUS
+ * on again for a sink, and a detach would go unnoticed, as VBUS and Rp are gone
+ * already.
+ */
+static bool tcpm_pr_swap_committed(struct tcpm_port *port)
+{
+	switch (port->state) {
+	case PR_SWAP_SRC_SNK_TRANSITION_OFF:
+	case PR_SWAP_SRC_SNK_SOURCE_OFF:
+	case PR_SWAP_SNK_SRC_SOURCE_ON:
+		return true;
+	case PR_SWAP_SRC_SNK_SOURCE_OFF_CC_DEBOUNCED:
+	case PR_SWAP_SNK_SRC_SINK_OFF:
+		return !port->vbus_present;
+	default:
+		return false;
+	}
+}
+
 static void tcpm_pd_handle_state(struct tcpm_port *port,
 				 enum tcpm_state state,
 				 enum tcpm_ams ams,
 				 unsigned int delay_ms)
 {
+	if (tcpm_pr_swap_committed(port)) {
+		tcpm_set_state(port, ERROR_RECOVERY, 0);
+		return;
+	}
+
 	switch (port->state) {
 	case SRC_READY:
 	case SNK_READY:
@@ -3489,6 +3515,11 @@ static void tcpm_pd_handle_msg(struct tcpm_port *port,
 			       enum pd_msg_request message,
 			       enum tcpm_ams ams)
 {
+	if (tcpm_pr_swap_committed(port)) {
+		tcpm_set_state(port, ERROR_RECOVERY, 0);
+		return;
+	}
+
 	switch (port->state) {
 	case SRC_READY:
 	case SNK_READY:
@@ -4001,6 +4032,10 @@ static void tcpm_pd_ctrl_request(struct tcpm_port *port,
 		}
 		break;
 	case PD_CTRL_SOFT_RESET:
+		if (tcpm_pr_swap_committed(port)) {
+			tcpm_set_state(port, ERROR_RECOVERY, 0);
+			break;
+		}
 		port->ams = SOFT_RESET_AMS;
 		tcpm_set_state(port, SOFT_RESET, 0);
 		break;
@@ -4144,7 +4179,7 @@ static void tcpm_pd_ext_msg_request(struct tcpm_port *port,
 			tcpm_pd_handle_msg(port, PD_MSG_DATA_BATT_STATUS,
 					   GETTING_BATTERY_STATUS);
 		} else {
-			tcpm_set_state(port, SOFT_RESET_SEND, 0);
+			tcpm_pd_handle_state(port, SOFT_RESET_SEND, NONE_AMS, 0);
 		}
 		break;
 	case PD_EXT_GET_BATT_CAP:
@@ -4153,7 +4188,7 @@ static void tcpm_pd_ext_msg_request(struct tcpm_port *port,
 			tcpm_pd_handle_msg(port, PD_MSG_EXT_BATT_CAP,
 					   GETTING_BATTERY_CAPABILITIES);
 		} else {
-			tcpm_set_state(port, SOFT_RESET_SEND, 0);
+			tcpm_pd_handle_state(port, SOFT_RESET_SEND, NONE_AMS, 0);
 		}
 		break;
 	case PD_EXT_SOURCE_CAP_EXT:
@@ -7137,6 +7172,12 @@ static void _tcpm_pd_hard_reset(struct tcpm_port *port)
 
 	if (port->ams != NONE_AMS)
 		port->ams = NONE_AMS;
+
+	if (tcpm_pr_swap_committed(port)) {
+		tcpm_set_state(port, ERROR_RECOVERY, 0);
+		return;
+	}
+
 	if (port->hard_reset_count < PD_N_HARD_RESET_COUNT)
 		port->ams = HARD_RESET;
 	/*
