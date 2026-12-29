@@ -6056,21 +6056,23 @@ static void run_state_machine(struct tcpm_port *port)
 			 */
 			tcpm_set_state(port, hard_reset_state(port),
 				       PD_T_AVS_SRC_TRANS_LARGE);
-			/*
-			 * From the USB PD spec:
-			 * "The Sink Shall transition to Sink Standby before a
-			 * positive ornegative voltage transition of VBUS.
-			 * During Sink Standby the Sink Shall reduce its power
-			 * draw to pSnkStdby."
-			 *
-			 * This is not applicable to PPS though as the port can
-			 * continue to draw negotiated power without switching
-			 * to standby.
-			 */
-		} else if (port->supply_voltage != port->req_supply_voltage &&
-			   !port->pps_data.active &&
-			   (port->current_limit * port->supply_voltage / 1000 >
-			   PD_P_SNK_STDBY_MW)) {
+			break;
+		}
+		/*
+		 * From the USB PD spec:
+		 * "The Sink Shall transition to Sink Standby before a
+		 * positive ornegative voltage transition of VBUS.
+		 * During Sink Standby the Sink Shall reduce its power
+		 * draw to pSnkStdby."
+		 *
+		 * This is not applicable to PPS though as the port can
+		 * continue to draw negotiated power without switching
+		 * to standby.
+		 */
+		if (port->supply_voltage != port->req_supply_voltage &&
+		    !port->pps_data.active &&
+		    (port->current_limit * port->supply_voltage / 1000 >
+		     PD_P_SNK_STDBY_MW)) {
 			u32 stdby_ma = PD_P_SNK_STDBY_MW * 1000 /
 				port->supply_voltage;
 
@@ -6078,10 +6080,8 @@ static void run_state_machine(struct tcpm_port *port)
 				 port->supply_voltage, stdby_ma);
 			tcpm_set_current_limit(port, stdby_ma,
 					       port->supply_voltage);
-			tcpm_set_state(port, hard_reset_state(port),
-				       PD_T_PS_TRANSITION);
 		}
-		break;
+		fallthrough;
 	case SNK_TRANSITION_SINK_VBUS:
 		tcpm_set_state(port, hard_reset_state(port),
 			       PD_T_PS_TRANSITION);
