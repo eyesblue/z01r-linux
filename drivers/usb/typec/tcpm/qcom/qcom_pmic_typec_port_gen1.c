@@ -71,6 +71,7 @@
 #define  VBUS_ASSERT_INT_EN				BIT(0)
 
 #define TYPEC_SW_CTRL_REG				0x68
+#define  EXIT_SNK_BASED_ON_CC				BIT(7)
 #define  VCONN_EN_ORIENTATION				BIT(6)
 #define  VCONN_EN_SRC					BIT(4)
 #define  VCONN_EN_VALUE					BIT(3)
@@ -119,6 +120,7 @@ struct gen1_typec_port {
 	bool			vbus_valid;
 	bool			fast_debounce;
 	bool			cc_locked;	/* CC pin selected by software */
+	bool			exit_on_cc;	/* EXIT_SNK_BASED_ON_CC is set */
 	unsigned int		role;	/* last commanded power role */
 	struct mutex		lock; /* serializes register RMW and VBUS state */
 };
@@ -219,13 +221,17 @@ static int gen1_typec_set_power_role(struct gen1_typec_port *port,
 
 	gen1_typec_pbs_wa(port, role == UFP_EN_CMD);
 
+	/* A new role ends the hard reset, see gen1_typec_set_snk_hard_reset(). */
 	ret = regmap_update_bits(port->regmap,
 				 port->base + TYPEC_SW_CTRL_REG,
-				 POWER_ROLE_CMD_MASK, role);
-	if (ret)
+				 POWER_ROLE_CMD_MASK | EXIT_SNK_BASED_ON_CC,
+				 role);
+	if (ret) {
 		dev_err(port->dev, "failed to set Type-C power role: %d\n", ret);
-	else
+	} else {
 		port->role = role;
+		port->exit_on_cc = false;
+	}
 
 	return ret;
 }
@@ -558,6 +564,61 @@ out:
 	return ret;
 }
 
+/*
+ * After a hard reset the source turns VBUS off for up to a second. The hardware
+ * takes that for a detach, although Rp is still there. TCPM then starts over
+ * with a new connection and also forgets how many hard resets it has sent.
+ *
+ * Like downstream, force the sink role, so Rd stays, and let the hardware look
+ * at CC instead of VBUS for the time of the hard reset. The forced role stays
+ * until TCPM sets another one, as after a power role swap.
+ *
+ * Downstream has a workaround for PMI8998 2.x, which may miss a removal on CC2
+ * in this mode. It is not needed here: TCPM only asks for this mode while it is
+ * attached, and then it detaches when VBUS is not back in time, or when VBUS
+ * goes away later on, even if CC still looks connected.
+ */
+static void gen1_typec_set_snk_hard_reset(struct tcpc_dev *tcpc, bool on)
+{
+	struct pmic_typec *tcpm = tcpc_to_tcpm(tcpc);
+	struct gen1_typec_port *port = tcpm->pmic_typec_port;
+	unsigned int status4;
+	int ret = 0;
+
+	mutex_lock(&port->lock);
+
+	if (port->exit_on_cc == on)
+		goto out;
+
+	if (on) {
+		ret = regmap_read(port->regmap, port->base +
+				  TYPEC_STATUS_4_REG, &status4);
+		/* Too late if the port has left the sink role already. */
+		if (ret || !(status4 & CC_ATTACHED) ||
+		    (status4 & UFP_DFP_MODE_STATUS))
+			goto out;
+
+		ret = gen1_typec_set_power_role(port, UFP_EN_CMD);
+		if (ret)
+			goto out;
+	}
+
+	ret = regmap_update_bits(port->regmap,
+				 port->base + TYPEC_SW_CTRL_REG,
+				 EXIT_SNK_BASED_ON_CC,
+				 on ? EXIT_SNK_BASED_ON_CC : 0);
+	if (!ret)
+		port->exit_on_cc = on;
+
+out:
+	mutex_unlock(&port->lock);
+
+	/* Not fatal: the port detaches and attaches again. */
+	if (ret)
+		dev_warn(port->dev, "failed to %s the sink for a hard reset: %d\n",
+			 on ? "hold" : "release", ret);
+}
+
 static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 				     enum typec_port_type port_type,
 				     enum typec_cc_status cc)
@@ -741,9 +802,13 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
 	if (ret)
 		return ret;
 
-	/* Select software control for VCONN, initially disabled. */
+	/*
+	 * Select software control for VCONN, initially disabled. Do not keep a
+	 * hard reset setting from before either.
+	 */
 	ret = regmap_update_bits(port->regmap,
 				 port->base + TYPEC_SW_CTRL_REG,
+				 EXIT_SNK_BASED_ON_CC |
 				 VCONN_EN_SRC | VCONN_EN_VALUE,
 				 VCONN_EN_SRC);
 	if (ret)
@@ -845,6 +910,7 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 	tcpm->tcpc.set_polarity = gen1_typec_set_polarity;
 	tcpm->tcpc.set_vconn = gen1_typec_set_vconn;
 	tcpm->tcpc.start_toggling = gen1_typec_start_toggling;
+	tcpm->tcpc.set_snk_hard_reset = gen1_typec_set_snk_hard_reset;
 
 	tcpm->port_start = gen1_typec_port_start;
 	tcpm->port_stop = gen1_typec_port_stop;
