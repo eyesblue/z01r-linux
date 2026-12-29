@@ -5656,7 +5656,9 @@ static void run_state_machine(struct tcpm_port *port)
 #endif
 		port->try_src_count = 0;
 
-		tcpm_swap_complete(port, 0);
+		/* If a request is still waiting, the swap itself may be yet to come. */
+		if (port->upcoming_state == INVALID_STATE)
+			tcpm_swap_complete(port, 0);
 		tcpm_typec_connect(port);
 
 		if (port->ams != NONE_AMS)
@@ -6040,7 +6042,9 @@ static void run_state_machine(struct tcpm_port *port)
 
 		if (!port->pd_capable && port->slow_charger_loop)
 			tcpm_set_current_limit(port, tcpm_get_current_limit(port), 5000);
-		tcpm_swap_complete(port, 0);
+		/* If a request is still waiting, the swap itself may be yet to come. */
+		if (port->upcoming_state == INVALID_STATE)
+			tcpm_swap_complete(port, 0);
 		tcpm_typec_connect(port);
 		if (port->pd_capable && port->source_caps[0] & PDO_FIXED_DUAL_ROLE)
 			mod_enable_frs_delayed_work(port, 0);
@@ -7562,6 +7566,12 @@ static int tcpm_dr_set(struct typec_port *p, enum typec_data_role data)
 	else
 		ret = port->swap_status;
 
+	/* The port also gets ready again without the swap, as after a hard reset. */
+	mutex_lock(&port->lock);
+	if (!ret && port->data_role != data)
+		ret = -EPROTO;
+	mutex_unlock(&port->lock);
+
 	port->non_pd_role_swap = false;
 	goto swap_unlock;
 
@@ -7617,6 +7627,12 @@ static int tcpm_pr_set(struct typec_port *p, enum typec_role role)
 	else
 		ret = port->swap_status;
 
+	/* The port also gets ready again without the swap, as after a hard reset. */
+	mutex_lock(&port->lock);
+	if (!ret && port->pwr_role != role)
+		ret = -EPROTO;
+	mutex_unlock(&port->lock);
+
 	goto swap_unlock;
 
 port_unlock:
@@ -7666,6 +7682,12 @@ static int tcpm_vconn_set(struct typec_port *p, enum typec_role role)
 		ret = -ETIMEDOUT;
 	else
 		ret = port->swap_status;
+
+	/* The port also gets ready again without the swap, as after a hard reset. */
+	mutex_lock(&port->lock);
+	if (!ret && port->vconn_role != role)
+		ret = -EPROTO;
+	mutex_unlock(&port->lock);
 
 	goto swap_unlock;
 
