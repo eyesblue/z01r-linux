@@ -5623,8 +5623,20 @@ static void run_state_machine(struct tcpm_port *port)
 		}
 		ret = tcpm_pd_send_source_caps(port);
 		if (ret < 0) {
-			if (tcpm_can_communicate_sop_prime(port) &&
-			    IS_ERR_OR_NULL(port->cable))
+			/*
+			 * CC changes are ignored in a power role swap, so the
+			 * sink may have been gone before the port got here.
+			 * Try more than once, as it may take the TCPC some time
+			 * to report the sink.
+			 */
+			if (port->caps_count > 2 &&
+			    tcpm_port_is_disconnected(port))
+				tcpm_set_state(port,
+					       port->port_type == TYPEC_PORT_SRC ?
+					       SRC_UNATTACHED : SNK_UNATTACHED,
+					       tcpm_wait_for_discharge(port));
+			else if (tcpm_can_communicate_sop_prime(port) &&
+				 IS_ERR_OR_NULL(port->cable))
 				tcpm_set_state(port, SRC_VDM_IDENTITY_REQUEST, 0);
 			else
 				tcpm_set_state(port, SRC_SEND_CAPABILITIES,
