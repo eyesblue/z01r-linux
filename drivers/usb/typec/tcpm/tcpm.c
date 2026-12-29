@@ -4225,10 +4225,13 @@ static void tcpm_pd_rx_handler(struct kthread_work *work)
 		 port->attached);
 
 	/*
-	 * The message was still in line when the hard reset or the error
-	 * recovery began, and is void now.
+	 * The message was still in line when the hard reset, the error recovery
+	 * or the detach began, and is void now. Handling it would also replace
+	 * a detach that the state machine has not run yet.
 	 */
 	switch (port->state) {
+	case SRC_UNATTACHED:
+	case SNK_UNATTACHED:
 	case ERROR_RECOVERY:
 	case PORT_RESET:
 	case HARD_RESET_START:
