@@ -1,12 +1,23 @@
 [Unit]
 Description=ASUS Z01R guarded Qualcomm hardware watchdog
+# Do not wait for basic.target: feed the watchdog while the rest of early boot
+# runs, so that a hard hang there resets the phone.  Keep stopping it at
+# shutdown, as the default dependencies did.
+DefaultDependencies=no
 After=systemd-sysctl.service
+Conflicts=shutdown.target
+Before=shutdown.target
 ConditionPathExists=/dev/watchdog0
 
 [Service]
 Type=exec
 ExecStartPre=/usr/libexec/z01r-watchdog-device
 ExecStart=/bin/busybox watchdog -F -t 5 -T 30 /dev/watchdog0
+# If this is killed, nothing feeds the watchdog any more and the phone resets
+# within 30 seconds.  Start it again, and do not let it be chosen on low memory.
+Restart=always
+RestartSec=1
+OOMScoreAdjust=-1000
 
 [Install]
 WantedBy=multi-user.target
