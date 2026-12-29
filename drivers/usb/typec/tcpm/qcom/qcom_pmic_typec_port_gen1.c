@@ -619,6 +619,30 @@ out:
 			 on ? "hold" : "release", ret);
 }
 
+/*
+ * A port that found its partner by toggling has no forced role. When the
+ * source removes VBUS and Rp in a power role swap, the hardware takes that for
+ * a detach and toggles again, so Rd is gone while the partner still needs it.
+ *
+ * Like downstream, force the present role. It stays until TCPM sets another
+ * one, or until the port is reset or detached.
+ */
+static void gen1_typec_hold_power_role(struct tcpc_dev *tcpc,
+				       enum typec_role role)
+{
+	struct pmic_typec *tcpm = tcpc_to_tcpm(tcpc);
+	struct gen1_typec_port *port = tcpm->pmic_typec_port;
+
+	mutex_lock(&port->lock);
+
+	/* Errors are logged. Not fatal: the swap may still work. */
+	if (!port->role)
+		gen1_typec_set_power_role(port, role == TYPEC_SINK ?
+					  UFP_EN_CMD : DFP_EN_CMD);
+
+	mutex_unlock(&port->lock);
+}
+
 static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 				     enum typec_port_type port_type,
 				     enum typec_cc_status cc)
@@ -911,6 +935,7 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 	tcpm->tcpc.set_vconn = gen1_typec_set_vconn;
 	tcpm->tcpc.start_toggling = gen1_typec_start_toggling;
 	tcpm->tcpc.set_snk_hard_reset = gen1_typec_set_snk_hard_reset;
+	tcpm->tcpc.hold_power_role = gen1_typec_hold_power_role;
 
 	tcpm->port_start = gen1_typec_port_start;
 	tcpm->port_stop = gen1_typec_port_stop;
