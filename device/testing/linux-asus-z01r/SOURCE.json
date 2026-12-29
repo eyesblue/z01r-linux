@@ -1,6 +1,6 @@
 {
-  "commit": "fdc28ca8ae25c6ff0a2dd88eec430ca841580bf3",
-  "tree": "c3caaf778b2284ffc851627c65ad6b7d719cbed5",
+  "commit": "554485241dde41b8bdf57bb4468dabb858729a44",
+  "tree": "1fe18cddb4624c26d9476a57af1b85d21cfc54ee",
   "branch": "https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4",
   "base": {
     "repository": "https://codeberg.org/sdm845/linux",
@@ -8,7 +8,7 @@
     "commit": "8c637b1bbebd20a3e49d72bebc9ad1d49f33ab31",
     "mainline": "v7.4 (2026-12-20)"
   },
-  "z01r_commits": 157,
+  "z01r_commits": 482,
   "previous_base": "sdm845-next-20261102 (7.4-rc1); previous public archive kingofeyesblue/z01r-linux 50a83d6b0525 plus patches 0001-0061 (p61-r37)",
   "rebase": "All 0001-0061 changes are commits on top of the base, so the recipe carries no patch files. The old tree (p61-r37) and the rebased tree were compared with git range-diff; 141 commits are identical, the rest differ only where upstream already has the change.",
   "dropped": {
@@ -21,14 +21,16 @@
     "usb/typec/tcpm/qcom (GEN1 port)": "sdm845-linus renames it to qcom_pmic_typec_port_pmi8998; the Z01R keeps the validated driver with the PD 2.0, CC pin lock and power role swap fixes",
     "input/misc/qcom-pmi8998-haptics": "sdm845-linus has a different driver with different DT properties; the Z01R keeps the validated driver and binding"
   },
-  "config": "olddefconfig from p61-r37; CONFIG_NFT_REDIR=m added in 7.4.0-r1 for the pmaports kconfigcheck nftables category",
-  "build_version": "62-7.4-final",
+  "config": "olddefconfig from p61-r37; CONFIG_NFT_REDIR=m added in 7.4.0-r1 for the pmaports kconfigcheck nftables category; CONFIG_QCOM_SPMI_RRADC=y since 7.4.0-r31, so that the charger does not have to wait for a module",
+  "build_version": "77-7.4-final",
   "release": "7.4.0-z01r-codeberg-port2-audit-btf+",
   "archive": {
-    "url": "https://codeload.github.com/eyesblue/z01r-linux/tar.gz/fdc28ca8ae25c6ff0a2dd88eec430ca841580bf3",
-    "sha512": "1e4701a14ac3715578b5834b5d5c61db5bd7940e409d2ed2d3660c0a5678b791df27b1908c3bb94764160ff6b4da4984f981918568a3af657462e99b5e0fa133"
+    "url": "https://codeload.github.com/eyesblue/z01r-linux/tar.gz/554485241dde41b8bdf57bb4468dabb858729a44",
+    "sha512": "c176493706950fb14e17c10132677c558f443316415bd599f68b65595689dbf9588d588e260a3a5cb412a049db8229f5ff113c3c4b7d13ae5f87abf2546e1e84"
   },
-  "verification": "7.4.0-r4 with device 14-r83 on a ZenFone 5Z (2026-12-23/24): whole image flashed to slot A, no failed units, both TFA9874 detected; 20 Stop toggles during playback without hang, D state or warning; both speakers audible; 8 hotspot on/off cycles with systemd-resolved staying active",
+  "verification": "7.4.0-r30, which differs from r31 only by a test hook in the PD PHY driver that r31 does not have, was tested on a ZenFone 5Z on 2026-12-29/30: USB-C attach, detach, role swaps, hub with and without its power supply, USB storage, charger and Mac in both orientations, PD hard reset recovery, wired headset, speakers, microphones, Bluetooth, Wi-Fi, suspend, video decoding and encoding. See docs/porting/CONCURRENCY-AUDIT.md on the main branch.",
   "venus_fix": "ad55c8756791 media: venus: venc: keep the core powered while streaming. venc dropped its runtime PM reference right after start_streaming; after the 2000 ms autosuspend the encoder core was power-collapsed while the session stayed open, and stopping or closing it then caused an SMMU fault, an interrupt storm and a dead codec until reboot. The reference is now held until stop_streaming.",
-  "tfa_fix": "92cf21b6e49e + fdc28ca8ae25: tfa98xx stops monitor_work and init_work without leaving one queued, and the Stop mixer control no longer holds the mutex that init_work needs while waiting for it (deadlock found by code reading, never reproduced)."
+  "tfa_fix": "92cf21b6e49e + fdc28ca8ae25: tfa98xx stops monitor_work and init_work without leaving one queued, and the Stop mixer control no longer holds the mutex that init_work needs while waiting for it (deadlock found by code reading, never reproduced).",
+  "charging_fix": "89a960c44cfc..2cc415ecb034: five concurrency fixes in qcom_usb_vbus-regulator and qcom_smbx (charger resume lost around suspend, unrecoverable input suspend after a failed wet check, charge limit read twice, JEITA worker called directly on resume, works queueable during unbind). Found by code reading, none reproduced.",
+  "driver_audit": "2cc415ecb034..554485241dde: 320 commits (Dec 2026) from a review of every driver the Z01R uses, for races, lost error handling, runtime PM and lifetime bugs, plus board parameters taken from the ASUS kernel and USB PD recovery. Most were found by code reading and never seen to fail; the commit messages say which ones were reproduced."
 }
