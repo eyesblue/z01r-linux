@@ -1,7 +1,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r-sensors
 pkgver=1
-pkgrel=6
+pkgrel=8
 pkgdesc="ZenFone 5Z Snapdragon Sensor Core runtime"
 url="https://github.com/linux-msm/hexagonrpc"
 arch="aarch64"
@@ -10,7 +10,7 @@ options="!archcheck !check"
 depends="hexagonrpcd libssc msm-firmware-loader cmd:findmnt iio-sensor-proxy"
 subpackages="$pkgname-openrc $pkgname-systemd"
 source="z01r-sensors.initd z01r-sensors-prepare z01r-optical-read z01r-ssc-wait
-	90-z01r-sdsp.conf 90-z01r-iio.conf"
+	90-z01r-sdsp.conf 90-z01r-iio.conf 92-z01r-sensors-slpi.rules"
 
 package() {
 	install -Dm755 "$srcdir/z01r-sensors.initd" "$pkgdir/etc/init.d/z01r-sensors"
@@ -21,6 +21,7 @@ package() {
 		"$pkgdir/usr/lib/systemd/system/hexagonrpcd-sdsp.service.d/90-z01r.conf"
 	install -Dm644 "$srcdir/90-z01r-iio.conf" \
 		"$pkgdir/usr/lib/systemd/system/iio-sensor-proxy.service.d/90-z01r.conf"
+	install -Dm644 "$srcdir/92-z01r-sensors-slpi.rules" -t "$pkgdir/usr/lib/udev/rules.d"
 }
 
 openrc() {
@@ -42,4 +43,5 @@ dbdef7b2399947b7f5e95626afaf7b81b059ad5a66a95b1ec27464e48f16fddb54a7abcc0418749b
 9fcf6c25c0cb545b5937cb1dffe3f8237382babee39aaf47d72c6173cfa433013d36c471616b3e3603e76d78290eee606daeac0583cb1b5b325c03e662074d28  z01r-ssc-wait
 ec11374a717a831b0ed0ea7bce1c7000edeb1b8aa02838a30870b6dfd694a8a798225e5c9b6e1216aad8c855a0a03caaa1c8562ebaab47bb9b6675a7ac0b6f94  90-z01r-sdsp.conf
 ff97a2cda9993ca98c64df380c2fcc0cd5944937c94185fa66376e99a3bd422b27f3f00fa1c95c8a61a0dc58ebb0af4a8aaea1a516570e9093cd16390ce0b474  90-z01r-iio.conf
+e2aac1c37ac6b96d7efe9372c6ecae9302c591deaeef9c35be9e91f7ff7df00168bbf2bdacfb6a1d9fc22dc4bb397b17e68f440a806c5afe74dc560f8697bd94  92-z01r-sensors-slpi.rules
 "

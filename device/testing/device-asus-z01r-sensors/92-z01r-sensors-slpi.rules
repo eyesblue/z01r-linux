@@ -1,0 +1,12 @@
+# iio-sensor-proxy tags every ADSP and SDSP fastrpc node as a sensor hub, but
+# the ZenFone 5Z sensors are on the SLPI (fastrpc-sdsp). libssc finds them over
+# QRTR whichever node is tagged, so the accelerometer and compass were bound to
+# fastrpc-adsp and dropped when the ADSP restarted. Must sort after
+# 90-iio-sensor-proxy-*.rules, which append to the property.
+SUBSYSTEM=="misc", KERNEL=="fastrpc-adsp*", ENV{IIO_SENSOR_PROXY_TYPE}=""
+
+# The optical sensors only give raw counts. The TCS3400 sits on the back and
+# measures color for the camera, and the CM36656 has no near level, so neither
+# can serve as an ambient light or proximity sensor. z01r-optical-read still
+# prints them.
+SUBSYSTEM=="iio", ATTR{name}=="cm36656|tcs3400", ENV{IIO_SENSOR_PROXY_TYPE}=""
