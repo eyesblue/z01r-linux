@@ -1,7 +1,7 @@
 maintainer="eyesblue <kinofeyesblue@gmail.com>"
 pkgname=device-asus-z01r-board-profile
 pkgver=1
-pkgrel=5
+pkgrel=7
 pkgdesc="Board-specific runtime configuration for ASUS ZenFone 5Z"
 url="https://codeberg.org/eyesblue/linux"
 arch="aarch64"
@@ -45,7 +45,7 @@ xfce4() {
 
 sha512sums="
 dc6f40a7cb2fe3a27896b161ea3297c217aa3b2b5068c07e3d3da5dd41cea4fbeb0edaa81b87aab2dced23c860450f7cf31312862764b23aff5f83e0df032d09  ASUS-ZenFone5Z.conf
-b73352fbdc5a06ff979dde79424b2db86185ce424c048c082cdd1f8789c09e3f1531ec6d32bf0c77eeb90a52b8cb3616e13333b6187750970445b997950daa6f  HiFi.conf
+84bafb8f7f0ec241015f5518138aef8c3b521000b7a28d65e3631f06166a05f822a257217fd42bb11c30c70d1379ad8cb5630a73246ff6b595bc24d485779d9c  HiFi.conf
 2e50d5c8abf980aabab04656726294c2b492607835350fd2851677d2bd7538a2da70a88e539bda9104447ffe64891c064a85e115bbcd230414bdde9e95a36b11  z01r-test74-display.initd
 5a94971ace809c18219e54e01ed95545461795ae167de826291e3f554010ee16e1b8c35708a45358d689df9831a098fa10e4f17abdf1714ef109b242277c422a  z01r-console-display
 fab91558775b9040e72b210bb32706c78551d40ec5d251a23806d14b6449605adf6ec96a60b66bf0ac2b4f31ab8d1b40cd961b9fa7c0eb97d763291f1bd01c0f  z01r-console-display.service
