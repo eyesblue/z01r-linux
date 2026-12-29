@@ -6103,6 +6103,13 @@ static void run_state_machine(struct tcpm_port *port)
 
 		if (!port->pd_capable && port->slow_charger_loop)
 			tcpm_set_current_limit(port, tcpm_get_current_limit(port), 5000);
+		/*
+		 * A power role swap that broke off leaves charging disabled, as
+		 * the soft reset that follows does not lead to SNK_DISCOVERY.
+		 */
+		if (!port->vbus_charge &&
+		    (!port->pd_supported || pdo_max_current(port->snk_pdo[0])))
+			tcpm_set_charge(port, true);
 		/* If a request is still waiting, the swap itself may be yet to come. */
 		if (port->upcoming_state == INVALID_STATE)
 			tcpm_swap_complete(port, 0);
