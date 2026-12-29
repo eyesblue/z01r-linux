@@ -4183,6 +4183,22 @@ static void tcpm_pd_rx_handler(struct kthread_work *work)
 	tcpm_log(port, "PD RX, header: %#x [%d]", le16_to_cpu(msg->header),
 		 port->attached);
 
+	/*
+	 * The message was still in line when the hard reset or the error
+	 * recovery began, and is void now.
+	 */
+	switch (port->state) {
+	case ERROR_RECOVERY:
+	case PORT_RESET:
+	case HARD_RESET_START:
+	case SNK_HARD_RESET_SINK_OFF:
+	case SNK_HARD_RESET_WAIT_VBUS:
+	case SRC_HARD_RESET_VBUS_OFF:
+		goto done;
+	default:
+		break;
+	}
+
 	if (port->attached) {
 		enum pd_ctrl_msg_type type = pd_header_type_le(msg->header);
 		unsigned int msgid = pd_header_msgid_le(msg->header);
@@ -7082,6 +7098,9 @@ static void _tcpm_pd_hard_reset(struct tcpm_port *port)
 	default:
 		break;
 	}
+
+	/* An answer to a message from before the hard reset is void. */
+	port->queued_message = PD_MSG_NONE;
 
 	if (port->ams != NONE_AMS)
 		port->ams = NONE_AMS;
