@@ -1052,6 +1052,12 @@ static void tcpm_set_cc(struct tcpm_port *port, enum typec_cc_status cc)
 	port->tcpc->set_cc(port->tcpc, cc);
 }
 
+static void tcpm_set_snk_hard_reset(struct tcpm_port *port, bool on)
+{
+	if (port->tcpc->set_snk_hard_reset)
+		port->tcpc->set_snk_hard_reset(port->tcpc, on);
+}
+
 static int tcpm_enable_auto_vbus_discharge(struct tcpm_port *port, bool enable)
 {
 	int ret = 0;
@@ -5193,6 +5199,7 @@ static void tcpm_forget_requests(struct tcpm_port *port)
 static void tcpm_reset_port(struct tcpm_port *port)
 {
 	tcpm_enable_auto_vbus_discharge(port, false);
+	tcpm_set_snk_hard_reset(port, false);
 	port->in_ams = false;
 	port->ams = NONE_AMS;
 	tcpm_forget_requests(port);
@@ -5932,6 +5939,7 @@ static void run_state_machine(struct tcpm_port *port)
 				       port->timings.sink_wait_cap_time);
 		break;
 	case SNK_NEGOTIATE_CAPABILITIES:
+		tcpm_set_snk_hard_reset(port, false);
 		port->pd_capable = true;
 		tcpm_set_partner_usb_comm_capable(port,
 						  !!(port->source_caps[0] & PDO_FIXED_USB_COMM));
@@ -6032,6 +6040,7 @@ static void run_state_machine(struct tcpm_port *port)
 			       PD_T_PS_TRANSITION);
 		break;
 	case SNK_READY:
+		tcpm_set_snk_hard_reset(port, false);
 		port->try_snk_count = 0;
 		port->update_sink_caps = false;
 		if (port->explicit_contract) {
@@ -6175,6 +6184,12 @@ static void run_state_machine(struct tcpm_port *port)
 	case SNK_HARD_RESET_SINK_OFF:
 		/* Do not discharge/disconnect during hard reset */
 		tcpm_set_auto_vbus_discharge_threshold(port, TYPEC_PWR_MODE_USB, false, 0);
+		/*
+		 * Without tcpm_snk_attach() the port would not take the
+		 * capabilities later on. Let it detach and start over instead.
+		 */
+		if (port->attached)
+			tcpm_set_snk_hard_reset(port, true);
 		memset(&port->pps_data, 0, sizeof(port->pps_data));
 		tcpm_set_vconn(port, false);
 		if (port->pd_capable)
