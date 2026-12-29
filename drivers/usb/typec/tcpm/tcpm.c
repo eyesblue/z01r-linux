@@ -6418,6 +6418,8 @@ static void run_state_machine(struct tcpm_port *port)
 		break;
 	case PR_SWAP_START:
 		tcpm_apply_rc(port);
+		if (port->tcpc->hold_power_role)
+			port->tcpc->hold_power_role(port->tcpc, port->pwr_role);
 		if (port->pwr_role == TYPEC_SOURCE)
 			tcpm_set_state(port, PR_SWAP_SRC_SNK_TRANSITION_OFF,
 				       PD_T_SRC_TRANSITION);

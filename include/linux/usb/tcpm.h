@@ -138,6 +138,11 @@ enum tcpm_transmit_type {
  *		happens when the source sends its capabilities, when the port
  *		goes on without PD, and when the port is reset or detached. It
  *		may be called with false without a preceding call with true.
+ * @hold_power_role:
+ *		Optional; Called with the present power role at the start of a power
+ *		role swap. Hardware that toggles by itself has to stay in this role,
+ *		even if the port partner removes VBUS and Rp, until the next call
+ *		to set_cc or start_toggling.
  */
 struct tcpc_dev {
 	struct fwnode_handle *fwnode;
@@ -179,6 +184,7 @@ struct tcpc_dev {
 	bool (*cable_comm_capable)(struct tcpc_dev *dev);
 	bool (*attempt_vconn_swap_discovery)(struct tcpc_dev *dev);
 	void (*set_snk_hard_reset)(struct tcpc_dev *dev, bool on);
+	void (*hold_power_role)(struct tcpc_dev *dev, enum typec_role role);
 };
 
 struct tcpm_port;
