@@ -17,6 +17,8 @@
 | [核心通訊、音訊、感測與儲存](KERNEL-IO.zh-TW.md) | WCN3990、QRTR、GLINK、雙喇叭、耳機偵測、SlimBus、光學、microSD、UFS 和 SPMI。 |
 | [OTG、電池與溫控](USB-POWER.zh-TW.md) | Hub 三種接法、#35/#43/#48 回歸、USB-C 故障測試、JEITA、Fuel Gauge 斷線、SoC 降頻與實機界線。 |
 | [核心補丁清單](KERNEL-PATCHSET.zh-TW.md) | 26 份 p61-r5 配方補丁，逐份連結到來源檔及公開基底。 |
+| [7.4 驅動檢查與修正](CONCURRENCY-AUDIT.zh-TW.md) | 手機用到的驅動逐一檢查並行、錯誤處理與硬體參數，收在 7.4.0-r31／14-r112，附實測結果與已知問題。 |
+| [7.4.0-r31 核心提交清單](KERNEL-COMMITS-R31.md) | 這次檢查的 320 個提交，依子系統分組。 |
 
 ## 階段、問題及更正
 

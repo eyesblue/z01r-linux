@@ -9,24 +9,26 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 
 ## Table of contents
 
-- **Download and install** · [Download 14-r81](#download-14-r81) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) ([how to install](#how-to-install)) · [Step-by-step installation guide](docs/INSTALL.en.md)
+- **Download and install** · [Download 14-r112](#download-14-r112) · [Installation and first login](#installation-and-first-login) · [Optional packages](#optional-packages) ([how to install](#how-to-install)) · [Step-by-step installation guide](docs/INSTALL.en.md)
 - **Hardware and testing** · [Verified hardware](#verified-hardware) · [Hardware support by version](docs/HARDWARE.en.md) · [USB OTG, charging and thermal protection](docs/porting/USB-POWER.md)
 - **Porting history** · [Complete chronology](docs/porting/HISTORY.md) · [Technical chapters by subsystem](docs/porting/README.md) · [Userspace packages and dependencies](docs/porting/PACKAGES.md)
 - **Build and source code** · [Build with pmbootstrap](docs/BUILD.en.md) · [Nura package recipes](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) · [Kernel source](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) · [Kernel patch inventory](docs/porting/KERNEL-PATCHSET.md)
 - **Technical references** · [Kernel build and provenance (Chinese)](docs/RELEASE.md) · [Patch sources (Chinese)](docs/PATCHES.md) · [AI handoff](docs/porting/AI-HANDOFF.md)
 
-## Download 14-r81
+## Download 14-r112
 
 | File | Size | Purpose |
 | --- | ---: | --- |
-| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r81/boot.img) | 33.9 MB | Kernel and boot image |
-| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r81/asus-z01r.img) | 995.6 MB | Nura Console system image |
-| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r81/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
+| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r112/boot.img) | 34.0 MB | Kernel and boot image |
+| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r112/asus-z01r.img) | 996.6 MB | Nura Console system image |
+| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r112/SHA256SUMS) | 155 B | SHA-256 checksum manifest |
 
-[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r81) · [Installation instructions](docs/INSTALL.en.md)
+[Release notes](https://github.com/eyesblue/z01r-linux/releases/tag/14-r112) · [Installation instructions](docs/INSTALL.en.md)
 
 > [!IMPORTANT]
-> **14-r81: Venus encoder and hotspot DNS fixes.** Stopping or closing the hardware video encoder after it sat idle for more than 2 seconds no longer crashes Venus until reboot (for example when a remote desktop disconnects on a still screen). A Wi-Fi hotspot shared from the phone now answers DNS through systemd-resolved, so Linux clients with systemd-resolved can resolve names when the upstream DNS refuses DNSSEC queries. Installed phones: `sudo apk update && sudo apk upgrade`, then reboot.
+> **14-r112: USB-C charging, audio and a review of all drivers.** Charging recovers by itself after a PD hard reset; plugging the power supply into a hub no longer sometimes leaves the phone at 500 mA; sound is no longer sometimes missing after a cold boot; the output switches to wired headphones, both ears are equally loud, and the wired headset microphone works. The vibration motor, flash LED and charge voltage now use the ASUS values, and the charge voltage falls as the battery ages; the phone shuts down cleanly when the battery is empty. Every driver the phone uses was reviewed, which adds 320 kernel commits, see the [driver review](docs/porting/CONCURRENCY-AUDIT.md). Installed phones: `sudo apk update && sudo apk upgrade`, then reboot.
+>
+> **Since 14-r81: Venus encoder and hotspot DNS fixes.** Stopping or closing the hardware video encoder after it sat idle for more than 2 seconds no longer crashes Venus until reboot (for example when a remote desktop disconnects on a still screen). A Wi-Fi hotspot shared from the phone now answers DNS through systemd-resolved, so Linux clients with systemd-resolved can resolve names when the upstream DNS refuses DNSSEC queries. Installed phones: `sudo apk update && sudo apk upgrade`, then reboot.
 >
 > **Since 14-r78: Linux 7.4 final.** The kernel moves from the 7.4-rc1 snapshot to the released Linux 7.4 (sdm845-linus), with every Z01R fix carried over, and enables nftables `redirect`. The device package also lets mDNS (`.local` names) through the Wi-Fi firewall, turns the panel off with the power key and restores the brightness afterwards, and sets `TERM` on the USB serial console. The recipes now include upstream pmaports up to 2026-12-21, and `postmarketos-mkinitfs` 2.12.2-r2 also rebuilds the initramfs when firmware in `/usr/lib/firmware` changes. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot.
 >
@@ -34,7 +36,7 @@ This project provides a Linux 7.4-based Nura Console test image for the ASUS Zen
 >
 > **Since 14-r73: USB-C hubs, wired networking and speaker volume fixed.** A powered USB-C hub no longer disconnects in a loop when its power is plugged in after the phone, the phone notices when the USB cable is removed, USB Ethernet adapters get an IPv4 address, the speaker is no longer far too quiet, and the panel really turns off with the screen. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot. [Details](docs/HARDWARE.en.md#fixed-in-14-r73-usb-c-hubs-unplug-detection-wired-networking-speaker-and-screen). For heavy transfers, connect the power supply of the hub.
 >
-> **Since 14-r69: USB networking uses NCM and recovers by itself after a Mac has slept.** Windows 10 has no built-in NCM driver; [switch back to ECM](docs/HARDWARE.en.md#usb-networking-uses-ncm-by-default-since-14-r69) before connecting one.
+> **Since 14-r69: USB networking uses NCM and recovers by itself after a Mac has slept.** Windows 10 needs its [NCM driver selected once by hand](docs/HARDWARE.en.md#usb-networking-uses-ncm-by-default-since-14-r69).
 >
 > **Since 14-r68: working hardware video encoding, faster and cooler charging.** Kernel p61-r33 fixes the Venus H.264 hardware encoder: on older kernels it produced no frames and then hung the whole phone at end of stream. Cause, symptoms and usage notes (NV12 input only, `video` group): [Hardware](docs/HARDWARE.en.md#venus-hardware-encoder-no-frames-then-the-whole-phone-hangs-at-the-end-fixed-in-14-r68). Since 14-r58 the kernel also requests 9 V from USB PD chargers, no longer stays at 500 mA when plugged into a computer, and lets the battery thermal service lower the charge current step by step and stop charging at 48°C while USB keeps powering the phone. Installed phones only need `sudo apk update && sudo apk upgrade` and a reboot. Details: [USB and charging](docs/porting/USB-POWER.md#userspace-battery-temperature-protection-14-r58).
 >
@@ -63,7 +65,7 @@ Run these in a terminal on the phone (Nura Console, SSH or the Xfce terminal):
    ```sh
    sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
    ```
-3. **Add the `@z01r` repository.** You only do this once. The 14-r81 image already has it in `/etc/apk/repositories.d/z01r.list`. If `grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` prints nothing, run:
+3. **Add the `@z01r` repository.** You only do this once. The 14-r112 image already has it in `/etc/apk/repositories.d/z01r.list`. If `grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` prints nothing, run:
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
    echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee /etc/apk/repositories.d/z01r.list
@@ -79,10 +81,10 @@ To update everything later, connect to the network and run `sudo apk update && s
 | Package | What it does | Install |
 | --- | --- | --- |
 | Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce on Xorg with LightDM. `xf86-input-libinput` is required, otherwise the touchscreen does nothing at the login screen. After installing, run `sudo systemctl set-default graphical.target` and reboot; set `multi-user.target` to return to the console. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
-| `device-asus-z01r-board-profile-xfce4` (`@z01r`, 1-r5) | Keeps the touchscreen aligned with the Xfce display. `z01r-xfce-touch-rotation.py` listens for RandR events and re-maps the touchscreen with `xinput map-to-output` whenever the display is rotated, for example from Xfce Display settings. Automatic rotation from the accelerometer is optional and off by default: run `z01r-autorotate on` in an Xfce terminal on the phone screen to turn it on (it is remembered for later logins), `z01r-autorotate off` to keep the current rotation, `z01r-autorotate status` to check. Over SSH `on` only saves the setting, because iio-sensor-proxy lets only the session shown on the phone read the accelerometer. Up to 1-r4 automatic rotation was always on. | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
+| `device-asus-z01r-board-profile-xfce4` (`@z01r`, 1-r7) | Keeps the touchscreen aligned with the Xfce display. `z01r-xfce-touch-rotation.py` listens for RandR events and re-maps the touchscreen with `xinput map-to-output` whenever the display is rotated, for example from Xfce Display settings. Automatic rotation from the accelerometer is optional and off by default: run `z01r-autorotate on` in an Xfce terminal on the phone screen to turn it on (it is remembered for later logins), `z01r-autorotate off` to keep the current rotation, `z01r-autorotate status` to check. Over SSH `on` only saves the setting, because iio-sensor-proxy lets only the session shown on the phone read the accelerometer. Up to 1-r4 automatic rotation was always on. | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
 | `firefox-v4l2-z01r` (`@z01r`, 9.1-r0) | Firefox with hardware decoding of H.264 and VP9 (YouTube up to 4K60) by the Venus decoder. Needs a desktop. Start **Firefox (hardware video)** from the menu or run `firefox-v4l2`; the regular Firefox stays unchanged and shares the same profile. Close Firefox before switching between the two. Decoding takes about 0.1 CPU core instead of about 2; the page and compositing still use CPU, and some frames are dropped at 60 fps. 1440p is recommended, because 4K60 is at the decoder's limit. AV1 is turned off, as the SoC cannot decode it. [How it works](docs/porting/PACKAGES.md#firefox-hardware-decoding) | `sudo apk add firefox-v4l2-z01r@z01r` |
 | `swclock-offset`, `swclock-offset-systemd`, `swclock-offset-z01r` (`@z01r`, 0.3.0-r2) | Keeps the system time across reboots. The Z01R RTC cannot be written, so the time is stored as an offset from it and restored early in boot, then corrected by NTP. Preinstalled in the 14-r58 image. From `device-asus-z01r-systemd` 14-r42 the three packages come with the device package and are enabled automatically, and the old `z01r-persistent-time` service is removed; no separate install is needed. | Comes with 14-r42: `sudo apk upgrade` |
-| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently 7.4.0-r2 and 14-r81. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
+| Kernel and device updates: `linux-asus-z01r`, `device-asus-z01r` (`@z01r`) | Newer kernels and device packages than the image, currently 7.4.0-r31 and 14-r112. They rewrite the boot partition; keep the phone on the charger and reboot afterwards. [What changed](docs/porting/PACKAGES.md) | `sudo apk upgrade` |
 
 ## Verified hardware
 
@@ -91,5 +93,5 @@ To update everything later, connect to the network and run `sudo apk update && s
 | USB 2.0 OTG | Direct keyboard, mouse and storage; phone-powered and powered hubs; verified file readback, card reader and RTL8153 Ethernet. USB SSH and charging recovered on returning to computer mode. |
 | Charging and thermal protection | PMI8998 hardware and software JEITA, verified stop/recovery on Fuel Gauge loss, USB-C connector protection tested with injected software faults, and CPU throttling measured under load. |
 | Display and storage | Touch, on-screen keyboard, optional Xfce and four-way rotation; internal UFS and independent microSD boot. |
-| Communications and media | Wi-Fi, USB NCM (ECM optional)/ACM, Bluetooth input and A2DP, built-in speakers/mic, 3.5 mm playback, Adreno graphics and tested Venus H.264 decoding. |
+| Communications and media | Wi-Fi, USB NCM (ECM optional)/ACM, Bluetooth input and A2DP, built-in speakers/mic, 3.5 mm playback and headset recording, Adreno graphics and tested Venus H.264 decoding. |
 | Sensors and wake | Motion and raw optical sensing, power and volume keys, and selected RTC, power-key and USB Hub suspend/resume tests. |

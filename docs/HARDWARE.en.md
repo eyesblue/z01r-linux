@@ -6,12 +6,14 @@ The port targets ZS620KL/Z01R. Each result below names the hardware or software 
 
 ## USB, charging and thermal management
 
+From 2026-12-23 to 30 every driver that the phone uses was reviewed and fixed; everything is in kernel 7.4.0-r31 / device package 14-r112. Fixes, test results and known issues are in the [driver review](porting/CONCURRENCY-AUDIT.md).
+
 | Function | Verified on the handset | Additional coverage |
 | --- | --- | --- |
 | USB 2.0 OTG | 7.4 #35 verified direct keyboard/mouse/USB storage, phone-powered Hub (Host/Source) and externally powered Hub (Host/Sink). Storage passed validated readback, the powered hub card reader worked and RTL8153 obtained an IP and reached the router. #48 switched back from phone-powered OTG to a Mac and restored Device/Sink, charging and USB SSH in the same installed A boot. | USB 2.0 High-Speed. USB 3 devices can fall back to USB 2. The port has no native DisplayPort/HDMI output. |
 | USB networking and serial | USB NCM networking/SSH (default since 14-r69, ECM optional) and ACM console are functional. | Host acceptance, IP configuration and SSH are separate checks. |
 | USB-C charging and connector protection | Basic charging and return to Sink after OTG were observed. Software fault tests on the handset disabled Source, held it latched, and restored Sink charging and ECM after the dry/reconnect path. A 5 V/1.5 A configuration powered a low-load mouse. | True overtemperature, moisture, short/overcurrent and sustained 1.5 A load remain untested. |
-| Battery temperature protection | PMI8998 hard JEITA was read back and the six-band software JEITA runs through SMBX. Fuel Gauge loss in the handset test disabled charging; rebinding restored it. 7.4 #31 verified three charger PM stop/readback/restore cycles. Userspace protection was added in device 14-r30; since 14-r58 it lowers the battery charge current in steps at 41/43/45°C, stops charging at 48°C, caps CPU/GPU at 43/45/47°C and powers off at 60°C. | Physical battery hot/cold thresholds and sustained charging throughout suspend have not been exercised. |
+| Battery temperature protection | PMI8998 hard JEITA was read back and the six-band software JEITA runs through SMBX. Fuel Gauge loss in the handset test disabled charging; rebinding restored it. 7.4 #31 verified three charger PM stop/readback/restore cycles. Userspace protection was added in device 14-r30; since 14-r58 it lowers the battery charge current in steps at 41/43/45°C, stops charging at 48°C, caps CPU/GPU at 43/45/47°C and powers off at 60°C. Since 14-r112 it also lowers the charge voltage with the time of use, from 4.3575 V to 4.30/4.25 V after 12/18 months, and powers off cleanly when the battery is empty. | Physical battery hot/cold thresholds and sustained charging throughout suspend have not been exercised. |
 | SoC thermal management | 14-r26 verified real CPU load throttling with 75/78°C passive trips and a 110°C critical trip. Earlier device tests exercised CPU/DDR and both GPU zones using temperature emulation; GPU limit changed 710→675 MHz and restored. PMIC, UFS and RF PA temperature readings were observed. | UFS/PA 65°C are notification trips. Sustained GPU load cooling and the full connector/charger matrix remain separate tests. |
 | Suspend and electrical keys | s2idle resumed from RTC and from physical power-key testing. Selected runs verified touch/BLE, Wi-Fi, USB SSH, SSC, charging and powered-Hub devices after wake. Short-press blank/wake, long-press shutdown and Xfce volume keys were exercised. | Long idle, every Hub and cold/thermal combination, and power-restoration or watchdog reset are separate tests. |
 
@@ -66,8 +68,8 @@ Kernel p61-r37 (patches 0056-0061) and device package 14-r73 fix the problems be
 **Limits:**
 
 - Powered only by the phone, the same hub disconnected once after about 45 seconds of full load in both directions and recovered by itself. The cause is not known. Connect the power supply of the hub for heavy transfers.
-- Removing the power supply of a hub interrupts the devices on it for about 1-2 seconds.
-- The headphone jack, Bluetooth audio and sourcing more than 1.5 A have not been tested. A desktop (Xorg) turns the screen off in a different way, which was not changed.
+- After the power supply of a hub is removed, the phone supplies power again after about 1.8 seconds, and the devices on the hub are back after about 2-7 seconds.
+- Sourcing more than 1.5 A has not been tested. A desktop (Xorg) turns the screen off in a different way, which was not changed.
 
 ### USB networking uses NCM by default since 14-r69
 
@@ -75,9 +77,15 @@ With ECM (14-r51 to 14-r68), USB networking did not recover after a Mac had slep
 
 **Tested:** a 30 minute Mac sleep on 2026-12-12 with a temporary setting, and a sleep of about 2 minutes on 2026-12-16 with the released 14-r69 packages. USB networking came back by itself both times, without replugging. On 2026-12-17 a Mac slept overnight (about 6 hours; macOS woke briefly 24 times, the longest unbroken sleep was about 17 minutes). After every wake USB networking was stable within 12 seconds without replugging.
 
-**Computer support:** macOS and Linux have a built-in NCM driver. **Windows 10 does not**, and shows no network adapter.
+**Computer support:** macOS and Linux work right away. **Windows 10 does not pick its NCM driver by itself**; select it once by hand:
 
-**Switching back to ECM** (for Windows 10 or other computers without an NCM driver): run this over Wi-Fi SSH or on the phone itself.
+1. In Device Manager, right-click the NCM device without a driver and choose "Update driver".
+2. Choose "Browse my computer for drivers", then "Let me pick from a list of available drivers on my computer", then "Network adapters".
+3. Select Microsoft as the manufacturer and "UsbNcm Host Device" as the model, and accept the warning.
+
+Tested on a Windows 10 computer on 2026-12-18: it then got `172.16.42.2`, and ping and SSH to the phone worked. A ping from the phone to the computer gets no answer, which is the default of the Windows firewall.
+
+**Switching back to ECM** (for other computers without an NCM driver; Windows has no built-in ECM driver, so this does not help there): run this over Wi-Fi SSH or on the phone itself.
 
 ```sh
 sudo mkdir -p /etc/conf.d
@@ -85,7 +93,7 @@ echo 'z01r_usb_network=ecm' | sudo tee /etc/conf.d/z01r-usb-gadget
 sudo reboot
 ```
 
-Delete the file and reboot to return to NCM. The setting only affects the service in the running system; the initramfs still uses NCM for the first seconds of boot. With ECM, the sleep problem below returns. On 2026-12-17 a phone flashed with the 14-r69 image was switched to ECM as described: the Mac connected by itself, USB SSH worked (about 40 MB/s phone to Mac) and the serial port stayed; deleting the file and rebooting returned to NCM. Not tested with an actual Windows 10 computer.
+Delete the file and reboot to return to NCM. The setting only affects the service in the running system; the initramfs still uses NCM for the first seconds of boot. With ECM, the sleep problem below returns. On 2026-12-17 a phone flashed with the 14-r69 image was switched to ECM as described: the Mac connected by itself, USB SSH worked (about 40 MB/s phone to Mac) and the serial port stayed; deleting the file and rebooting returned to NCM.
 
 ### Known problem in 14-r51: USB networking does not recover after the computer sleeps
 
@@ -235,7 +243,7 @@ While chasing problem 2, a single `grep` over `/sys/kernel/debug/regmap/*/regist
 | UFS and microSD | Internal A boot with matched boot/root images and independent microSD boot. The internal microSD slot passed direct readback of data written and synced during testing. | Basic reads/writes were exercised separately from capacity or stress testing. |
 | Wi-Fi | WCN3990, 2.4/5 GHz observations, regular-user local `nmtui`, LAN SSH, DHCP/DNS/HTTPS and saved profiles after reboot. Factory MAC and board data were checked. | Regulatory domain and hardware constraints depend on the region and AP; remote serial authorization may differ from a local seat. |
 | Bluetooth | Logitech M585/M590 and Apple keyboard actual input and reconnection. QCY AilyPods A2DP played after case reconnection and after an unattended r27 standard-image reboot and short s2idle wake. | Bluetooth microphone and PAN still need functional validation. |
-| Built-in and 3.5 mm audio | Internal left/right/stereo speakers heard on the handset, built-in microphone recording, 3.5 mm insertion/removal and left/right playback including an Apple headset. | Wired headset capture and buttons are open tests. WCD934x TX11 feedback is a different route from the tested microphone. |
+| Built-in and 3.5 mm audio | Internal left/right/stereo speakers heard on the handset, built-in microphone recording, 3.5 mm insertion/removal and left/right playback including an Apple headset. | Since 14-r112 a wired headset can record (level checked, the recording was not listened to), its middle button works, and the output switches when headphones are plugged in. Volume buttons of Android headsets and three-pole headphones are untested; the volume buttons of Apple headsets are not resistive and do nothing. WCD934x TX11 feedback is a different route from the tested microphone. |
 | Motion, optical and vibration | SSC acceleration/gyro/magnetic/fused-orientation samples; accelerometer-driven Xfce rotation (optional and off by default from board-profile 1-r5; `z01r-autorotate on`); front light/proximity and rear RGB raw readings. The early Console test also observed BuffyBoard touch vibration stop when the screen blanked. | Calibrated lux, proximity events, compass accuracy and a complete haptics test remain open. |
 
 [Display and USB kernel history](porting/KERNEL-DISPLAY-USB.md) · [Audio, graphics and sensor details](porting/KERNEL-IO.md) · [Userspace and connectivity](porting/CONNECTIVITY.md)

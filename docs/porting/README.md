@@ -17,6 +17,8 @@ This record covers the ASUS ZenFone 5Z (ZS620KL/Z01R), from the first SDM845 mai
 | [Kernel communications, audio, sensors and storage](KERNEL-IO.md) | WCN3990, QRTR, GLINK, internal speakers, headset detection, SlimBus, optical data, SD, UFS and SPMI. |
 | [OTG, battery and thermal evidence](USB-POWER.md) | The three USB host arrangements, #35/#43/#48 regression, connector fault tests, JEITA, gauge loss, and SoC cooling. |
 | [Kernel patch inventory](KERNEL-PATCHSET.md) | All 26 p61-r5 recipe patches, linked to the exact source files and public source base. |
+| [7.4 driver review](CONCURRENCY-AUDIT.md) | Races, error handling and hardware parameters of every driver the phone uses, fixed in 7.4.0-r31 / 14-r112, with test results and open items. |
+| [Kernel commits in 7.4.0-r31](KERNEL-COMMITS-R31.md) | The 320 commits of the review, grouped by subsystem. |
 
 ## Milestones and corrections
 

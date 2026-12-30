@@ -7,16 +7,16 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 | 套件與版本 | 問題與改動 |
 | --- | --- |
 | [`device-asus-z01r` 14-r27][device] | 定義 Android 開機映像、DTB、命令列和早期模組，整合 USB、工廠 Wi-Fi、Bluetooth、數據機底層、時鐘、電源鍵、TTY 及 CPU 溫控。systemd 與 OpenRC 使用各自子套件及服務啟動流程。 |
-| [`device-asus-z01r-board-profile` 1-r5][profile] | 通用 ALSA UCM 缺少 ASUS 卡名與路由。加入 HiFi 路由、聲卡連結、加速度計方向及喇叭校正保護。選裝 Xfce 子套件讓觸控對齊畫面方向，並提供預設關閉的自動轉向（`z01r-autorotate on`）。 |
-| [`device-asus-z01r-sensors` 1-r5][sensors] | FastRPC 和核心 IIO 可載入時，動作感測仍需要 SSC 設定及樣本就緒。沿用 hexagonrpcd、libssc 和 iio-sensor-proxy，備妥原廠設定並等候樣本。另提供光學 raw 讀取工具。 |
+| [`device-asus-z01r-board-profile` 1-r7][profile] | 通用 ALSA UCM 缺少 ASUS 卡名與路由。加入 HiFi 路由、聲卡連結、加速度計方向及喇叭校正保護。選裝 Xfce 子套件讓觸控對齊畫面方向，並提供預設關閉的自動轉向（`z01r-autorotate on`）。 |
+| [`device-asus-z01r-sensors` 1-r8][sensors] | FastRPC 和核心 IIO 可載入時，動作感測仍需要 SSC 設定及樣本就緒。沿用 hexagonrpcd、libssc 和 iio-sensor-proxy，備妥原廠設定並等候樣本。另提供光學 raw 讀取工具。 |
 | [`firmware-asus-z01r` 5-r4][firmware] | 原配方依賴私人 OEM 韌體封存。改用 Linux firmware 提供通用韌體，在手機依原廠分割區產生 WLAN 校正資料，並用 mkinitfs 清單選入 Adreno 早期韌體。 |
 | [`ath10k-bdencoder` 0_git20261112-r0][encoder] | 封裝既有 Qualcomm 轉檔工具。board-2.bin 使用通用格式，但內部校正資料來自本機。 |
 | [`postmarketos-initramfs-z01r` 3.12.9.1-r0][initfs] | 14-r75 併入上游 3.12.9。較新的上游套件曾取代本地版本。具名 fork 由裝置包明確依賴，保留 Nura 流程並修正 loop 等待、UUID、清理和 ext4 擴容。 |
-| [`z01r-server-recovery` 2-r3][recovery] | 沿用 BusyBox watchdog 與 init 服務。裝置守門確認 watchdog 類型後才交給 daemon。 |
+| [`z01r-server-recovery` 2-r5][recovery] | 沿用 BusyBox watchdog 與 init 服務。裝置守門確認 watchdog 類型後才交給 daemon。 |
 | [`buffybox` 3.6.0-r1][buffy] | udev monitor 建立後未啟用接收。補 `udev_monitor_enable_receiving()`，讓 BuffyBoard 子套件可於重插後打開新輸入節點。 |
 | [`msm-firmware-loader` 1.9.0-r2][loader]（到 14-r49 為止） | 嘗試掛載 tmpfs 時掛載點尚未建立。沿用 Barnabás Czémán 先建立目錄的修正。14-r50 起改用已包含此修正的官方 1.10.0-r1。 |
 | [`postmarketos-mkinitfs` 2.12.2-r1][mkinitfs] | 合併 Z01R initramfs 時，整個 rootfs 的模組索引會指向未封裝的模組。檢查依賴，透過 `depmod` 為實際封裝集合產生索引；保留 Nura generator、APK triggers 與 boot-deploy。 |
-| [`linux-asus-z01r` 7.4.0-r2][kernel] | 提供核心、DTB、模組和 BTF。由 [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) 分支編譯（Linux 7.4 加上以提交形式整合的所有 Z01R 修改），不再附帶補丁檔。[核心補丁清單](KERNEL-PATCHSET.zh-TW.md) |
+| [`linux-asus-z01r` 7.4.0-r31][kernel] | 提供核心、DTB、模組和 BTF。由 [`z01r/linux-7.4`](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) 分支編譯（Linux 7.4 加上以提交形式整合的所有 Z01R 修改），不再附帶補丁檔。[核心補丁清單](KERNEL-PATCHSET.zh-TW.md) |
 | [`firefox-v4l2-z01r` 9.1-r0](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports/device/testing/firefox-v4l2-z01r)（選用） | Firefox 在 Venus 上會退回軟體解碼。加入私有的 FFmpeg 補丁版、替換用函式庫和啟動器。[說明](#firefox-硬體解碼) |
 
 ## Firefox 硬體解碼
@@ -81,6 +81,9 @@ Nura Console 由核心、早期使用者空間、Z01R 裝置套件及 Nura／Alp
 - `linux-asus-z01r` p61-r37 與 `device-asus-z01r` 14-r73（2026-12-18，`@z01r` 與預製映像 14-r73）：補丁 0056–0061 修正外接電源 USB-C hub 的供電互換循環，以及偵測不到 USB 拔線。`device-asus-z01r` 新增 `21-factory-ethernet-mac.conf`（有線網卡用原廠 MAC）與 `60-z01r-s16.conf`（內建音效固定 16 位元），`z01r-usb-gadget.service` 會帶起 `unudhcpd@usb0.service`，`z01r-power-key.py` 在主控台重繪後再次關閉面板。[說明](../HARDWARE.md#14-r73-修正的問題usb-c-hub拔線偵測有線網路喇叭與螢幕)
 - `device-asus-z01r` 14-r75 與 `postmarketos-initramfs-z01r` 3.12.9.1-r0（2026-12-18，`@z01r` 與預製映像 14-r75，核心同為 p61-r37）：tty1 改用 `agetty --issue-file /etc/issue` 取代 `--noissue`，再次顯示「Welcome to Nura!」，網路變動也不會重印登入提示（util-linux #4306；Redmi Note 8 Pro 移植用同樣的修法）。開機程式套件併入上游 3.12.9（預設模組清單多 `libcomposite`、`mmc_block`、`uas`，修正兩個錯字）。
 - `linux-asus-z01r` 7.4.0-r1、`device-asus-z01r` 14-r77／14-r78 與 `postmarketos-mkinitfs` 2.12.2-r2（2026-12-22，`@z01r`；預製映像 14-r78）：配方併入官方 pmaports main（`e54224c09`）；mkinitfs 保留 Z01R 的模組索引修正，並在 `/usr/lib/firmware` 變動時觸發；`msm-firmware-loader` 改用上游配方。核心改用 Linux 7.4 正式版（sdm845-linus），所有 Z01R 修改以提交形式放在 `z01r/linux-7.4`，並開啟 `CONFIG_NFT_REDIR=m`。裝置套件讓 Wi-Fi 防火牆放行 mDNS（`/etc/nftables.d/50-z01r-mdns.nft`）、按電源鍵關螢幕時面板斷電並在關機前還原亮度、USB ACM getty 設定 `TERM=vt220`，並鎖定新核心。14-r75 以前的映像把 `msm-firmware-loader` 標成 `@z01r`；一般 `apk upgrade` 不受影響，但用本地 apk 檔安裝時可能失敗（[說明](../INSTALL.md#用本地-apk-檔安裝時-msm-firmware-loader-衝突)）。14-r78 映像不再替它加標籤。
+- `linux-asus-z01r` 7.4.0-r2、`device-asus-z01r` 14-r81（2026-12-22，`@z01r` 與預製映像 14-r81）：Venus 編碼器串流期間保持供電；熱點 DNS 改由 systemd-resolved 回答。
+- `linux-asus-z01r` 7.4.0-r4、`device-asus-z01r` 14-r83（2026-12-24，只上 `@z01r`）：喇叭功放停止時的死結與殘留工作；反覆開關熱點不再讓 systemd-resolved 停在失敗狀態。
+- `linux-asus-z01r` 7.4.0-r31、`device-asus-z01r` 14-r112、`device-asus-z01r-board-profile` 1-r7、`device-asus-z01r-sensors` 1-r8、`z01r-server-recovery` 2-r5（2026-12-30，`@z01r` 與預製映像 14-r112）：手機用到的驅動逐一檢查與修正（[紀錄](CONCURRENCY-AUDIT.zh-TW.md)、[提交清單](KERNEL-COMMITS-R31.md)）。`CONFIG_QCOM_SPMI_RRADC=y`，充電驅動不必等模組載入。`z01r-battery-thermal` 依電池使用時間降低充電電壓，電池耗盡時正常關機。裝置套件新增 `61-z01r-headphones.conf`（耳機優先於喇叭）、`panic=10`、`linux-firmware-rtl_nic` 相依，USB `MaxPower` 改為 500 mA。UCM 新增有線耳麥麥克風，耳機音量改由軟體調整，左右聲道才會一致。感測器套件的 `92-z01r-sensors-slpi.rules` 讓羅盤與加速度計不再隨音訊 DSP 重啟而消失。看門狗提早啟動並自動重啟。
 [ports]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b
 [device]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r
 [profile]: https://github.com/eyesblue/z01r-linux/tree/f075c9f6dc5e45093b85bcc3470a6dde2cbf840b/device/testing/device-asus-z01r-board-profile

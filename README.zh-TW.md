@@ -9,24 +9,26 @@
 
 ## 目錄
 
-- **下載與安裝** · [下載 14-r81](#下載-14-r81) · [安裝與首次登入](#安裝與首次登入) · [選擇性安裝套件](#選擇性安裝套件)（[安裝方法](#安裝方法)） · [完整安裝指南](docs/INSTALL.md)
+- **下載與安裝** · [下載 14-r112](#下載-14-r112) · [安裝與首次登入](#安裝與首次登入) · [選擇性安裝套件](#選擇性安裝套件)（[安裝方法](#安裝方法)） · [完整安裝指南](docs/INSTALL.md)
 - **硬體支援與實測** · [硬體支援摘要](#硬體支援) · [各版本硬體驗收](docs/HARDWARE.md) · [USB OTG、充電與溫控](docs/porting/USB-POWER.zh-TW.md)
 - **移植歷程** · [完整時間線](docs/porting/HISTORY.zh-TW.md) · [依子系統查閱技術章節](docs/porting/README.zh-TW.md) · [使用者空間套件與相依](docs/porting/PACKAGES.zh-TW.md)
 - **建置與原始碼** · [使用 pmbootstrap 建置](docs/BUILD.md) · [Nura 套件配方](https://github.com/eyesblue/z01r-linux/tree/z01r/pmaports) · [核心原始碼](https://github.com/eyesblue/z01r-linux/tree/z01r/linux-7.4) · [核心補丁清單](docs/porting/KERNEL-PATCHSET.zh-TW.md)
 - **技術參考** · [核心建置與來源](docs/RELEASE.md) · [補丁來源](docs/PATCHES.md) · [AI 技術交接](docs/porting/AI-HANDOFF.md)
 
-## 下載 14-r81
+## 下載 14-r112
 
 | 檔案 | 大小 | 用途 |
 | --- | ---: | --- |
-| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r81/boot.img) | 33.9 MB | 核心與開機映像 |
-| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r81/asus-z01r.img) | 995.6 MB | Nura Console 系統映像 |
-| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r81/SHA256SUMS) | 155 B | 映像檔的 SHA-256 校驗值 |
+| [boot.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r112/boot.img) | 34.0 MB | 核心與開機映像 |
+| [asus-z01r.img](https://github.com/eyesblue/z01r-linux/releases/download/14-r112/asus-z01r.img) | 996.6 MB | Nura Console 系統映像 |
+| [SHA256SUMS](https://github.com/eyesblue/z01r-linux/releases/download/14-r112/SHA256SUMS) | 155 B | 映像檔的 SHA-256 校驗值 |
 
-[GitHub 發布頁](https://github.com/eyesblue/z01r-linux/releases/tag/14-r81) · [安裝指南](docs/INSTALL.md)
+[GitHub 發布頁](https://github.com/eyesblue/z01r-linux/releases/tag/14-r112) · [安裝指南](docs/INSTALL.md)
 
 > [!IMPORTANT]
-> **14-r81：修正 Venus 編碼器與熱點 DNS。** 硬體影片編碼器閒置超過 2 秒後再停止或關閉，不會再讓 Venus 當掉到重開機（例如遠端桌面在靜止畫面時斷線）。手機分享的 Wi-Fi 熱點改由 systemd-resolved 回答 DNS，上游 DNS 拒絕 DNSSEC 查詢時，使用 systemd-resolved 的 Linux 客戶端也能查到網域名稱。已安裝的手機執行 `sudo apk update && sudo apk upgrade` 後重開機即可。
+> **14-r112：USB-C 充電、音訊與驅動全面檢查。** 收到或送出 PD 硬重置後會自己恢復充電；接上 hub 電源時不再偶爾停在 500 mA；冷開機後不再偶爾沒有聲音；有線耳機插上自動切換、左右一樣大聲，有線耳麥可以收音。震動馬達、閃光燈與電池充電電壓改用 ASUS 原廠值，電池用得越久、充電電壓越低；電量耗盡時會正常關機。這次把手機用到的驅動逐一檢查，核心多了 320 個提交，見[驅動檢查紀錄](docs/porting/CONCURRENCY-AUDIT.zh-TW.md)。已安裝的手機執行 `sudo apk update && sudo apk upgrade` 後重開機即可。
+>
+> **14-r81 起：修正 Venus 編碼器與熱點 DNS。** 硬體影片編碼器閒置超過 2 秒後再停止或關閉，不會再讓 Venus 當掉到重開機（例如遠端桌面在靜止畫面時斷線）。手機分享的 Wi-Fi 熱點改由 systemd-resolved 回答 DNS，上游 DNS 拒絕 DNSSEC 查詢時，使用 systemd-resolved 的 Linux 客戶端也能查到網域名稱。已安裝的手機執行 `sudo apk update && sudo apk upgrade` 後重開機即可。
 >
 > **14-r78 起：Linux 7.4 正式版。** 核心從 7.4-rc1 快照換成正式發布的 Linux 7.4（sdm845-linus），Z01R 的所有修正都已帶過來，並開啟 nftables 的 `redirect`。裝置套件另外讓 Wi-Fi 防火牆放行 mDNS（`.local` 名稱），按電源鍵會關閉面板、之後還原亮度，USB 串列主控台也會設定 `TERM`。配方併入到 2026-12-21 為止的官方 pmaports，`postmarketos-mkinitfs` 2.12.2-r2 在 `/usr/lib/firmware` 的韌體變動時也會重建 initramfs。已安裝的手機執行 `sudo apk update && sudo apk upgrade` 後重開機即可。
 >
@@ -34,7 +36,7 @@
 >
 > **14-r73 起：修正 USB-C hub、有線網路與喇叭音量。** 先插手機、後接 hub 電源時不再反覆斷線；拔掉 USB 線後手機會正確知道；USB 有線網卡能取得 IPv4；喇叭不再過小聲；關螢幕時面板會真正關閉。已安裝的手機執行 `sudo apk update && sudo apk upgrade` 後重開機即可。[說明](docs/HARDWARE.md#14-r73-修正的問題usb-c-hub拔線偵測有線網路喇叭與螢幕)。大量傳輸時請接上 hub 的電源。
 >
-> **14-r69 起：USB 網路改用 NCM，Mac 睡過之後會自己恢復。** Windows 10 沒有內建 NCM 驅動，接 Windows 10 前請先[改回 ECM](docs/HARDWARE.md#14-r69-起-usb-網路預設用-ncm)。
+> **14-r69 起：USB 網路改用 NCM，Mac 睡過之後會自己恢復。** Windows 10 要[手動指定一次 NCM 驅動](docs/HARDWARE.md#14-r69-起-usb-網路預設用-ncm)。
 >
 > **14-r68 起：硬體影片編碼可用，充電更快、更不熱**：核心 p61-r33 修正 Venus H.264 硬體編碼器；舊核心一幀都編不出來，結束時還會讓整支手機卡死。原因、現象與使用注意（輸入只能是 NV12、需在 `video` 群組）見[硬體文件](docs/HARDWARE.md#venus-硬體編碼器一幀都編不出來結束時讓整支手機卡死14-r68-已修正)。14-r58 起核心也會向 USB PD 充電頭要求 9 V，接電腦充電不再停在 500 mA；電池溫控改為分段降低充電電流，48°C 才停充，停充時 USB 仍供電給手機。已安裝的手機執行 `sudo apk update && sudo apk upgrade` 後重開機即可。說明見 [USB 與充電](docs/porting/USB-POWER.zh-TW.md#使用者空間電池溫度保護14-r58)。
 >
@@ -63,7 +65,7 @@
    ```sh
    sudo wget -O /etc/apk/keys/pmos@local-6b100e92.rsa.pub https://eyesblue.github.io/z01r-linux/apk/pmos@local-6b100e92.rsa.pub
    ```
-3. **確認已加入 `@z01r` 套件庫。** 這一步也只要做一次。14-r81 映像已寫在 `/etc/apk/repositories.d/z01r.list`。`grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` 沒有輸出時，執行：
+3. **確認已加入 `@z01r` 套件庫。** 這一步也只要做一次。14-r112 映像已寫在 `/etc/apk/repositories.d/z01r.list`。`grep -rs @z01r /etc/apk/repositories /etc/apk/repositories.d` 沒有輸出時，執行：
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
    echo "@z01r https://eyesblue.github.io/z01r-linux/apk" | sudo tee /etc/apk/repositories.d/z01r.list
@@ -79,10 +81,10 @@
 | 套件 | 功能 | 安裝指令 |
 | --- | --- | --- |
 | Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg 和 LightDM 執行的 Xfce 桌面。一定要裝 `xf86-input-libinput`，否則登入畫面的觸控沒有反應。安裝後執行 `sudo systemctl set-default graphical.target` 再重開；要回到文字主控台時改設 `multi-user.target`。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
-| `device-asus-z01r-board-profile-xfce4`（`@z01r`，1-r5） | 讓觸控對齊 Xfce 的畫面方向。`z01r-xfce-touch-rotation.py` 監聽 RandR 事件，畫面一旋轉（例如在 Xfce「顯示」設定裡改方向）就用 `xinput map-to-output` 重新對應觸控。依加速度計自動轉向是選用功能，預設關閉：在手機畫面上的 Xfce 終端機執行 `z01r-autorotate on` 開啟（之後登入也會保持），`z01r-autorotate off` 關閉並停在目前方向，`z01r-autorotate status` 查看狀態。從 SSH 執行 `on` 只會存下設定，因為 iio-sensor-proxy 只讓手機畫面上的工作階段讀加速度計。1-r4 以前自動轉向一律開啟。 | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
+| `device-asus-z01r-board-profile-xfce4`（`@z01r`，1-r7） | 讓觸控對齊 Xfce 的畫面方向。`z01r-xfce-touch-rotation.py` 監聽 RandR 事件，畫面一旋轉（例如在 Xfce「顯示」設定裡改方向）就用 `xinput map-to-output` 重新對應觸控。依加速度計自動轉向是選用功能，預設關閉：在手機畫面上的 Xfce 終端機執行 `z01r-autorotate on` 開啟（之後登入也會保持），`z01r-autorotate off` 關閉並停在目前方向，`z01r-autorotate status` 查看狀態。從 SSH 執行 `on` 只會存下設定，因為 iio-sensor-proxy 只讓手機畫面上的工作階段讀加速度計。1-r4 以前自動轉向一律開啟。 | `sudo apk add device-asus-z01r-board-profile-xfce4@z01r` |
 | `firefox-v4l2-z01r`（`@z01r`，9.1-r0） | 讓 Firefox 用 Venus 硬體解碼 H.264 和 VP9（YouTube 最高 4K60）。需要先有桌面。從選單開啟「Firefox（影片硬體解碼）」或執行 `firefox-v4l2`；原本的 Firefox 不受影響，兩者共用同一個設定檔，切換前請先關閉 Firefox。解碼約用 0.1 顆 CPU 核心，軟體解碼約 2 顆；網頁和畫面合成仍會用到 CPU，60 fps 影片會有部分掉格。4K60 已到解碼器上限，建議用 1440p。晶片不支援 AV1 硬解，所以停用 AV1。[運作方式](docs/porting/PACKAGES.zh-TW.md#firefox-硬體解碼) | `sudo apk add firefox-v4l2-z01r@z01r` |
 | `swclock-offset`、`swclock-offset-systemd`、`swclock-offset-z01r`（`@z01r`，0.3.0-r2） | 重開機後保留系統時間。Z01R 的 RTC 無法寫入，所以改存與 RTC 的差值，開機早期還原，之後再由 NTP 校正。14-r58 映像已預裝；從 `device-asus-z01r-systemd` 14-r42 起，這三個套件會隨裝置套件自動安裝並啟用，舊的 `z01r-persistent-time` 服務同時移除，不必另外安裝。 | 升級到 14-r42 即自動帶入：`sudo apk upgrade` |
-| 核心與裝置更新：`linux-asus-z01r`、`device-asus-z01r`（`@z01r`） | 比映像更新的核心與裝置套件，目前是 7.4.0-r2 和 14-r81。安裝時會改寫開機分割區，請接著電源，完成後重開機。[更新內容](docs/porting/PACKAGES.zh-TW.md) | `sudo apk upgrade` |
+| 核心與裝置更新：`linux-asus-z01r`、`device-asus-z01r`（`@z01r`） | 比映像更新的核心與裝置套件，目前是 7.4.0-r31 和 14-r112。安裝時會改寫開機分割區，請接著電源，完成後重開機。[更新內容](docs/porting/PACKAGES.zh-TW.md) | `sudo apk upgrade` |
 
 ## 硬體支援
 
@@ -91,7 +93,7 @@
 | USB 2.0 OTG | 直連鍵鼠和隨身碟、手機供電及外供電 Hub、讀卡機、資料讀寫校驗、RTL8153 有線網路。接回電腦後恢復充電及 USB SSH。 |
 | 充電與溫度保護 | PMI8998 硬體與軟體 JEITA，實機 Fuel Gauge 中斷停充與恢復，USB-C 接頭軟體故障保護，以及 CPU 實際負載降頻。 |
 | 顯示與儲存 | 觸控、螢幕鍵盤、選裝 Xfce 四向旋轉，內部 UFS 與獨立 microSD 開機。 |
-| 網路及影音 | Wi-Fi、USB NCM（可改 ECM）／ACM、藍牙輸入及 A2DP、內建喇叭和麥克風、3.5 mm 播放、Adreno 圖形與 Venus H.264 硬解。 |
+| 網路及影音 | Wi-Fi、USB NCM（可改 ECM）／ACM、藍牙輸入及 A2DP、內建喇叭和麥克風、3.5 mm 播放與耳麥收音、Adreno 圖形與 Venus H.264 硬解。 |
 | 感測及喚醒 | 動作與光學 raw 讀值、電源／音量鍵，以及已測的 RTC、電源鍵、USB Hub 休眠喚醒。 |
 
 相機、指紋辨識、通話、行動數據及 GNSS 尚未提供可用的操作流程。各項功能可依硬體驗收章節查閱測試版本與條件。
